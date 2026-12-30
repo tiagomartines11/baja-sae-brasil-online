@@ -99,7 +99,8 @@ and [who came](#who-came-day-by-day), when HR asks for it after the round.
 
 | Permission | Allows | Who has it |
 |---|---|---|
-| `voluntario.manage` | the volunteers of a program or event, imports | platform_admin, program_manager, volunteer_manager, volunteer_hr |
+| `voluntario.manage` | seeing and preparing the volunteers of a program or event, imports. It includes `voluntario.read` | platform_admin, program_manager, volunteer_manager, volunteer_hr |
+| `voluntario.read` | [seeing HR's pages, and changing nothing](#who-only-reads) | volunteer_reader, and everybody with `voluntario.manage` |
 | `voluntario.demand` | how many people an activity needs, and who is counted there | platform_admin, program_manager, volunteer_manager, volunteer_hr, and activity_leader on one activity and those below it |
 | `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, which forum account is whose, publishing a result | platform_admin, volunteer_hr |
 | `voluntario.include_late` | [give a place to somebody who never signed up](#somebody-who-never-signed-up), together with `voluntario.manage` | platform_admin, volunteer_late_includer |
@@ -123,8 +124,50 @@ list it comes from: Juiz from BAJA's list is a tie to BAJA, not to BAJA_SU.
 A person with no tie at all is seen only by who holds
 the permission in every program.
 
-**E-mails and phones for a spreadsheet** need only `voluntario.manage`, but who
+**E-mails and phones for a spreadsheet** need `voluntario.manage`, and who
 took them is written down in `pessoa_acesso_restrito`, one line for each person.
+
+### Who only reads
+
+SAE's staff have the role `volunteer_reader`, "Consulta de voluntários", on a
+program. They open HR's pages, and the line "Você está só consultando" is at the
+top of each.
+
+| They see | They don't |
+|---|---|
+| the registrations, each person's page, photos, phones and e-mails, with the WhatsApp button | CPFs, not even that there is one |
+| who signed up, the dates of an event and its counts | what a person answered about food. The totals, without names, are there |
+| the demand, who leads each activity (name, phone and e-mail), the selection, the result, the waitlist | the reasons and notes HR writes for itself, and head judges' requests |
+| who does what, and who came | links that let somebody in: WhatsApp groups, and the ones to complete a registration |
+| what each person still has to do, and the totals | "Preparar", "Repetidos", the settings and the rules of a selection, "Avisos", "Depois do evento", the spreadsheet |
+
+- **The server doesn't send what is not for them.** The page only follows. In
+  the API, `Baja\Api\App\Hr\Shown` says what each answer may have. A field that
+  is not for them is null.
+- When somebody was refused or is waiting, they read what the person reads, not
+  HR's reason.
+- **They see a result before it is published, as HR does.** From the moment HR
+  approves the selection, "Selecionado" is in the lists, beside a phone. So
+  every page that shows such a result tells them "Este resultado ainda não foi
+  publicado. Não avise ninguém.": the selection, "Publicação", "Pessoas da
+  rodada", "Inscrições" and the person's page. In the API it is
+  `is_unpublished`, from `Publicacao::falta()`. A page that starts to show
+  somebody's result needs the same line: `Unpublished.svelte`.
+- The kitchen's list is apart, with its own role.
+- HR may give this role itself: it is not a system role. It is given on a
+  program, never on a single event.
+- It goes together with others. Somebody who also leads an activity marks who
+  came to it, and has "Atividades que lidero" as any leader.
+
+**To change something in HR's pages:** a service that only shows asks for
+`Permission::VOLUNTARIO_READ`, and one that changes asks for
+`VOLUNTARIO_MANAGE`. The same goes for the endpoint. One that saves can't be
+opened to `voluntario.read`: `Endpoint` refuses to be created. The exceptions
+are the searches that are a POST because a name must not be in an address, and
+they are listed in `Baja\Api\App\ReadingPosts`. `ReaderTest` goes through every
+endpoint of HR. **A new one fails there until you write in which of its three
+lists it belongs**: what the reader sees, what is empty for them, what refuses
+them.
 
 ## CPFs
 
@@ -192,6 +235,7 @@ the CPFs are lost**: people have to give them again.
    | `1798770600` | the names for the kitchen | |
    | `1798771000` | setting up an event on screen | |
    | `1798772000` | who came to work, day by day | |
+   | `1798772100` | the role that only reads | |
    | `1798773000` | which one, for "Outra atividade" | |
    | `1798773001` | which e-mail goes first, and whether the service runs | |
    | `1798773002` | the limit of e-mails in a day | |
@@ -2357,7 +2401,8 @@ which there is only the name of the rank. So do `alocacoes->pessoas` and
 `quemPode` in the allocation. The facts of the rules did not change:
 `cargo` is the rank, and `comite_nacional` and `comite_regional` are about seats.
 
-They need `voluntario.manage`; `conferirNome` needs `voluntario.approve`. The
+Reading needs `voluntario.read`, changing `voluntario.manage`, and `conferirNome`
+`voluntario.approve`. The
 e-mail texts of one campaign are in the JSON file, as `"emails"` inside the
 campaign: `convite`, `inscricao_recebida` and `lembrete`. One that is not there
 is the program's. `"publico"`, also there, says who the campaign is for.
@@ -2674,7 +2719,8 @@ These now ask who is doing it, `?int $autorId` (null: nobody knows):
 ### For HR's pages (BAJAAPP-120)
 
 All of these take the signed-in `User` and refuse with `SEM_PERMISSAO`. Seeing
-needs `voluntario.manage`, deciding needs `voluntario.approve`. Lists come as a
+needs `voluntario.read` ([who only reads](#who-only-reads)), preparing needs
+`voluntario.manage`, and deciding needs `voluntario.approve`. Lists come as a
 `Pagina` (50 at a time).
 
 | Page | Service |
@@ -2710,7 +2756,7 @@ the contract. In the order HR uses them:
 | the rounds where this user may write the demand | `demandas->minhas($user)`: HR, or who leads an activity |
 | what a line may have: days, activities, ranks, credentials | `demandas->opcoes($rodadaId, $user)`: HR, or who leads an activity of the round |
 | demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas`. Before publishing, a line may change or be closed also when an approved selection put people on it: the approval stops counting. After that it is `EM_USO` |
-| who leads each activity | `lideres->daRodada`, `nomear`, `tirar`. `motivo` says why somebody has no access: `sem_conta` (they must sign in with a forum account first), `sem_papel` (they connected one later: appoint them again), `tirado` (taken away on the users' page) or `terminou` (the round is over) |
+| who leads each activity | `lideres->daRodada` (with their phone and main e-mail), `nomear`, `tirar`. `motivo` says why somebody has no access: `sem_conta` (they must sign in with a forum account first), `sem_papel` (they connected one later: appoint them again), `tirado` (taken away on the users' page) or `terminou` (the round is over) |
 | rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`, `descartar` (a draft). `RegrasInvalidas::$erros` has a message for each block |
 | the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
 | requests of head judges | `pedidosChefe->listar`, `registrar`, `retirar` |
@@ -2724,7 +2770,7 @@ the contract. In the order HR uses them:
 | call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
 | what is still to do: how each item is going, who is missing what | `itensRh->daRodada`, `pendentes` (filters `item` and `atrasado`), `dePessoa` |
 | a signed document, a shirt handed over, a deadline for one person | `itensRh->documento`, `marcar`, `mudarPrazo`. Do not call `itens->...` from HR's pages: it does not ask who is asking |
-| for who leads an activity | `demandas->listar`, `candidatos->daAtividade`. `telefone` is null while the person has not confirmed their place; whoever has `voluntario.manage` always gets it |
+| for who leads an activity | `demandas->listar`, `candidatos->daAtividade`. `telefone` is null while the person has not confirmed their place; whoever has `voluntario.read` or `voluntario.manage` always gets it |
 
 What a definition of rules looks like is in [Rules](#rules).
 
@@ -2875,6 +2921,7 @@ which keeps them from stopping each other. `BancoTest` and
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
 `17987500*`, `17987700*`, `1798771000`, `1798772000` and `17987730*`, and `baja-infra/mysql/init/15-*.sql` to `23-*.sql`.
+(`1798772100` and `24-*.sql` only add a role, and no table.)
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.
 

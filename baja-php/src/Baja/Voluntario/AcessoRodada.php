@@ -14,6 +14,7 @@ use Baja\Rbac\Scope\ScopeNode;
 final class AcessoRodada
 {
     /**
+     * @param Permission $permissao a function that only reads says VOLUNTARIO_READ. The default is the stricter one, for whoever forgets
      * @param bool $travar locks the round until the transaction ends: whoever changes what the selection reads, and whoever approves it, take turns
      * @return array<string, mixed> the round's row, with programa_id and campanha (its code)
      * @throws Recusado SEM_PERMISSAO, with the same words when the round does not exist

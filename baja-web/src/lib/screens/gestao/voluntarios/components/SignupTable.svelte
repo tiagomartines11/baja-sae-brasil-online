@@ -10,7 +10,7 @@
 
 	const COLUMNS = [{ code: 'name', label: 'Nome' }, { code: 'role', label: 'Papel' }, { code: 'registration', label: 'Cadastro' }, { code: 'sent', label: 'Inscrição' }];
 
-	let { list }: { list: SignupList } = $props();
+	let { list, mayPrepare }: { list: SignupList; /** False: they also read which result nobody was told about. */ mayPrepare: boolean } = $props();
 	const items = $derived(list.current?.items ?? []);
 </script>
 
@@ -43,7 +43,7 @@
 						<div class="muted when">{item.state === 'cancelada' ? 'Cancelada' : item.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(item.sent_at)}`}</div>
 						{#each item.rounds as round (round.code)}
 							<div class="round">
-								<strong>{round.name}</strong>: {PART_STATE[round.state]}
+								<strong>{round.name}</strong>: {PART_STATE[round.state]}{#if !mayPrepare && round.is_unpublished}, ainda não publicado{/if}
 								{#each round.available as period (period.from)}<div>{periodLine(period)}</div>{/each}
 								{#if round.preferences.length > 0}<div class="muted">Prefere: {round.preferences.join(', ')}</div>{/if}
 							</div>

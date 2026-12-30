@@ -57,7 +57,7 @@ final class Demandas
      *
      * @return list<array{demanda_id: int, dia: ?string, inicio: ?string, fim: ?string, horas_proprias: bool, tipo: string, quantidade: int, ocupadas: int, estado: string,
      *         comite: bool, cargo: array{cargo_id: int, codigo: string, nome: string, exato: bool}|null, credencial: array{tipo_credencial_id: int, codigo: string, nome: string}|null,
-     *         atividades: list<array{atividade_id: int, codigo: string, nome: string}>, nota: ?string, pode_editar: bool}>
+     *         atividades: list<array{atividade_id: int, codigo: string, nome: string}>, nota: ?string, sua: bool, pode_editar: bool}>
      *         inicio and fim: AAAA-MM-DD HH:MM:SS, the round's normal day when horas_proprias is false. ocupadas: people counted on it now.
      *         comite: it asks for whoever is Comitê at the event. cargo is null then, which does not mean "any"
      * @throws Recusado SEM_PERMISSAO when they may see no activity of the round
@@ -65,15 +65,15 @@ final class Demandas
     public function listar(int $rodadaId, User $leitor): array
     {
         $r = AcessoRodada::ler($this->banco, $rodadaId) ?? throw AcessoRodada::recusar();
-        $suas = $this->suas($r, $leitor);
-        if ($suas === []) {
+        [$suas, $ve] = [$this->suas($r, $leitor), $this->visiveis($r, $leitor)];
+        if ($ve === []) {
             throw AcessoRodada::recusar();
         }
         $lista = [];
         foreach ($this->linhas->daRodada($r, tipos: self::SUAS) as $l) {
             $ids = array_column($l['atividades'], 'atividade_id');
-            if ($suas === null || array_intersect($ids, $suas) !== []) {
-                $lista[] = $l + ['pode_editar' => $suas === null || array_diff($ids, $suas) === []];
+            if ($ve === null || array_intersect($ids, $ve) !== []) {
+                $lista[] = $l + ['sua' => $suas === null || array_intersect($ids, $suas) !== [], 'pode_editar' => $suas === null || array_diff($ids, $suas) === []];
             }
         }
         return $lista;
@@ -140,7 +140,7 @@ final class Demandas
     {
         $r = AcessoRodada::ler($this->banco, $rodadaId) ?? throw AcessoRodada::recusar();
         $suas = $this->suas($r, $leitor);
-        if ($suas === []) {
+        if ($this->visiveis($r, $leitor) === []) {
             throw AcessoRodada::recusar();
         }
         $programas = $this->cadastros->programaEAcima((string) $r['programa_id']);
@@ -181,7 +181,7 @@ final class Demandas
         $tudo = true;
         foreach ($this->banco->coluna("SELECT rodada_id FROM voluntario_rodada WHERE evento_id = ? AND conclusao = 'presenca' ORDER BY inicio, rodada_id", [$eventoId]) as $id) {
             $r = AcessoRodada::ler($this->banco, (int) $id);
-            $suas = $r === null ? [] : $this->suas($r, $leitor);
+            $suas = $r === null ? [] : $this->visiveis($r, $leitor);
             $tudo = $tudo && $suas === null;
             if ($suas === []) {
                 continue;
@@ -353,12 +353,12 @@ final class Demandas
     public function mudancas(int $demandaId, User $leitor): array
     {
         [$r, $linha] = $this->linha($demandaId);
-        $suas = $this->suas($r, $leitor);
+        $suas = $this->visiveis($r, $leitor);
         if ($suas !== null && array_intersect(array_column($linha['atividades'], 'atividade_id'), $suas) === []) {
             throw AcessoRodada::recusar();
         }
         $ler = static fn(string $json): array => json_decode($json, true) + ['comite' => false]; // Written before a line could ask for Comitê.
-        return array_map(static fn(array $m) => ['motivo' => $suas === null ? $m['motivo'] : null, 'antes' => $m['antes'] === null ? null : $ler($m['antes']), 'depois' => $ler($m['depois']), 'quem' => $m['quem'], 'quando' => $m['quando']], $this->banco->linhas(
+        return array_map(static fn(array $m) => ['motivo' => AcessoRodada::pode($r, $leitor, Permission::VOLUNTARIO_DEMAND) ? $m['motivo'] : null, 'antes' => $m['antes'] === null ? null : $ler($m['antes']), 'depois' => $ler($m['depois']), 'quem' => $m['quem'], 'quando' => $m['quando']], $this->banco->linhas(
             'SELECT m.antes, m.depois, m.motivo, u.username AS quem, m.criado_em AS quando FROM voluntario_demanda_mudanca m LEFT JOIN user u ON u.user_id = m.autor_id WHERE m.demanda_id = ? ORDER BY m.mudanca_id DESC',
             [$demandaId]
         ));
@@ -496,6 +496,12 @@ final class Demandas
         }
         $ids = array_map('intval', $this->banco->coluna('SELECT atividade_id FROM voluntario_atividade WHERE rodada_id = ?', [$r['rodada_id']]));
         return array_values(array_filter($ids, static fn(int $id) => Authorization::can($usuario, Permission::VOLUNTARIO_DEMAND, ScopeNode::atividade($id))));
+    }
+
+    /** @return int[]|null the activities whose lines the user may see; null: all. Who has voluntario.read sees all of them, and changes none: that is what suas() says */
+    private function visiveis(array $r, User $usuario): ?array
+    {
+        return AcessoRodada::pode($r, $usuario, Permission::VOLUNTARIO_READ) ? null : $this->suas($r, $usuario);
     }
 
     /** @param int[] $atividadeIds */

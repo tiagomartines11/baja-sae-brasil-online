@@ -7,7 +7,7 @@
 	import type { ManagedProgram } from '#lib/screens/gestao/voluntarios/words.ts';
 </script>
 
-<ManagedPage title="Preparar">
+<ManagedPage title="Preparar" isToPrepare>
 	{#snippet children(program: ManagedProgram)}
 		<WithSetupEvent title="Preparar" {program} isStep={false}>
 			{#snippet children(event: SetupEvent)}<SetupScreen {program} {event} />{/snippet}

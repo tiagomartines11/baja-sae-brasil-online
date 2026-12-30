@@ -305,6 +305,12 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
                 $this->recusa(Recusado::SEM_PERMISSAO, fn() => $f($gerente));
             }
         }
+        // SAE's staff see the registrations and decide nothing. The suggested promotions are work for HR, not something to consult.
+        $consulta = $this->usuarioCom('consulta', 'volunteer_reader', ScopeNode::programa('ZZEXEMPLO'));
+        array_map(static fn(callable $f) => $f($consulta), array_slice($ver, 0, 3));
+        foreach ([$ver[3], ...$decidir] as $f) {
+            $this->recusa(Recusado::SEM_PERMISSAO, fn() => $f($consulta));
+        }
         $deFora = $this->usuarioCom('fora', 'volunteer_hr', ScopeNode::programa('AERO'));
         foreach ([...$ver, ...$decidir] as $f) {
             $this->recusa(Recusado::SEM_PERMISSAO, fn() => $f($deFora));
@@ -476,6 +482,12 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $this->assertContains('comissario', array_column($programas($doRegional)['ZZSUB']['cargos'], 'codigo'), 'the ranks of the program above serve here');
         $this->assertSame(['ZZEXEMPLO'], array_keys($programas($this->usuarioCom('rh', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO')))));
         $this->assertSame([], $programas($this->usuarioCom('fora', 'volunteer_hr', ScopeNode::programa('BAJA_SE'))));
+
+        // Who only reads the whole program, and prepares its regional: a line for each, because they may do more in the second.
+        $this->assertSame(['ZZEXEMPLO' => false], array_column($programas($this->usuarioCom('consulta', 'volunteer_reader', ScopeNode::programa('ZZEXEMPLO'))), 'pode_preparar', 'programa_id'));
+        $this->usuarioCom('dosdois', 'volunteer_reader', ScopeNode::programa('ZZEXEMPLO'));
+        $dosDois = $this->usuarioCom('dosdois', 'volunteer_manager', ScopeNode::programa('ZZSUB'));
+        $this->assertSame(['ZZEXEMPLO' => false, 'ZZSUB' => true], array_column($programas($dosDois), 'pode_preparar', 'programa_id'));
     }
 
     /** From people to their registrations, for the links of a list. Whoever has none, or only a draft, is left out. */

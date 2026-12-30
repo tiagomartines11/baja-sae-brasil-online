@@ -52,6 +52,10 @@ final class OrientacoesAtividade
     public function listar(int $rodadaId, User $leitor): array
     {
         $atividades = $this->demandas->opcoes($rodadaId, $leitor)['atividades'];
+        // Whoever only reads the demand may use none of them, and a link to a group lets somebody in.
+        if ($atividades !== [] && !in_array(true, array_column($atividades, 'pode_usar'), true)) {
+            throw AcessoRodada::recusar();
+        }
         $proprias = $this->proprias($rodadaId);
         $deQuem = self::deQuem($proprias);
         $vale = $this->queValem($rodadaId);

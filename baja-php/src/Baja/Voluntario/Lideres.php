@@ -34,7 +34,7 @@ final class Lideres
     }
 
     /**
-     * @return array<int, list<array{pessoa_id: int, nome: string, tem_acesso: bool, motivo: ?string}>> by atividade_id, only activities with a leader. motivo: why they have no access, null when they do:
+     * @return array<int, list<array{pessoa_id: int, nome: string, telefone: ?string, email: ?string, tem_acesso: bool, motivo: ?string}>> by atividade_id, only activities with a leader. email: the main one. motivo: why they have no access, null when they do:
      *         sem_conta    no forum account is connected to them. They have to sign in once, and then HR appoints them again
      *         sem_papel    they have an account, and never got the role: they connected it after being appointed. Appoint them again
      *         tirado       somebody took the role away on the users' page. Appointing them again gives it back
@@ -42,16 +42,19 @@ final class Lideres
      */
     public function daRodada(int $rodadaId, User $leitor): array
     {
-        AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         $agora = $this->relogio->now()->format('Y-m-d H:i:s');
         $lideres = [];
         foreach ($this->banco->linhas(
-            Pessoas::DONO . " SELECT l.atividade_id, p.pessoa_id, p.nome, MAX(q.user_id IS NOT NULL OR q.forum_user_id IS NOT NULL) AS conta,
+            // The phone and the e-mail are chosen as in Pessoas::dados() and emailPrincipal(): of any record of the same person.
+            Pessoas::DONO . " SELECT l.atividade_id, p.pessoa_id, p.nome, COALESCE(p.telefone, MAX(q.telefone)) AS telefone,
+                (SELECT m.email FROM pessoa_email m JOIN dono y ON y.pessoa_id = m.pessoa_id WHERE y.raiz = p.pessoa_id ORDER BY m.principal DESC, m.pessoa_id = p.pessoa_id DESC, m.email_id LIMIT 1) AS email,
+                MAX(q.user_id IS NOT NULL OR q.forum_user_id IS NOT NULL) AS conta,
                 MAX(g.grant_id IS NOT NULL AND g.revoked_at IS NULL AND (g.valid_until IS NULL OR g.valid_until > ?)) AS vale, COALESCE(MAX(g.revoked_at IS NULL AND g.valid_until <= ?), 0) AS terminou, COUNT(g.grant_id) AS teve
              FROM voluntario_atividade_lider l JOIN voluntario_atividade a USING (atividade_id) JOIN dono d ON d.pessoa_id = l.pessoa_id JOIN pessoa p ON p.pessoa_id = d.raiz
              JOIN dono e ON e.raiz = d.raiz JOIN pessoa q ON q.pessoa_id = e.pessoa_id
              LEFT JOIN user_role g ON g.user_id = q.user_id AND g.role_id = (SELECT role_id FROM role WHERE code = ?) AND g.scope_type = 'atividade' AND g.scope_id = CAST(l.atividade_id AS CHAR)
-             WHERE a.rodada_id = ? GROUP BY l.atividade_id, p.pessoa_id, p.nome, a.ordem ORDER BY a.ordem, l.atividade_id, p.nome, p.pessoa_id",
+             WHERE a.rodada_id = ? GROUP BY l.atividade_id, p.pessoa_id, p.nome, p.telefone, a.ordem ORDER BY a.ordem, l.atividade_id, p.nome, p.pessoa_id",
             [$agora, $agora, self::PAPEL, $rodadaId]
         ) as $l) {
             $motivo = match (true) {
@@ -60,7 +63,7 @@ final class Lideres
                 (bool) $l['teve'] => 'tirado',
                 default => $l['conta'] ? 'sem_papel' : 'sem_conta',
             };
-            $lideres[(int) $l['atividade_id']][] = ['pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'tem_acesso' => $motivo === null, 'motivo' => $motivo];
+            $lideres[(int) $l['atividade_id']][] = ['pessoa_id' => (int) $l['pessoa_id'], 'nome' => $l['nome'], 'telefone' => $l['telefone'], 'email' => $l['email'], 'tem_acesso' => $motivo === null, 'motivo' => $motivo];
         }
         return $lideres;
     }

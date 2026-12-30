@@ -9,6 +9,7 @@ use Baja\Api\App\Endpoint;
 use Baja\Api\App\Place;
 use Baja\Api\App\Request;
 use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\AcessoRodada;
@@ -29,7 +30,8 @@ use Baja\Voluntario\AcessoRodada;
  * WHO. HR says ?prog=BAJA. Who leads an activity adds it: ?prog=BAJA&activity=34.
  * The permission is checked there, and then the service checks every activity
  * of every line. A leader reads only the lines with an activity of theirs, and
- * changes only the ones where all of them are.
+ * changes only the ones where all of them are. SAE's staff, with voluntario.read
+ * on the program, read every line and change none, and do not get the note.
  *
  * NOT FOR LEADERS, before the result is published (for the whole event: of
  * every round they lead something in, the only ones they get): how many people are already counted on a line, and whether the selection was approved. Both say something
@@ -45,14 +47,14 @@ final class DemandEndpoints
     /** @return Endpoint[] */
     public static function all(): array
     {
-        $endpoint = static fn(string $method, string $path, \Closure $handler, array $query = []): Endpoint => new Endpoint(
-            $method, RegistrationEndpoints::PATH . $path, Access::permission(Permission::VOLUNTARIO_DEMAND), HrArea::handler($handler), Place::programaOuAtividade(), $query
+        $endpoint = static fn(string $method, string $path, \Closure $handler, array $query = [], Permission ...$alsoWith): Endpoint => new Endpoint(
+            $method, RegistrationEndpoints::PATH . $path, Access::permission(Permission::VOLUNTARIO_DEMAND, ...$alsoWith), HrArea::handler($handler), Place::programaOuAtividade(), $query
         );
         return [
             new Endpoint('GET', RegistrationEndpoints::PATH . '/demand/mine', Access::forumAccount(), HrArea::handler(self::mine(...))),
-            $endpoint('GET', '/round/demand', self::demand(...), RoundArea::QUERY),
-            $endpoint('GET', '/round/demand/event', self::event(...), RoundArea::QUERY),
-            $endpoint('GET', '/round/demand/changes', self::changes(...), RoundArea::QUERY + ['line' => ['/^\d{1,9}$/', true]]),
+            $endpoint('GET', '/round/demand', self::demand(...), RoundArea::QUERY, Permission::VOLUNTARIO_READ),
+            $endpoint('GET', '/round/demand/event', self::event(...), RoundArea::QUERY, Permission::VOLUNTARIO_READ),
+            $endpoint('GET', '/round/demand/changes', self::changes(...), RoundArea::QUERY + ['line' => ['/^\d{1,9}$/', true]], Permission::VOLUNTARIO_READ),
             $endpoint('POST', '/round/demand/save', self::save(...)),
             $endpoint('POST', '/round/demand/close', self::close(...)),
             $endpoint('POST', '/round/demand/reopen', self::reopen(...)),
@@ -80,7 +82,7 @@ final class DemandEndpoints
         [$s, $user] = [$area->services, HrArea::user($request)];
         $round = self::round($area, $request);
         $options = $s->demandas->opcoes((int) $round['rodada_id'], $user);
-        $seesAll = AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_DEMAND);
+        $seesAll = self::seesAll($round, $user);
         $named = static fn(string $id): \Closure => static fn(array $o): array => ['id' => (int) $o[$id], 'name' => $o['nome']];
         return RoundArea::head($round) + [
             'sees_all' => $seesAll, 'limit' => $seesAll && $round['limite_pessoas'] !== null ? (int) $round['limite_pessoas'] : null,
@@ -123,7 +125,7 @@ final class DemandEndpoints
         $line = self::lineOf($area, $request, self::round($area, $request), $request->query['line']);
         $said = static fn(?array $v): ?array => $v === null ? null : [
             'activities' => $v['atividades'], 'day' => $v['dia'], 'hours' => $v['horas'] === null ? null : array_combine(['from', 'to'], explode('-', $v['horas'])), 'people' => $v['quantidade'],
-            'committee' => $v['comite'], 'rank' => $v['cargo'], 'rank_only' => $v['cargo_exato'], 'credential' => $v['credencial'], 'note' => $v['nota'], 'is_closed' => $v['estado'] === 'fechada',
+            'committee' => $v['comite'], 'rank' => $v['cargo'], 'rank_only' => $v['cargo_exato'], 'credential' => $v['credencial'], 'note' => $line['sua'] ? $v['nota'] : null, 'is_closed' => $v['estado'] === 'fechada',
         ];
         return ['changes' => array_map(
             static fn(array $c): array => ['before' => $said($c['antes']), 'after' => $said($c['depois']), 'by' => $c['quem'], 'at' => VolunteerArea::moment($c['quando'])],
@@ -238,20 +240,27 @@ final class DemandEndpoints
         return $line;
     }
 
+    /** Every line, and not only those of the activities they lead. */
+    private static function seesAll(array $round, User $user): bool
+    {
+        return AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_DEMAND) || AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_READ);
+    }
+
     /** @return list<array<string, mixed>> */
     private static function lines(HrArea $area, Request $request, array $round): array
     {
         $user = HrArea::user($request);
-        $showsPlaced = $round['resultado_publicado_em'] !== null || AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_DEMAND);
+        $showsPlaced = $round['resultado_publicado_em'] !== null || self::seesAll($round, $user);
         return array_map(static function (array $l) use ($showsPlaced): array {
             $data = self::dataOf($l);
             return [
-                'id' => $l['demanda_id'], 'mark' => self::mark($l), 'day' => $l['dia'], 'hours' => $data['inicio'] === null ? null : ['from' => $data['inicio'], 'to' => $data['fim']],
+                'id' => $l['demanda_id'], 'mark' => $l['sua'] ? self::mark($l) : '', 'day' => $l['dia'], 'hours' => $data['inicio'] === null ? null : ['from' => $data['inicio'], 'to' => $data['fim']],
                 'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome']], $l['atividades']),
                 'people' => $l['quantidade'], 'placed' => $showsPlaced ? $l['ocupadas'] : null, 'is_closed' => $l['estado'] === 'fechada',
                 'committee' => $l['comite'], 'rank' => $l['cargo'] === null ? null : ['id' => $l['cargo']['cargo_id'], 'name' => $l['cargo']['nome'], 'only' => $l['cargo']['exato']],
                 'credential' => $l['credencial'] === null ? null : ['id' => $l['credencial']['tipo_credencial_id'], 'name' => $l['credencial']['nome']],
-                'note' => $l['nota'], 'may_change' => $l['pode_editar'],
+                // Written by HR and the leaders, for themselves.
+                'note' => $l['sua'] ? $l['nota'] : null, 'may_change' => $l['pode_editar'],
             ];
         }, $area->services->demandas->listar((int) $round['rodada_id'], $user));
     }

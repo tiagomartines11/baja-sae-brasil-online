@@ -56,7 +56,7 @@ final class EnviosAlocacao
     public function resumo(int $rodadaId, User $leitor): array
     {
         $conta = array_fill_keys([...self::SITUACOES, self::POR_AVISAR, 'avisadas'], 0);
-        foreach ($this->situacoes(AcessoRodada::exigir($this->banco, $rodadaId, $leitor)) as $p) {
+        foreach ($this->situacoes(AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ)) as $p) {
             $conta[$p['situacao']]++;
             $conta[self::POR_AVISAR] += (int) $p['por_avisar'];
             $conta['avisadas'] += (int) ($p['versao'] !== null);

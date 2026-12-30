@@ -77,7 +77,7 @@ final class Publicacao
      */
     public function previa(int $rodadaId, User $leitor): array
     {
-        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor);
+        $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
         $conta = ['selecionados' => 0, 'lista_de_espera' => 0, 'nao_elegiveis' => 0, 'recusados' => 0, 'sem_resultado' => 0];
         foreach ($this->pessoasDa($rodadaId) as $p) {
             $conta[match (true) {
@@ -125,6 +125,18 @@ final class Publicacao
     {
         return self::mandaEmails($rodada, $hoje)
             && $banco->valor("SELECT 1 FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao' AND ativo = 1 LIMIT 1", [$rodada['rodada_id']]) === null;
+    }
+
+    /**
+     * Is this a result that the person cannot read yet? It is there from the
+     * moment HR approves the selection, or refuses somebody. A round that is
+     * over is not waiting for anything: old seasons were imported without a date of publication.
+     *
+     * @param array{resultado_publicado_em: ?string, fim: string} $rodada
+     */
+    public static function falta(array $rodada, EstadoCandidatura $estado, string $hoje): bool
+    {
+        return $rodada['resultado_publicado_em'] === null && $rodada['fim'] >= $hoje && !self::semResultado($estado) && $estado !== EstadoCandidatura::DESISTIU;
     }
 
     /** Not of a round that is already over. */

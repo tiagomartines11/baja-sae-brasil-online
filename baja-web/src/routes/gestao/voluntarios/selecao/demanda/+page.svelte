@@ -11,7 +11,7 @@
 	{#snippet children(program: ManagedProgram)}
 		<WithRound title="Demanda" {program}>
 			{#snippet children(round: RoundHead)}
-				<DemandScreen program={program.id} round={round.id}>
+				<DemandScreen program={program.id} round={round.id} mayPrepare={program.may_prepare}>
 					{#snippet links()}
 						<p class="links">
 							<a href={roundAddress(program.id, round.id, 'lideres')}>Quem lidera cada atividade</a>

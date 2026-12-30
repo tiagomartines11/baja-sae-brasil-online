@@ -16,15 +16,20 @@
 
 	let { program, event }: { program: ManagedProgram; event: ManagedEvent } = $props();
 	const screen = loadScreen<EventProgress>(() => `${API}/event?prog=${program.id}&event=${event.id}`);
-	const letIn = loadScreen<EventExceptions>(() => `${API}/event/exceptions?prog=${program.id}&event=${event.id}`);
+	/** Who was let in, and why: HR's. Who only reads does not ask for it. */
+	const letIn = loadScreen<EventExceptions>(() => program.may_prepare ? `${API}/event/exceptions?prog=${program.id}&event=${event.id}` : null);
 	const row = (question: string, line: string | number | null) => ({ key: question, question, lines: line === null ? [] : [String(line)] });
 	const emailOrder = new Sorting();
 	const emailValue = (email: EventProgress['emails'][number], column: string) => (column === 'sent' ? email.sent : column === 'waiting' ? email.waiting : column === 'not_sent' ? email.not_sent : (EMAIL[email.kind] ?? email.kind));
 </script>
 
-<LoadedPage screen={letIn} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
-	{#snippet children(exceptions: EventExceptions)}{@render page(exceptions)}{/snippet}
-</LoadedPage>
+{#if program.may_prepare}
+	<LoadedPage screen={letIn} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
+		{#snippet children(exceptions: EventExceptions)}{@render page(exceptions)}{/snippet}
+	</LoadedPage>
+{:else}
+	{@render page({ exceptions: [] })}
+{/if}
 
 {#snippet page({ exceptions }: EventExceptions)}
 	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
@@ -50,8 +55,8 @@
 						blank="Sem data"
 						rows={[row('As inscrições abrem', data.opens_at === null ? null : momentLabel(data.opens_at)), row('As inscrições fecham', data.closes_at === null ? null : momentLabel(data.closes_at))]}
 					/>
-					<EventAudience {program} event={data} onchanged={() => screen.reload()} />
-					<p class="muted"><a href={setupAddress(program.id, event.id)}>Preparar este evento</a>: datas, textos, e-mails, abrir e encerrar. As perguntas ainda mudam só pelo arquivo.</p>
+					<EventAudience {program} event={data} onchanged={program.may_prepare ? () => screen.reload() : undefined} />
+					{#if program.may_prepare}<p class="muted"><a href={setupAddress(program.id, event.id)}>Preparar este evento</a>: datas, textos, e-mails, abrir e encerrar. As perguntas ainda mudam só pelo arquivo.</p>{/if}
 				</section>
 			</div>
 
@@ -72,7 +77,7 @@
 				{/if}
 				<p class="muted">Na fila do site todo: {data.queue.waiting}.</p>
 			</section>
-			{#if data.audience !== 'todos' || exceptions.length > 0}
+			{#if program.may_prepare && (data.audience !== 'todos' || exceptions.length > 0)}
 				<ExceptionList {program} {event} {exceptions} onchanged={(answer) => (letIn.data = answer)} />
 			{/if}
 		{/snippet}

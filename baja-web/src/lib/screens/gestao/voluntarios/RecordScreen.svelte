@@ -4,6 +4,8 @@
 
 	A whole CPF, a diet or the reason of a standing are not on this page. They
 	are asked for one at a time (RevealDialog).
+
+	Who only reads gets less from the server, and no button (BAJAAPP-155).
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -29,6 +31,7 @@
 	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
 	import RemovePhotoDialog from './components/RemovePhotoDialog.svelte';
+	import Unpublished from './components/Unpublished.svelte';
 	import { photoAddress, teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems, relationState, seatLine } from './words.ts';
 
@@ -105,7 +108,7 @@
 			<div class="columns">
 				<section class="decision" aria-label="Decisão" bind:this={box} style:min-height="{boxHeight}px">
 					<p class="state"><StatusFlag kind={STATE[data.state].flag} text={STATE[data.state].text} /><span>{data.sent_at === null ? 'Nunca enviado' : `Enviado em ${momentLabel(data.sent_at)}`}</span></p>
-					{#if data.duplicates.pairs.length > 0 || data.duplicates.hidden > 0}
+					{#if data.duplicates !== null && (data.duplicates.pairs.length > 0 || data.duplicates.hidden > 0)}
 						<h2>Pode ser a mesma pessoa que</h2>
 						<ul>
 							{#each data.duplicates.pairs as pair, index (index)}<li><a href={pairAddress(program.id, pair.id)}>{pair.name}</a> ({signsLine(pair.signs)})</li>{/each}
@@ -128,7 +131,7 @@
 								<button type="button" class="button" onclick={() => (open = 'refuse')}>Não aprovar</button>
 							{/if}
 						</div>
-					{:else if !isDecided}
+					{:else if program.may_prepare && !isDecided}
 						<p class="muted who-decides">Quem decide é o RH de voluntários.</p>
 					{/if}
 				</section>
@@ -137,6 +140,7 @@
 					<Concerns
 						record={data}
 						mayApprove={program.may_approve}
+						mayPrepare={program.may_prepare}
 						onname={() => (open = 'name')}
 						oncorrect={(fact) => openLine('correction', fact)}
 						onright={(fact) => openLine('mistake', fact)}
@@ -162,8 +166,8 @@
 
 					<section aria-labelledby="history">
 						<h2 id="history">Já trabalhou em</h2>
-						<HistoryBlocks history={data.history} oncorrect={(fact) => openLine('correction', fact)} />
-						{#if data.history.some((fact) => fact.is_own)}<p class="muted">O que a própria pessoa contou, só ela pode mudar.</p>{/if}
+						<HistoryBlocks history={data.history} oncorrect={program.may_prepare ? (fact) => openLine('correction', fact) : undefined} />
+						{#if program.may_prepare && data.history.some((fact) => fact.is_own)}<p class="muted">O que a própria pessoa contou, só ela pode mudar.</p>{/if}
 					</section>
 
 					<section aria-label="Vínculo com equipes">
@@ -177,7 +181,7 @@
 							{#if program.may_approve && (data.relation.is_waiting || data.relation.result !== null)}
 								<div class="buttons"><button type="button" class="button" onclick={() => (open = 'relation')}>{data.relation.result === null ? 'Avaliar' : 'Mudar a avaliação'}</button></div>
 							{/if}
-							<div class="evaluation">
+							<div class="evaluation" class:may-change={program.may_approve}>
 								{#if data.relation_record.evaluation === null}
 									<StatusFlag kind={relationState(data.relation).flag} text={relationState(data.relation).text} />
 								{:else}
@@ -228,19 +232,19 @@
 								row('Nome completo', [data.name], problemOf(problems, 'identity.name')),
 								row('E-mail', data.emails, problemOf(problems, 'contact.emails')),
 								{ ...row('Telefone', [data.phone], problemOf(problems, 'contact.phone')), button: whatsapp },
-								row('CPF', [data.cpf === 'informado' ? data.cpf_masked : CPF[data.cpf]], problemOf(problems, 'identity.cpf')),
+								...(data.cpf === null ? [] : [row('CPF', [data.cpf === 'informado' ? data.cpf_masked : CPF[data.cpf]], problemOf(problems, 'identity.cpf'))]),
 								// Two lines before and after, so that checking it moves nothing below.
-								row('Identidade', data.identity === null ? ['Ainda não conferida', 'Vale gov.br, e-CPF ou documento com foto'] : [`Conferida em ${momentLabel(data.identity.at)}${data.identity.by === null ? '' : `, por ${data.identity.by}`}`, MEANS[data.identity.means] ?? data.identity.means]),
+								row('Identidade', data.identity === null ? ['Ainda não conferida', program.may_prepare ? 'Vale gov.br, e-CPF ou documento com foto' : null] : [`Conferida em ${momentLabel(data.identity.at)}${data.identity.by === null ? '' : `, por ${data.identity.by}`}`, MEANS[data.identity.means] ?? data.identity.means]),
 								row('Conta do fórum', [accountLine(data.account)]),
 								row('Empresa', [[data.company, data.company_city].filter(Boolean).join(', ')]),
 								row('Associado à SAE BRASIL', [data.sae_member === null ? null : data.sae_member ? 'Sim' : 'Não']),
 								...(others(problems).length === 0 ? [] : [row('Também está errado no perfil', others(problems))])
 							]}
 						/>
-						{#if program.may_approve || data.cpf_masked !== null}
+						{#if program.may_approve || (data.cpf_masked !== null && (program.may_prepare || program.may_read_cpf))}
 							<div class="buttons">
 								{#if program.may_read_cpf && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (reveal = readCpf())}>Ver o CPF completo</button>{/if}
-								{#if data.cpf_masked !== null}<button type="button" class="button" onclick={() => (open = 'identity')}>Conferir a identidade</button>{/if}
+								{#if program.may_prepare && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (open = 'identity')}>Conferir a identidade</button>{/if}
 								{#if program.may_approve}<button type="button" class="button" onclick={() => (open = 'account')}>{data.account.state === 'none' ? 'Ligar uma conta do fórum' : 'Desligar a conta do fórum'}</button>{/if}
 							</div>
 						{/if}
@@ -249,18 +253,21 @@
 					<section>
 						<h2>Inscrições</h2>
 						{#if data.signups.length === 0}<p class="muted">Nenhuma.</p>{:else}<p class="muted">A pessoa só vê o resultado depois de publicado.</p>{/if}
+						<Unpublished mayPrepare={program.may_prepare} isUnpublished={data.signups.some(({ parts }) => parts.some((part) => part.is_unpublished))} />
 						{#each data.signups as signup (signup.id)}
 							<div class="signup">
 								<strong>{signup.event_name}</strong>
 								<span class="muted">{signup.state === 'cancelada' ? 'Cancelada' : signup.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(signup.sent_at)}`}</span>
-								<ul>{#each signup.parts as part, index (index)}<li>{part.name}: {PART_STATE[part.state]}</li>{/each}</ul>
+								<ul>{#each signup.parts as part, index (index)}<li>{part.name}: {PART_STATE[part.state]}{#if !program.may_prepare && part.is_unpublished}, ainda não publicado{/if}</li>{/each}</ul>
 								{#if signup.has_sensitive_answers && program.may_read_sensitive}
 									<button type="button" class="button" onclick={() => (reveal = readAnswers(signup.id))}>Ver respostas reservadas</button>
 								{/if}
 							</div>
 						{/each}
-						<div class="buttons"><button type="button" class="button" onclick={() => (open = 'exception')}>Abrir uma exceção de público</button></div>
-						<p class="muted news" role="status">{news}</p>
+						{#if program.may_prepare}
+							<div class="buttons"><button type="button" class="button" onclick={() => (open = 'exception')}>Abrir uma exceção de público</button></div>
+							<p class="muted news" role="status">{news}</p>
+						{/if}
 					</section>
 
 					<section>
@@ -367,8 +374,10 @@
 	}
 	/* The room of a whole evaluation: saving one moves nothing below. */
 	.evaluation {
-		min-height: 144px;
 		margin-top: var(--space-3);
+	}
+	.evaluation.may-change {
+		min-height: 144px;
 	}
 	.decision {
 		display: flex;

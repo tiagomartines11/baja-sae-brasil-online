@@ -47,13 +47,13 @@ final class WaitlistEndpoints
             $method, self::PATH . $path, Access::permission($permission), HrArea::handler($handler), Place::programa(), $query
         );
         return [
-            $endpoint('GET', '/waitlist', self::waitlist(...), query: RoundArea::QUERY),
+            $endpoint('GET', '/waitlist', self::waitlist(...), Permission::VOLUNTARIO_READ, RoundArea::QUERY),
             // POSTs, although these two save nothing: a name must not be in an address.
-            $endpoint('POST', '/waitlist/people', self::whoFits(...)),
+            $endpoint('POST', '/waitlist/people', self::whoFits(...), Permission::VOLUNTARIO_READ),
             $endpoint('POST', '/waitlist/call', self::call(...), Permission::VOLUNTARIO_APPROVE),
-            $endpoint('POST', '/people', self::people(...)),
+            $endpoint('POST', '/people', self::people(...), Permission::VOLUNTARIO_READ),
             $endpoint('POST', '/people/decide', self::decide(...), Permission::VOLUNTARIO_APPROVE),
-            $endpoint('GET', '/people/changes', self::changes(...), query: RoundArea::QUERY + ['person' => ['/^\d{1,9}$/', true]]),
+            $endpoint('GET', '/people/changes', self::changes(...), Permission::VOLUNTARIO_READ, RoundArea::QUERY + ['person' => ['/^\d{1,9}$/', true]]),
         ];
     }
 
@@ -61,7 +61,7 @@ final class WaitlistEndpoints
 
     private static function waitlist(HrArea $area, Request $request): array
     {
-        [$user, $round] = [HrArea::user($request), RoundArea::read($area, $request)];
+        [$user, $round] = [HrArea::user($request), RoundArea::read($area, $request, Permission::VOLUNTARIO_READ)];
         $id = (int) $round['rodada_id'];
         $withPlace = array_column(EstadoCandidatura::COM_LUGAR, 'value');
         return RoundArea::head($round) + [
@@ -78,14 +78,17 @@ final class WaitlistEndpoints
 
     private static function whoFits(HrArea $area, Request $request): array
     {
-        $line = self::lineOf($area, RoundArea::read($area, $request), $request->body['line'] ?? null);
+        $line = self::lineOf($area, RoundArea::read($area, $request, Permission::VOLUNTARIO_READ), $request->body['line'] ?? null);
+        $isHr = Shown::to($request)->toHr;
         HrArea::filters($request, []);
         $page = $area->services->candidatos->quemCabe($line, HrArea::user($request), self::page($request));
         $registrations = $area->registrationsOf(array_column($page->itens, 'pessoa_id'), $request);
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
             'items' => array_map(static fn(array $p): array => self::person($p, $registrations, $photos) + [
-                'position' => $p['ordem'], 'experience' => $p['experiencia'], 'preference' => $p['preferencia'], 'warnings' => $p['avisos'], 'needs_confirmation' => $p['confirmar'],
+                'position' => $p['ordem'], 'experience' => $p['experiencia'], 'preference' => $p['preferencia'],
+                // For who calls: they may be about the CPF.
+                'warnings' => $isHr ? $p['avisos'] : [], 'needs_confirmation' => $isHr && $p['confirmar'],
                 'other_places' => array_map(static fn(array $l): array => ['line' => $l['demanda_id'], 'day' => $l['dia'], 'activities' => $l['atividades'], 'is_default' => $l['padrao'] ?? false], $p['outros_lugares']),
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
@@ -143,7 +146,8 @@ final class WaitlistEndpoints
 
     private static function people(HrArea $area, Request $request): array
     {
-        $round = RoundArea::read($area, $request);
+        $round = RoundArea::read($area, $request, Permission::VOLUNTARIO_READ);
+        $isHr = Shown::to($request)->toHr;
         $filters = HrArea::filters($request, ['state' => 'estado', 'text' => 'texto', 'included' => 'incluida']);
         if (array_key_exists('incluida', $filters)) {
             $filters['incluida'] = match ($filters['incluida']) {
@@ -155,7 +159,7 @@ final class WaitlistEndpoints
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
             'items' => array_map(static fn(array $p): array => self::person($p, $registrations, $photos) + [
-                'position' => $p['ordem'], 'state' => $p['estado'], 'included' => AllocationView::included($p['incluida']), 'places' => array_map(static fn(array $l): array => self::place($l) + ['is_default' => $l['padrao']], $p['lugares']), 'may_become' => self::mayBecome($p['estado']),
+                'position' => $p['ordem'], 'state' => $p['estado'], 'is_unpublished' => $p['falta_publicar'], 'included' => AllocationView::included($p['incluida'], $isHr), 'places' => array_map(static fn(array $l): array => self::place($l) + ['is_default' => $l['padrao']], $p['lugares']), 'may_become' => $isHr ? self::mayBecome($p['estado']) : [],
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
@@ -180,9 +184,10 @@ final class WaitlistEndpoints
 
     private static function changes(HrArea $area, Request $request): array
     {
-        $person = RoundArea::personOf($area, RoundArea::read($area, $request), (int) $request->query['person']);
+        $person = RoundArea::personOf($area, RoundArea::read($area, $request, Permission::VOLUNTARIO_READ), (int) $request->query['person']);
+        $isHr = Shown::to($request)->toHr;
         return ['changes' => array_map(static fn(array $c): array => [
-            'from' => $c['de'], 'to' => $c['para'], 'origin' => $c['origem'], 'reason' => $c['motivo'], 'by' => $c['quem'], 'at' => VolunteerArea::moment($c['quando']),
+            'from' => $c['de'], 'to' => $c['para'], 'origin' => $c['origem'], 'reason' => $isHr ? $c['motivo'] : null, 'by' => $c['quem'], 'at' => VolunteerArea::moment($c['quando']),
         ], $area->services->candidatos->mudancas($person['id'], HrArea::user($request)))];
     }
 

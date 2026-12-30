@@ -28,6 +28,8 @@ interface Loaded {
 
 export class AttendanceBoard {
 	readonly round: number;
+	/** Only the activities they mark. Who also reads all of them (voluntario.read) has those on HR's page. */
+	readonly isMine: boolean;
 	day = $state<string | null>(null);
 	isLoading = $state(false);
 	/** Why the day that was asked for is not on the page. */
@@ -45,8 +47,9 @@ export class AttendanceBoard {
 	#outbox: Outbox;
 	#session: Pick<Session, 'get'>;
 
-	constructor(round: number, outbox: Outbox = theOutbox, session: Pick<Session, 'get'> = theSession) {
+	constructor(round: number, isMine = false, outbox: Outbox = theOutbox, session: Pick<Session, 'get'> = theSession) {
 		this.round = round;
+		this.isMine = isMine;
 		this.#outbox = outbox;
 		this.#session = session;
 	}
@@ -59,7 +62,7 @@ export class AttendanceBoard {
 		const before = day === null ? undefined : this.#loaded[day];
 		try {
 			const patience = AbortSignal.timeout(before === undefined ? WAIT_MS : WAIT_WITH_A_LIST_MS);
-			const data = await this.#session.get<AttendanceDay>(`${API}/attendance/day?round=${this.round}${day === null ? '' : `&day=${day}`}`, patience);
+			const data = await this.#session.get<AttendanceDay>(`${API}/attendance/day?round=${this.round}${day === null ? '' : `&day=${day}`}${this.isMine ? '&mine=1' : ''}`, patience);
 			const loaded = { data, askedAt, time: Date.now() };
 			this.#loaded = { ...this.#loaded, [data.day]: loaded };
 			if (request !== this.#request) return;
@@ -90,13 +93,13 @@ export class AttendanceBoard {
 		const loaded = this.#loaded[day];
 		if (loaded === undefined) return [];
 		const waiting = Object.fromEntries(this.#outbox.list.map((one) => [keyOf(one), one]));
-		return loaded.data.activities.map(({ id, name, people }) => {
+		return loaded.data.activities.map(({ id, name, may_mark, people }) => {
 			const rows = people.map((person) => {
 				const place = { round: this.round, day, person: person.id, activity: id };
 				const key = keyOf(place);
 				return rowOf(place, person, loaded.askedAt, { waiting: waiting[key], answer: this.#outbox.answers[key], held: this.#outbox.held[key] });
 			});
-			return { id, name, rows, count: countOf(rows) };
+			return { id, name, mayMark: may_mark, rows, count: countOf(rows) };
 		});
 	}
 

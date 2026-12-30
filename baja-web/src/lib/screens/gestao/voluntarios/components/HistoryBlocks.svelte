@@ -9,7 +9,7 @@
 	import { factLine, type Registration } from '../words.ts';
 
 	type Fact = Registration['history'][number];
-	let { history, oncorrect }: { history: Fact[]; oncorrect: (fact: Fact) => void } = $props();
+	let { history, oncorrect }: { history: Fact[]; /** Without it, the list is only to read. */ oncorrect?: (fact: Fact) => void } = $props();
 
 	const box = new HeldHeight();
 	$effect.pre(() => {
@@ -28,7 +28,7 @@
 					{#each block.facts as fact (fact.id)}
 						<li>
 							<span>{factLine(fact)}</span>
-							{#if !fact.is_own}<button type="button" class="as-link" onclick={() => oncorrect(fact)}>Corrigir<span class="visually-hidden"> {activityName(fact)}, em {block.name}</span></button>{/if}
+							{#if oncorrect !== undefined && !fact.is_own}<button type="button" class="as-link" onclick={() => oncorrect(fact)}>Corrigir<span class="visually-hidden"> {activityName(fact)}, em {block.name}</span></button>{/if}
 						</li>
 					{/each}
 				</ul>

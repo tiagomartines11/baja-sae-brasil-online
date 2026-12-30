@@ -40,8 +40,8 @@ final class RoundEndpoints
             $method, RegistrationEndpoints::PATH . $path, Access::permission($permission), HrArea::handler($handler), Place::programa(), $query
         );
         return [
-            $endpoint('GET', '/rounds', self::rounds(...)),
-            $endpoint('GET', '/round', self::round(...), RoundArea::QUERY),
+            $endpoint('GET', '/rounds', self::rounds(...), permission: Permission::VOLUNTARIO_READ),
+            $endpoint('GET', '/round', self::round(...), RoundArea::QUERY, Permission::VOLUNTARIO_READ),
             $endpoint('GET', '/round/settings', self::settings(...), RoundArea::QUERY),
             $endpoint('GET', '/round/event', self::events(...), RoundArea::QUERY),
             $endpoint('POST', '/round/event', self::linkEvent(...)),
@@ -71,20 +71,21 @@ final class RoundEndpoints
 
     private static function round(HrArea $area, Request $request): array
     {
-        [$s, $user, $round] = [$area->services, HrArea::user($request), RoundArea::read($area, $request)];
+        [$s, $user, $round] = [$area->services, HrArea::user($request), RoundArea::read($area, $request, Permission::VOLUNTARIO_READ)];
         $id = (int) $round['rodada_id'];
+        $isHr = Shown::to($request)->toHr;
         $lines = array_filter($s->demandas->listar($id, $user), static fn(array $l): bool => $l['estado'] === 'aberta');
         $perDay = [];
         foreach ($lines as $line) {
             $perDay[(string) $line['dia']] = ($perDay[(string) $line['dia']] ?? 0) + $line['quantidade'];
         }
-        $rules = $s->regras->ler($id, $user);
+        $rules = $isHr ? $s->regras->ler($id, $user) : null;
         $last = $s->selecoes->daRodada($id, $user)[0] ?? null;
         return RoundArea::head($round) + [
             'hours' => self::hours($round), 'limit' => $round['limite_pessoas'] === null ? null : (int) $round['limite_pessoas'],
             'demand' => ['lines' => count($lines), 'days' => array_map(static fn(?string $day): array => ['day' => $day, 'people' => $perDay[(string) $day] ?? 0], $round['conclusao'] === 'entrega' ? [null] : LinhasDemanda::dias($round))],
-            'requests' => ['count' => count($s->pedidosChefe->listar($id, $user)), 'limit' => RequestEndpoints::limit($area, $id)],
-            'rules' => [
+            'requests' => !$isHr ? null : ['count' => count($s->pedidosChefe->listar($id, $user)), 'limit' => RequestEndpoints::limit($area, $id)],
+            'rules' => $rules === null ? null : [
                 'draft' => $rules['rascunho'] === null ? null : ['number' => $rules['rascunho']['numero'], 'updated_at' => VolunteerArea::moment($rules['rascunho']['atualizado_em'])],
                 'published' => $rules['publicada'] === null ? null : ['number' => $rules['publicada']['numero'], 'published_at' => VolunteerArea::moment($rules['publicada']['publicada_em'])],
             ],

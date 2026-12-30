@@ -36,7 +36,7 @@ export const STATE: Record<RegistrationState, { text: string; flag: FlagKind }> 
 	recusado: { text: 'Não aprovado', flag: 'danger' }
 };
 
-export const CPF: Record<RegistrationItem['cpf'], string> = {
+export const CPF: Record<NonNullable<RegistrationItem['cpf']>, string> = {
 	informado: 'Informado',
 	nao_tem: 'Disse que não tem',
 	em_conflito: 'Está em outro cadastro',

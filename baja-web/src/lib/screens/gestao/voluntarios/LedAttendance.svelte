@@ -8,7 +8,7 @@
 
 	let { round, until }: { round: number; /** Null for who is also of HR. */ until: string | null } = $props();
 	// svelte-ignore state_referenced_locally (another round is another component)
-	const board = new AttendanceBoard(round);
+	const board = new AttendanceBoard(round, true);
 	onMount(() => void board.open(null));
 </script>
 

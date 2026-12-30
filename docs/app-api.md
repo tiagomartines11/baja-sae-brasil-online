@@ -50,11 +50,16 @@ Every endpoint says one of three. There is no default.
 | `anyone()` | `anyone` | `$request->caller`, null for a visitor |
 | `forumAccount()` | `forum_account` | `$request->caller()` |
 | `permission(Permission::X)` | `permission:x` | `$request->caller()` and `$request->place` |
+| `permission(Permission::X, Permission::Y)`: either one is enough | `permission:x\|y` | the same |
 
 A `Caller` has `forumUserId`, `username` and `user`. **`user` is null for
 whoever has no row in our `user` table**, which is most volunteers and is not an
 error. Never create that row to make something work: it lets the person into the
 judge area. `forumUserId` is the forum's id, not `user.user_id`.
+
+**Whoever only reads never saves.** An endpoint that is not a `GET` can't ask for
+`voluntario.read`: creating it fails. If it is a search, and saves nothing, add
+it to `Baja\Api\App\ReadingPosts` ([volunteers](voluntarios.md#who-only-reads)).
 
 ### Rules for saving
 

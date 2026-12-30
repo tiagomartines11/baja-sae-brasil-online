@@ -128,15 +128,17 @@ foreach (['celular', 'computador'] as $device) {
 // that changes something, because they all run at the same time.
 // The form asks when people are free only for "presencial", so only there somebody can be selected.
 const ROUNDS = ['presencial' => 'Oficinas', 'competicao' => 'Competição', 'montagem' => 'Montagem', 'desmontagem' => 'Desmontagem', 'abertura' => 'Abertura', 'provas' => 'Provas', 'encerramento' => 'Encerramento', 'graduados' => 'Graduados', 'comissarios' => 'Comissários', 'ordenacao' => 'Ordenação'];
+/** One more in that event. Its selection is approved and not published. Reports have no day, so somebody can be selected without saying when they are free. */
+const UNPUBLISHED = ['codigo' => 'leitura', 'nome' => 'Leitura'];
 // Read before anything is copied: each copy goes in front of the one it was made from.
 $models = [$base['campanhas'][1]['rodadas'], $signup['campanhas'][0]['rodadas']];
 foreach (['celular', 'computador'] as $device) {
     $selection = ['codigo' => "teste-selecao-$device", 'nome' => "Nacional da Seleção de $device"];
     $named = static fn(array $round): array => array_map(static fn(string $code): array => ['codigo' => $code, 'nome' => ROUNDS[$code]] + $round, array_keys(ROUNDS));
     [$place, $reports] = $models[0];
-    array_splice($base['campanhas'], 1, 0, [$selection + ['rodadas' => [...$named($place), $reports]] + $base['campanhas'][1]]);
+    array_splice($base['campanhas'], 1, 0, [$selection + ['rodadas' => [...$named($place), $reports, UNPUBLISHED + $reports]] + $base['campanhas'][1]]);
     [$place, $reports] = $models[1];
-    $signup['campanhas'][] = $selection + ['rodadas' => [...$named($place), $reports]] + $signup['campanhas'][0];
+    $signup['campanhas'][] = $selection + ['rodadas' => [...$named($place), $reports, UNPUBLISHED + $reports]] + $signup['campanhas'][0];
 }
 // And one whose selection HR runs, approves and publishes. Reports have no day, so there can be several rounds of them.
 // In the third one the result is out, and HR calls people from the waitlist.
@@ -286,10 +288,13 @@ $clear = static fn(int $person) => $s->relacoes->semImpedimento(PROGRAM, [$s->re
 $registration = static fn(int $person): int => (int) $db->valor('SELECT cadastro_id FROM voluntario_cadastro WHERE programa_id = ? AND pessoa_id = ?', [PROGRAM, $person]);
 /** Without this item nobody can confirm, and the result cannot be published. */
 $canConfirm = static fn(int $round) => $s->itens->salvar($round, 'confirmar', ['nome' => 'Confirmar presença', 'tipo' => 'confirmacao', 'ordem' => 1, 'prazo' => $day('+20 days') . ' 23:59:59'], $hr->getUserId());
-/** Runs the selection of a round, approves it and publishes it. */
-$publish = static function (int $round) use ($s, $hr): void {
+/** Runs the selection of a round and approves it. Nobody is told. */
+$select = static function (int $round) use ($s, $hr): void {
     $selection = $s->selecoes->rodar($round, $hr);
     $s->selecoes->aprovar($selection, $hr, $s->selecoes->ler($selection, $hr)['impressao']);
+};
+$publish = static function (int $round) use ($s, $hr, $select): void {
+    $select($round);
     $s->publicacao->publicar($round, $hr);
 };
 /** Somebody from an old spreadsheet: approved, and never opened the site. */
@@ -419,6 +424,8 @@ foreach (['celular', 'computador'] as $device) {
     $staff($u('rh2'), PROGRAM, 'volunteer_hr');
     $staff($u('gerente'), PROGRAM, 'volunteer_manager');
     $staff($u('aero'), 'AERO', 'volunteer_hr');
+    // SAE's staff: they see HR's pages and change nothing.
+    $staff($u('consulta'), PROGRAM, 'volunteer_reader');
     // At the event's desk, where somebody who never signed up may get a place.
     $staff($u('balcao'), PROGRAM, 'volunteer_hr', 'volunteer_late_includer');
     $onFile("Ugo Avulso $device", "avulso-$device@exemplo.invalid");
@@ -468,7 +475,7 @@ foreach (['celular', 'computador'] as $device) {
     $asking = [];
     foreach (['pedido1' => 'Saulo Solicitado', 'pedido2' => 'Selma Solicitada'] as $who => $name) {
         $register($asked = $newcomer($u($who), "$name $device"));
-        $asking[$who] = [$asked, $signUpFor($preparing, $asked, ['rodadas' => [...array_keys(ROUNDS), 'relatorios']])];
+        $asking[$who] = [$asked, $signUpFor($preparing, $asked, ['rodadas' => [...array_keys(ROUNDS), 'relatorios', 'leitura']])];
     }
     $register($recent = $newcomer($u('regra'), "Raul Recente $device"), ['graduated' => (int) date('Y') - 1]);
     $asking['regra'] = [$recent, $signUpFor($preparing, $recent, ['rodadas' => ['presencial']])];
@@ -506,6 +513,14 @@ foreach (['celular', 'computador'] as $device) {
     $register($leads = $newcomer($u('lider'), "Livia Líder de $device"));
     $s->analiseCadastros->aprovar($registration($leads), $assistant, $hr, semCpf: true);
     $s->lideres->nomear($project, $leads, $hr);
+    // "Leitura": one of the two is selected, the other waits, and neither knows. SAE's staff see it.
+    $quiet = $round('leitura');
+    $s->rodadas->gravarEvento($quiet, '26BR');
+    $canConfirm($quiet);
+    $s->ajustes->mudarLimite($quiet, 1, $hr);
+    $s->regras->publicar($s->regras->salvar($quiet, ['elegibilidade' => []], $hr), $hr);
+    $s->demandas->salvar($quiet, null, ['atividades' => [(int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$quiet, 'relatorio'])], 'quantidade' => 1], $hr);
+    $select($quiet);
     // The five of the event whose selection HR runs. Two places: Ana and Beto have them by the priorities, and Cris waits. Nobody read what
     // Dani answered about teams, so HR has to decide. Enzo graduated too recently.
     $choosing = $s->campanhas->id("teste-escolha-$device");

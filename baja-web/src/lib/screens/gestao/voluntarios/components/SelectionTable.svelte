@@ -17,7 +17,7 @@
 
 	const COLUMNS = [{ code: 'name', label: 'Nome' }, { code: 'result', label: 'Resultado' }, { code: 'place', label: 'Lugar e motivo' }];
 
-	let { list, mayDecide, isOpen, onundo }: { list: SelectionList; mayDecide: boolean; /** False once it is approved: then nothing about it changes. */ isOpen: boolean; onundo: (person: Candidate) => void } = $props();
+	let { list, mayPrepare, mayDecide, isOpen, onundo }: { list: SelectionList; /** False: only to read, and there is no column for what to do. */ mayPrepare: boolean; mayDecide: boolean; /** False once it is approved: then nothing about it changes. */ isOpen: boolean; onundo: (person: Candidate) => void } = $props();
 	const items = $derived(list.current?.items ?? []);
 	const LINE = 24;
 	const details: Record<number, HTMLElement> = {};
@@ -31,7 +31,7 @@
 </script>
 
 <SortSelect {list} columns={COLUMNS} usual="A ordem da seleção" />
-<table class:is-loading={list.isLoading} aria-busy={list.isLoading}>
+<table class:to-read={!mayPrepare} class:is-loading={list.isLoading} aria-busy={list.isLoading}>
 	<thead>
 		<tr>
 			{#if mayDecide}
@@ -44,7 +44,7 @@
 				</th>
 			{/if}
 			{#each COLUMNS as { code, label } (code)}<SortHeader {list} {code} {label} />{/each}
-			<th class="action"><span class="visually-hidden">Ação</span></th>
+			{#if mayPrepare}<th class="action"><span class="visually-hidden">Ação</span></th>{/if}
 		</tr>
 	</thead>
 	<tbody>
@@ -80,18 +80,20 @@
 						<!-- Written anew when it changes, so that no text slides inside the row. -->
 						{#key person.mark}
 						{#each person.places as place (place.line)}<span class="line">{placeLine(place)}</span>{/each}
-						{#if person.decision !== null}<span class="line">{DECISION[person.decision.kind].text}, por {person.decision.by ?? 'alguém do RH'}: {person.decision.reason}</span>{/if}
+						{#if person.decision !== null}<span class="line">{DECISION[person.decision.kind].text}, por {person.decision.by ?? 'alguém do RH'}{person.decision.reason === null ? '' : `: ${person.decision.reason}`}</span>{/if}
 						{#if whyLine(person) !== ''}<span class="line muted">{whyLine(person)}</span>{/if}
 						{/key}
 					</div>
 				</td>
-				<td class="action">
-					{#if mayDecide && isOpen && person.decision !== null}
-						<button type="button" class="as-link" onclick={() => onundo(person)}>Desfazer<span class="visually-hidden"> a decisão sobre {person.name}</span></button>
-					{:else if way !== null && person.registration !== null}
-						<a href={registrationAddress(list.program, person.registration)}>{way}<span class="visually-hidden"> de {person.name}</span></a>
-					{/if}
-				</td>
+				{#if mayPrepare}
+					<td class="action">
+						{#if mayDecide && isOpen && person.decision !== null}
+							<button type="button" class="as-link" onclick={() => onundo(person)}>Desfazer<span class="visually-hidden"> a decisão sobre {person.name}</span></button>
+						{:else if way !== null && person.registration !== null}
+							<a href={registrationAddress(list.program, person.registration)}>{way}<span class="visually-hidden"> de {person.name}</span></a>
+						{/if}
+					</td>
+				{/if}
 			</tr>
 		{/each}
 		{/key}
@@ -250,6 +252,17 @@
 		tbody td.action:nth-child(n) {
 			grid-row: 2;
 			grid-column: 3;
+		}
+		/* Nothing to mark and nothing to press: the texts take the whole width. */
+		.to-read tbody tr {
+			grid-template-columns: 1fr;
+		}
+		.to-read tbody td:nth-child(n) {
+			grid-column: 1;
+			padding-inline: 0;
+		}
+		.to-read tbody td.result:nth-child(n) {
+			min-height: 0;
 		}
 	}
 </style>

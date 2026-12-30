@@ -7,9 +7,8 @@
 	import SortHeader from './SortHeader.svelte';
 	import SortSelect from './SortSelect.svelte';
 
-	const COLUMNS = [{ code: 'activities', label: 'Atividades' }, { code: 'people', label: 'Pessoas' }, { code: 'hours', label: 'Horas' }, { code: 'who', label: 'Quem pode' }, { code: 'note', label: 'Observação' }];
-
-	let { board, rows, order, canMark, marked = $bindable(), onedit }: { board: DemandBoard; /** Those of the day. */ rows: Row[]; order: Sorting; canMark: boolean; marked: number[]; onedit: (line: DemandLine) => void } = $props();
+	let { board, rows, order, mayPrepare, canMark, marked = $bindable(), onedit }: { board: DemandBoard; /** Those of the day. */ rows: Row[]; order: Sorting; /** False: only to read. The notes, which HR and the leaders write for themselves, do not come from the server. */ mayPrepare: boolean; canMark: boolean; marked: number[]; onedit: (line: DemandLine) => void } = $props();
+	const COLUMNS = $derived([{ code: 'activities', label: 'Atividades' }, { code: 'people', label: 'Pessoas' }, { code: 'hours', label: 'Horas' }, { code: 'who', label: 'Quem pode' }, ...(mayPrepare ? [{ code: 'note', label: 'Observação' }] : [])]);
 	// svelte-ignore state_referenced_locally (the page has one, and the same always)
 	const sorting = new KeptSorting<Row>(order, () => board.rows, ({ key }) => key, ({ line }, column) => lineValue(board.demand, line, column));
 
@@ -33,7 +32,7 @@
 	<SortSelect list={sorting} columns={COLUMNS} usual="A ordem das atividades" />
 	<table>
 		<thead>
-			<tr>{#if canMark}<th class="mark"><span class="visually-hidden">Marcar</span></th>{/if}{#each COLUMNS as { code, label } (code)}<SortHeader list={sorting} {code} {label} />{/each}<th class="actions"><span class="visually-hidden">O que fazer</span></th></tr>
+			<tr>{#if canMark}<th class="mark"><span class="visually-hidden">Marcar</span></th>{/if}{#each COLUMNS as { code, label } (code)}<SortHeader list={sorting} {code} {label} />{/each}{#if mayPrepare}<th class="actions"><span class="visually-hidden">O que fazer</span></th>{/if}</tr>
 		</thead>
 		<tbody>
 			{#each sorting.arrange(rows) as row (row.key)}
@@ -44,7 +43,7 @@
 					<td class="activities"><strong>{activitiesLine(line)}</strong></td>
 					<td class="people">
 						<!-- The same field while it is saved and when it is closed, so that no line changes height. -->
-						{#if line.may_change || isSaving}
+						{#if mayPrepare && (line.may_change || isSaving)}
 							<input class="input" type="number" inputmode="numeric" min="1" max="1000" aria-label="Pessoas em {name}" value={line.people} readonly={isSaving} disabled={line.is_closed} onchange={(event) => setPeople(row, event.currentTarget)} />
 						{:else}<span class="number">{line.people}</span>{/if}
 						<span class="phone">{line.people === 1 ? 'pessoa' : 'pessoas'}</span>
@@ -52,17 +51,19 @@
 					</td>
 					<td class="hours">{line.day === null ? '' : lineHours(line)}</td>
 					<td class="who">{askedFor(line) || 'Qualquer pessoa'}</td>
-					<td class="note">{line.note ?? ''}</td>
-					<td class="actions">
-						{#if isSaving && line.id === -1}
-							<span class="saving">Salvando…</span>
-						{:else if !line.may_change}
-							<span class="muted">Também é de outra liderança. Quem muda é o RH.</span>
-						{:else}
-							<button type="button" class="as-link" class:away={line.is_closed} onclick={() => onedit(line)}>Editar<span class="visually-hidden"> {name}</span></button>
-							<button type="button" class="as-link turn" disabled={isSaving} onclick={() => setClosed(line)}>{line.is_closed ? 'Reabrir' : 'Fechar'}<span class="visually-hidden"> {name}</span></button>
-						{/if}
-					</td>
+					{#if mayPrepare}
+						<td class="note">{line.note ?? ''}</td>
+						<td class="actions">
+							{#if isSaving && line.id === -1}
+								<span class="saving">Salvando…</span>
+							{:else if !line.may_change}
+								<span class="muted">Também é de outra liderança. Quem muda é o RH.</span>
+							{:else}
+								<button type="button" class="as-link" class:away={line.is_closed} onclick={() => onedit(line)}>Editar<span class="visually-hidden"> {name}</span></button>
+								<button type="button" class="as-link turn" disabled={isSaving} onclick={() => setClosed(line)}>{line.is_closed ? 'Reabrir' : 'Fechar'}<span class="visually-hidden"> {name}</span></button>
+							{/if}
+						</td>
+					{/if}
 				</tr>
 			{/each}
 		</tbody>

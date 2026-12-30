@@ -85,6 +85,9 @@ enum Permission: string
     /** Volunteers of a program or an event: their records, sign-ups and history. Reaches a person through a tie to that place (Baja\Pessoa\AcessoPessoa). New in BAJAAPP-119. */
     case VOLUNTARIO_MANAGE = 'voluntario.manage';
 
+    /** See HR's pages about volunteers and change nothing (docs/voluntarios.md, "Who only reads"). voluntario.manage includes it: see includedIn(). New in BAJAAPP-155. */
+    case VOLUNTARIO_READ = 'voluntario.read';
+
     /** Decide about volunteers: approve or refuse a registration, decide about a candidate, join two records, approve a selection and publish it. New in BAJAAPP-119. */
     case VOLUNTARIO_APPROVE = 'voluntario.approve';
 
@@ -111,7 +114,7 @@ enum Permission: string
     {
         return match ($this) {
             self::EVENTO_MANAGE, self::CERTIFICADO_MANAGE,
-            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_APPROVE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE, self::VOLUNTARIO_READ_KITCHEN => [ScopeType::PROGRAMA, ScopeType::EVENTO],
+            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_READ, self::VOLUNTARIO_APPROVE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE, self::VOLUNTARIO_READ_KITCHEN => [ScopeType::PROGRAMA, ScopeType::EVENTO],
             self::VOLUNTARIO_INCLUDE_LATE => [ScopeType::PROGRAMA],
             self::VOLUNTARIO_DEMAND => [ScopeType::PROGRAMA, ScopeType::EVENTO, ScopeType::ATIVIDADE],
             self::PROVA_CONFIGURE => [ScopeType::EVENTO, ScopeType::PROVA],
@@ -135,6 +138,16 @@ enum Permission: string
             self::CONTAGEM_COUNT, self::CONTAGEM_PIT_LOG, self::CONTAGEM_CONTROL => true,
             default => false,
         };
+    }
+
+    /**
+     * The permission that gives this one too: whoever may change something
+     * may also see it. It is here and not in role_permission, so a role
+     * somebody made on the roles page follows it too (Role::has).
+     */
+    public function includedIn(): ?self
+    {
+        return $this === self::VOLUNTARIO_READ ? self::VOLUNTARIO_MANAGE : null;
     }
 
     public function appliesToType(ScopeType $type): bool

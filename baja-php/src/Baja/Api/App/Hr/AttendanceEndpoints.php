@@ -18,10 +18,11 @@ use Baja\Voluntario\Presencas;
  *     GET  /day    who works on a day, by activity, and what is marked
  *     POST /mark   some marks. Each one is saved, or not, by itself
  *
- * WHO MAY. HR, and who leads an activity, also in the two days after the event
- * when their role has already ended. No permission can say that, so these
- * addresses ask only for a login, and the service (Presencas) decides about
- * each round and each activity. AttendanceTest goes through all of them.
+ * WHO MAY. HR, SAE's staff only to read (voluntario.read), and who leads an
+ * activity, also in the two days after the event when their role has already
+ * ended. No permission can say that, so these addresses ask only for a login,
+ * and the service (Presencas) decides about each round and each activity.
+ * AttendanceTest goes through all of them.
  *
  * FOR A PHONE WITH A BAD SIGNAL. The page may send the same marks twice, and
  * hours late. Presencas says how that is safe. No telephone and no photo is
@@ -41,7 +42,7 @@ final class AttendanceEndpoints
             => new Endpoint($method, self::PATH . $path, Access::forumAccount(), HrArea::handler($do), query: $query);
         return [
             $endpoint('GET', '', self::rounds(...)),
-            $endpoint('GET', '/day', self::day(...), RoundArea::QUERY + ['day' => ['/^\d{4}-\d\d-\d\d$/', false]]),
+            $endpoint('GET', '/day', self::day(...), RoundArea::QUERY + ['day' => ['/^\d{4}-\d\d-\d\d$/', false], 'mine' => ['/^1$/', false]]),
             $endpoint('POST', '/mark', self::mark(...)),
         ];
     }
@@ -55,17 +56,17 @@ final class AttendanceEndpoints
         ], $user === null ? [] : $area->services->presencas->rodadas($user))];
     }
 
-    /** Without ?day=, today, or the nearest day of the event. */
+    /** Without ?day=, today, or the nearest day of the event. With ?mine=1, only the activities they mark. */
     private static function day(HrArea $area, Request $request): array
     {
-        $q = $area->services->presencas->quadro(RoundArea::id($request), $request->query['day'] ?? null, HrArea::user($request));
+        $q = $area->services->presencas->quadro(RoundArea::id($request), $request->query['day'] ?? null, HrArea::user($request), isset($request->query['mine']));
         return [
             'round' => $q['rodada_id'], 'name' => $q['nome'], 'event_name' => $q['campanha'], 'from' => $q['inicio'], 'to' => $q['fim'], 'today' => $q['hoje'], 'until' => $q['ate'], 'day' => $q['dia'],
             'days' => array_map(static fn(array $d): array => [
                 'day' => $d['dia'], 'is_future' => $d['futuro'], 'activities' => $d['atividades'], 'checked' => $d['conferidas'], 'places' => $d['lugares'],
                 'came' => $d['veio'], 'part' => $d['parte'], 'absent' => $d['faltou'], 'unmarked' => $d['sem_marca'],
             ], $q['dias']),
-            'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'people' => array_map(self::person(...), $a['pessoas'])], $q['atividades']),
+            'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'may_mark' => $a['pode_marcar'], 'people' => array_map(self::person(...), $a['pessoas'])], $q['atividades']),
         ];
     }
 

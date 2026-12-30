@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	asksFor, dayLine, dayOf, dayState, emailLine, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, openingDay, untoldLine, willRead,
+	allocationPages, asksFor, dayLine, dayOf, dayState, emailLine, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, openingDay, untoldLine, willRead,
 	type AllocatedPerson, type AllocationDay, type AllocationLine
 } from './allocation.ts';
 
@@ -15,6 +15,15 @@ const line = (change: Partial<AllocationLine> = {}): AllocationLine => ({
 });
 const on = (person: number, warnings: string[] = []) => ({ person, since: null, warnings, must_move: false });
 const ana: AllocatedPerson = { id: 7, name: 'Ana Téste', nickname: 'Naná', role: 'Juiz', photo: null, phone: null, has_confirmed: true, included: null, free: [{ day: SAT, periods: [] }] };
+
+describe('the pages of the allocation', () => {
+	it('who only reads has the three that show something and change nothing', () => {
+		expect(allocationPages(false).every(({ isToRead }) => isToRead)).toBe(true);
+		expect(allocationPages(false)).toHaveLength(3);
+		expect(allocationPages(false).map(({ name }) => name)).not.toContain('Avisos');
+		expect(allocationPages(true).length).toBeGreaterThan(3);
+	});
+});
 
 describe('how many people still have to be told', () => {
 	it('says it for one, for several, and when nobody was told anything', () => {

@@ -2333,7 +2333,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/programs:
     get:
-      summary: 'The programs whose volunteers this person manages, and what they may do in each'
+      summary: 'The programs whose volunteers this person may see, and what they may do in each'
       operationId: listManagedPrograms
       x-access: forum_account
       responses:
@@ -2352,7 +2352,7 @@ paths:
     post:
       summary: 'The registrations, a page at a time. A search, not a change; a name does not belong in an address'
       operationId: listRegistrations
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -2373,10 +2373,10 @@ paths:
                     text: { type: string, description: 'Part of a name, nickname or e-mail' }
                     rank: { type: string, description: 'The code of a rank, or "sem"' }
                     identity: { enum: [conferida, nao_conferida] }
-                    cpf: { $ref: '#/components/schemas/CpfSituation' }
+                    cpf: { $ref: '#/components/schemas/CpfSituation', description: 'Refused for who has only voluntario.read' }
                     attention: { enum: [phone, email, name, history], description: 'phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong' }
                     relation: { enum: [aguarda, sem_impedimento, restrito, nao_elegivel, sem_vinculo, nenhuma], description: 'What HR decided about their answer on teams. aguarda: nobody read it yet. sem_vinculo: they said no, and it needs nobody. nenhuma: they were never asked' }
-                sort: { enum: [name, -name, sent, -sent, state, -state, rank, -rank, check, -check], description: 'The column to sort by, "-" for the other way round. check: how many things HR has to look at. Without it: who has waited longest comes first; those only imported, last' }
+                sort: { enum: [name, -name, sent, -sent, state, -state, rank, -rank, check, -check], description: 'The column to sort by, "-" for the other way round. check: how many things there are to look at, of those the answer shows. Without it: who has waited longest comes first; those only imported, last' }
                 page: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -2559,7 +2559,7 @@ paths:
     get:
       summary: 'Everything about one registration and its person'
       operationId: getRegistration
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: id, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -3107,7 +3107,7 @@ paths:
     get:
       summary: 'The events with a sign-up, of the program and of those under it'
       operationId: listManagedEvents
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
       responses:
@@ -3126,7 +3126,7 @@ paths:
     get:
       summary: 'How the sign-up of an event is going: dates, people and e-mails'
       operationId: getManagedEvent
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -3244,7 +3244,7 @@ paths:
     get:
       summary: 'How many people there are for each round, day and role'
       operationId: getEventTotals
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: event, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -3284,7 +3284,7 @@ paths:
     post:
       summary: 'Who signed up for an event, a page at a time. A search, not a change'
       operationId: listSignups
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -3897,7 +3897,7 @@ paths:
     get:
       summary: 'The parts (rounds) of every event of the program'
       operationId: listRounds
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
       responses:
@@ -3912,7 +3912,7 @@ paths:
     get:
       summary: 'Preparing the selection of a round: where each step stands'
       operationId: getRound
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -4314,12 +4314,13 @@ paths:
   /api/app/manage/volunteers/attendance/day:
     get:
       summary: 'Who works on a day, by activity, and who came'
-      description: 'With voluntario.demand on the program, or on an activity: then only that one and the ones below. Who led an activity until the event ended still may, for two more days'
+      description: 'With voluntario.read or voluntario.demand on the program, or with voluntario.demand on an activity: then only that one and the ones below. Who led an activity until the event ended still may, for two more days'
       operationId: getAttendanceDay
       x-access: forum_account
       parameters:
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
         - { name: day, in: query, required: false, schema: { type: string, pattern: '^\d{4}-\d\d-\d\d$' }, description: 'Without it, today, or the nearest day of the event' }
+        - { name: mine, in: query, required: false, schema: { type: string, pattern: '^1$' }, description: 'Only the activities the caller marks, also when they may see all of them' }
       responses:
         '200':
           description: 'The day, and how the other days are'
@@ -4375,7 +4376,7 @@ paths:
     get:
       summary: 'The demand of a round, and what a line of it may have'
       operationId: getDemand
-      x-access: permission:voluntario.demand
+      x-access: permission:voluntario.demand|voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/LedActivity'
@@ -4392,7 +4393,7 @@ paths:
     get:
       summary: 'What the whole event of a round needs: every round of it together'
       operationId: getEventDemand
-      x-access: permission:voluntario.demand
+      x-access: permission:voluntario.demand|voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/LedActivity'
@@ -4409,7 +4410,7 @@ paths:
     get:
       summary: 'Who changed a line, and what'
       operationId: listDemandChanges
-      x-access: permission:voluntario.demand
+      x-access: permission:voluntario.demand|voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/LedActivity'
@@ -4571,7 +4572,7 @@ paths:
     get:
       summary: 'Who leads each activity of a round'
       operationId: listLeaders
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -4740,7 +4741,7 @@ paths:
     get:
       summary: 'The newest run of the selection of a round, without its people'
       operationId: getSelection
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -4783,7 +4784,7 @@ paths:
     post:
       summary: 'The people of a run'
       operationId: listSelectionPeople
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -4900,7 +4901,7 @@ paths:
     get:
       summary: 'The places nobody has, after the result is out'
       operationId: getOpenPlaces
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -4916,7 +4917,7 @@ paths:
     post:
       summary: 'Who on the waitlist fits an open place, in the order of the selection'
       operationId: listWhoFits
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -4975,7 +4976,7 @@ paths:
     get:
       summary: 'Who works where, on each day: every day, every place and everybody'
       operationId: getAllocation
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -5522,7 +5523,7 @@ paths:
     post:
       summary: 'Everybody of a round, in whatever state'
       operationId: listRoundCandidates
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -5586,7 +5587,7 @@ paths:
     get:
       summary: 'Everything that happened to somebody in this round, oldest first'
       operationId: getCandidateChanges
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -5611,7 +5612,7 @@ paths:
                         from: { oneOf: [{ $ref: '#/components/schemas/InternalState' }, { type: 'null' }] }
                         to: { $ref: '#/components/schemas/InternalState' }
                         origin: { enum: [pessoa, rh, selecao] }
-                        reason: { type: [string, 'null'], description: 'For HR only' }
+                        reason: { type: [string, 'null'], description: 'For HR only. Null for who has only voluntario.read' }
                         by: { type: [string, 'null'] }
                         at: { type: string }
         default: { $ref: '#/components/responses/Error' }
@@ -5619,7 +5620,7 @@ paths:
     get:
       summary: 'How each item is going: who has a place, and how many did it'
       operationId: getRoundItems
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -5634,7 +5635,7 @@ paths:
     get:
       summary: 'How many people gave each answer to one item, with no names: for ordering food and shirts'
       operationId: getItemTotals
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -5650,7 +5651,7 @@ paths:
     post:
       summary: 'Who is missing what'
       operationId: listMissingItems
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - $ref: '#/components/parameters/CsrfToken'
@@ -5682,7 +5683,7 @@ paths:
     get:
       summary: 'Every item of one person, done or not. None: they have no place'
       operationId: getPersonItems
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -5787,7 +5788,7 @@ paths:
     get:
       summary: 'What publishing the result would do, and what is in the way'
       operationId: getPublication
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -7559,12 +7560,13 @@ components:
     ManagedProgram:
       type: object
       additionalProperties: false
-      required: [id, name, ranks, keeps_registrations, may_approve, may_read_cpf, may_read_sensitive]
+      required: [id, name, ranks, keeps_registrations, may_prepare, may_approve, may_read_cpf, may_read_sensitive]
       properties:
         id: { type: string }
         name: { type: string }
         ranks: { type: array, items: { $ref: '#/components/schemas/Rank' }, description: The lowest first }
         keeps_registrations: { type: boolean, description: 'False for a regional: its registrations are of the program above' }
+        may_prepare: { type: boolean, description: 'False for who only reads (voluntario.read). Then the answers have less: no CPF, no reason or note that HR wrote for itself, no request of a head judge' }
         may_approve: { type: boolean, description: Only to show the right buttons; every endpoint checks for itself }
         may_read_cpf: { type: boolean }
         may_read_sensitive: { type: boolean }
@@ -7992,25 +7994,31 @@ components:
                   day: { type: [string, 'null'], description: Null in a round of reports }
                   people: { type: integer }
         requests:
-          type: object
-          additionalProperties: false
-          required: [count, limit]
-          properties:
-            count: { type: integer }
-            limit: { type: [integer, 'null'], description: 'How many the rules let count. Null: they do not look at requests' }
+          description: 'Null for who has only voluntario.read'
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [count, limit]
+              properties:
+                count: { type: integer }
+                limit: { type: [integer, 'null'], description: 'How many the rules let count. Null: they do not look at requests' }
         rules:
-          type: object
-          additionalProperties: false
-          required: [draft, published]
-          properties:
-            draft:
-              oneOf:
-                - { type: object, additionalProperties: false, required: [number, updated_at], properties: { number: { type: integer }, updated_at: { type: string } } }
-                - type: 'null'
-            published:
-              oneOf:
-                - { type: object, additionalProperties: false, required: [number, published_at], properties: { number: { type: integer }, published_at: { type: string } } }
-                - type: 'null'
+          description: 'Null for who has only voluntario.read'
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [draft, published]
+              properties:
+                draft:
+                  oneOf:
+                    - { type: object, additionalProperties: false, required: [number, updated_at], properties: { number: { type: integer }, updated_at: { type: string } } }
+                    - type: 'null'
+                published:
+                  oneOf:
+                    - { type: object, additionalProperties: false, required: [number, published_at], properties: { number: { type: integer }, published_at: { type: string } } }
+                    - type: 'null'
         selection:
           oneOf:
             - { type: object, additionalProperties: false, required: [state, at, by], properties: { state: { enum: [proposta, aprovada, substituida] }, at: { type: string }, by: { type: [string, 'null'] } } }
@@ -8273,7 +8281,7 @@ components:
               position: { type: [integer, 'null'], description: 'On the waitlist. Null: signed up after the selection' }
               experience: { type: integer, description: 'Events in these activities' }
               preference: { type: [integer, 'null'], description: '1: what they want most' }
-              warnings: { type: array, items: { type: string }, description: 'What HR has to know before calling them' }
+              warnings: { type: array, items: { type: string }, description: 'What HR has to know before calling them. Empty for who has only voluntario.read' }
               needs_confirmation: { type: boolean, description: 'They can only be called with these warnings sent back' }
               other_places: { $ref: '#/components/schemas/SelectionPlaces' }
         total: { type: integer }
@@ -8454,7 +8462,7 @@ components:
       properties:
         by: { type: [string, 'null'] }
         at: { type: string }
-        reason: { type: string }
+        reason: { type: [string, 'null'], description: 'Null for who has only voluntario.read' }
         must_complete: { type: boolean, description: 'They did not complete their registration yet' }
     AllocationWasSaved:
       type: object
@@ -8771,10 +8779,11 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, name, people]
+            required: [id, name, may_mark, people]
             properties:
               id: { type: integer }
               name: { type: string }
+              may_mark: { type: boolean, description: 'False for who has only voluntario.read, who sees every activity' }
               people:
                 type: array
                 items:
@@ -8902,10 +8911,10 @@ components:
               required: [state, address, received_on]
               properties:
                 state: { $ref: '#/components/schemas/DocumentState' }
-                address: { type: [string, 'null'] }
+                address: { type: [string, 'null'], description: 'Null for who has only voluntario.read' }
                 received_on: { type: [string, 'null'] }
             - { type: 'null' }
-        mark: { type: string, description: 'Sent back in "seen" with a change' }
+        mark: { type: string, description: 'Sent back in "seen" with a change. Empty for who has only voluntario.read' }
     PersonItems:
       type: object
       additionalProperties: false
@@ -8943,7 +8952,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, photo, role, phone, position, state, included, places, may_become]
+            required: [id, registration, name, nickname, photo, role, phone, position, state, is_unpublished, included, places, may_become]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
@@ -8954,6 +8963,7 @@ components:
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist' }
               state: { $ref: '#/components/schemas/InternalState' }
+              is_unpublished: { type: boolean, description: 'A result the person cannot read yet: the round was not published' }
               included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
               places:
                 type: array
@@ -8968,7 +8978,7 @@ components:
                     to: { type: [string, 'null'] }
                     activities: { type: array, items: { type: string } }
                     is_default: { type: boolean, description: 'It is the default activity of the day, and not a place of the demand' }
-              may_become: { type: array, items: { $ref: '#/components/schemas/InternalState' }, description: 'What HR can decide about them now' }
+              may_become: { type: array, items: { $ref: '#/components/schemas/InternalState' }, description: 'What HR can decide about them now. Empty for who has only voluntario.read' }
         total: { type: integer }
         page: { type: integer }
         pages: { type: integer }
@@ -9084,10 +9094,10 @@ components:
             required: [number, name]
             properties:
               number: { type: integer }
-              name: { type: string }
+              name: { type: [string, 'null'], description: 'Null for who has only voluntario.read, when it is about the requests of head judges' }
         eligibility:
           type: array
-          description: 'The rules HR may keep somebody out by, with what the person will read'
+          description: 'The rules HR may keep somebody out by, with what the person will read. Empty for who has only voluntario.read'
           items:
             type: object
             additionalProperties: false
@@ -9134,7 +9144,7 @@ components:
           required: [kind, reason, by, at]
           properties:
             kind: { enum: [selecionar, concorrer, espera, nao_elegivel] }
-            reason: { type: string }
+            reason: { type: [string, 'null'], description: 'Null for who has only voluntario.read' }
             by: { type: [string, 'null'] }
             at: { type: string }
         - { type: 'null' }
@@ -9165,13 +9175,13 @@ components:
                     required: [number, name]
                     properties:
                       number: { type: integer }
-                      name: { type: string }
+                      name: { type: [string, 'null'], description: 'As in SelectionRun' }
                   - { type: 'null' }
               is_newcomer: { type: boolean, description: 'In a place kept for newcomers' }
-              reason: { type: string, description: 'Why this result. For HR only' }
+              reason: { type: string, description: 'Why this result, in words of HR. Who has only voluntario.read gets what the person themself reads, or an empty text' }
               blocks:
                 type: array
-                description: 'What is in the way of a place'
+                description: 'What is in the way of a place. Without cpf for who has only voluntario.read'
                 items: { enum: [relacao, cadastro, cpf, formatura, regra, dados] }
               away_from: { type: array, items: { type: string }, description: 'Teams HR keeps them away from' }
               places: { $ref: '#/components/schemas/SelectionPlaces' }
@@ -9310,7 +9320,7 @@ components:
       required: [id, mark, day, hours, activities, people, placed, is_closed, committee, rank, credential, note, may_change]
       properties:
         id: { type: integer }
-        mark: { type: string, description: 'Another one whenever the line changes. A change sends it back as "seen"' }
+        mark: { type: string, description: 'Another one whenever the line changes. A change sends it back as "seen". Empty for who has only voluntario.read' }
         day: { type: [string, 'null'], description: 'Null for reports' }
         hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }], description: 'Null: those of a normal day' }
         activities: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'One after the other, in this order' }
@@ -9329,8 +9339,8 @@ components:
                 only: { type: boolean, description: 'False: this rank or a higher one' }
             - { type: 'null' }
         credential: { oneOf: [{ $ref: '#/components/schemas/IdAndName' }, { type: 'null' }] }
-        note: { type: [string, 'null'] }
-        may_change: { type: boolean, description: 'A leader changes only the lines where every activity is theirs' }
+        note: { type: [string, 'null'], description: 'Null for who has only voluntario.read' }
+        may_change: { type: boolean, description: 'A leader changes only the lines where every activity is theirs. Who has only voluntario.read, none' }
     DemandLineData:
       type: object
       additionalProperties: false
@@ -9463,11 +9473,13 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [person, name, problem]
+                  required: [person, name, phone, email, problem]
                   properties:
                     person: { type: integer }
                     name: { type: string }
-                    problem: { enum: [no_account, no_role, taken_away, ended, null], description: 'Why they cannot open the page. Null: they can' }
+                    phone: { type: [string, 'null'] }
+                    email: { type: [string, 'null'], description: 'The main one' }
+                    problem: { enum: [no_account, no_role, taken_away, ended, null], description: 'Why they cannot open the page. Null: they can, or who asks has only voluntario.read' }
     LeaderCandidates:
       type: object
       additionalProperties: false
@@ -9667,11 +9679,12 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, state, preferences, available]
+            required: [code, name, state, is_unpublished, preferences, available]
             properties:
               code: { type: string }
               name: { type: string }
               state: { $ref: '#/components/schemas/InternalState' }
+              is_unpublished: { type: boolean, description: 'A result the person cannot read yet: the round was not published' }
               preferences: { type: array, items: { type: string }, description: The favourite first }
               available:
                 type: array
@@ -9727,7 +9740,7 @@ components:
         nickname: { type: [string, 'null'] }
         state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
         sent_at: { type: [string, 'null'], description: 'Null when only an import put them here' }
-        cpf: { $ref: '#/components/schemas/CpfSituation' }
+        cpf: { oneOf: [{ $ref: '#/components/schemas/CpfSituation' }, { type: 'null' }], description: 'Null for who has only voluntario.read' }
         identity_checked: { type: boolean }
         graduated: { type: [boolean, 'null'], description: Null when what is on file does not say }
         rank:
@@ -9807,7 +9820,7 @@ components:
                 before: { type: string }
                 after: { type: string }
                 at: { type: string }
-        cpf_masked: { type: [string, 'null'] }
+        cpf_masked: { type: [string, 'null'], description: 'Null for who has only voluntario.read' }
         phone: { type: [string, 'null'] }
         company: { type: [string, 'null'] }
         company_city: { type: [string, 'null'] }
@@ -9881,7 +9894,7 @@ components:
             state: { enum: [probatorio, regular, observacao, suspenso] }
             since: { type: [string, 'null'] }
             until: { type: [string, 'null'] }
-            has_reason: { type: boolean }
+            has_reason: { type: boolean, description: 'Always false for who has only voluntario.read' }
         signups:
           type: array
           items:
@@ -9893,16 +9906,17 @@ components:
               event_name: { type: string }
               state: { enum: [enviada, cancelada] }
               sent_at: { type: [string, 'null'] }
-              has_sensitive_answers: { type: boolean }
+              has_sensitive_answers: { type: boolean, description: 'Always false for who has only voluntario.read' }
               parts:
                 type: array
                 items:
                   type: object
                   additionalProperties: false
-                  required: [name, state]
+                  required: [name, state, is_unpublished]
                   properties:
                     name: { type: string }
                     state: { $ref: '#/components/schemas/InternalState' }
+                    is_unpublished: { type: boolean, description: 'A result the person cannot read yet: the round was not published' }
         relation_record:
           description: More about "relation"
           oneOf:
@@ -9943,26 +9957,29 @@ components:
               from: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/VolunteerRegistrationState' }] }
               to: { $ref: '#/components/schemas/VolunteerRegistrationState' }
               origin: { type: string }
-              note: { type: [string, 'null'], description: Only HR reads it }
+              note: { type: [string, 'null'], description: 'Only HR reads it. Null for who has only voluntario.read' }
               message: { type: [string, 'null'], description: The person read it }
               by: { type: [string, 'null'] }
               at: { type: string }
         duplicates:
-          type: object
-          additionalProperties: false
-          required: [pairs, hidden]
-          properties:
-            pairs:
-              type: array
-              items:
-                type: object
-                additionalProperties: false
-                required: [id, name, signs]
-                properties:
-                  id: { type: integer, description: The pair }
-                  name: { type: string }
-                  signs: { type: array, items: { type: string } }
-            hidden: { type: integer, description: Pairs with somebody this user may not see }
+          description: 'Null for who has only voluntario.read'
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [pairs, hidden]
+              properties:
+                pairs:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name, signs]
+                    properties:
+                      id: { type: integer, description: The pair }
+                      name: { type: string }
+                      signs: { type: array, items: { type: string } }
+                hidden: { type: integer, description: Pairs with somebody this user may not see }
     RelationResult:
       description: What HR decided about a relation with a team. Never for the person's page
       enum: [sem_impedimento, restrito, nao_elegivel]
@@ -9972,7 +9989,7 @@ components:
       required: [result, reason, teams, activities, by, at]
       properties:
         result: { $ref: '#/components/schemas/RelationResult' }
-        reason: { type: [string, 'null'] }
+        reason: { type: [string, 'null'], description: 'Null for who has only voluntario.read' }
         teams: { type: array, items: { type: string }, description: 'With restrito: which teams they stay away from' }
         activities: { type: array, items: { type: string }, description: 'With restrito: which activities, each with everything under it' }
         by: { type: [string, 'null'] }

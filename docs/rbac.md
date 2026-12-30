@@ -136,12 +136,19 @@ about:
 | role.manage | platform only | (new) edit role definitions, give system roles |
 | programa.manage | platform only | (new, BAJAAPP-90) create and edit programs on `admin_programas.php` |
 | voluntario.manage | programa, evento | (new, BAJAAPP-119) volunteers: see [`voluntarios.md`](voluntarios.md) |
+| voluntario.read | programa, evento | (new, BAJAAPP-155) see HR's pages about volunteers and change nothing. voluntario.manage includes it, see below |
 | voluntario.approve | programa, evento | (new, BAJAAPP-119) approve registrations, decide about candidates, publish a selection |
 | voluntario.read_kitchen | programa, evento | (new, BAJAAPP-119) the caterer's list: food restrictions by day, without people's names, logged |
 | voluntario.include_late | programa | (new, BAJAAPP-119) with voluntario.manage, give a place to somebody who never signed up |
 | voluntario.demand | programa, evento, atividade | (new, BAJAAPP-119) how many volunteers an activity needs, and who is allocated there |
 | voluntario.read_cpf | programa, evento | (new, BAJAAPP-119) read a volunteer's CPF, logged |
 | voluntario.read_sensitive | programa, evento | (new, BAJAAPP-119) read a volunteer's sensitive texts, logged |
+
+**One permission includes another:** whoever has `voluntario.manage` also has
+`voluntario.read` (`Permission::includedIn()`, used by `Role::has()`). It is in
+the code and not in `role_permission`, so it is also true for a role somebody
+makes on the roles page, and for giving roles: who has `voluntario.manage` may
+give `volunteer_reader`.
 
 `<EVT>_TIMER_<id>` gave one timer of an event. `timer.operate` is given on
 the whole event instead: a timer operator may run every timer of their
@@ -178,6 +185,7 @@ phase 3's (one legacy code each), the volunteer ones from BAJAAPP-119:
 | awards_viewer | evento | premiacao.view |
 | volunteer_manager | programa, evento | voluntario.manage, voluntario.demand |
 | volunteer_hr | programa | voluntario.manage, voluntario.approve, voluntario.demand, role.grant (to appoint activity leaders) |
+| volunteer_reader | programa | voluntario.read (BAJAAPP-155). SAE's staff: they see HR's pages and change nothing |
 | volunteer_late_includer | programa | voluntario.include_late, which no HR role has: a platform admin gives it first |
 | activity_leader | atividade | voluntario.demand |
 | volunteer_cpf_reader (system) | programa, evento | voluntario.read_cpf |
@@ -190,7 +198,7 @@ them holds its permission, and could otherwise pass it on.
 `volunteer_hr` is not one: a program manager does not have `voluntario.approve`,
 and nobody can give a role that has more than they have. For the same reason the
 `role.grant` of `volunteer_hr` only reaches `volunteer_manager`,
-`activity_leader` and itself.
+`volunteer_reader`, `activity_leader` and itself.
 
 `atividade` is one volunteer activity of a round. It hangs from the activity
 above it, and the top ones from the round's event, or from the program while

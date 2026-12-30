@@ -13,12 +13,15 @@
 	let {
 		list,
 		run,
+		mayPrepare,
 		mayDecide,
 		isOpen,
 		onrefresh
 	}: {
 		list: SelectionList;
 		run: SelectionRun;
+		/** False: only to read. */
+		mayPrepare: boolean;
 		mayDecide: boolean;
 		isOpen: boolean;
 		/** Asks for the run and the list again. */
@@ -89,7 +92,7 @@
 	{#snippet more()}
 		{#if list.others.length > 0}<button type="button" class="as-link" onclick={() => (isReadingOthers = true)}>Ver quem</button>{/if}
 	{/snippet}
-	<SelectionTable {list} {mayDecide} {isOpen} onundo={(person) => (undoing = person)} />
+	<SelectionTable {list} {mayPrepare} {mayDecide} {isOpen} onundo={(person) => (undoing = person)} />
 </ListToolbar>
 
 {#if deciding !== null}<DecideDialog {list} people={deciding} eligibility={run.eligibility} onclose={() => (deciding = null)} />{/if}

@@ -43,7 +43,7 @@ final class LideresTest extends SelecaoDbTestCase
         $this->assertSame((int) $login->getUserId(), (int) $this->banco->valor('SELECT user_id FROM pessoa WHERE pessoa_id = ?', [$leo]));
         $this->assertSame([true, true, false, false], array_map(fn(string $a) => $this->pode($login, $a), ['projeto', 'projeto-suspensao', 'final', 'seguranca']));
         $this->assertFalse(Authorization::can($login, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa('ZZEXEMPLO')));
-        $this->assertSame([$this->local('projeto') => [['pessoa_id' => $leo, 'nome' => 'Leo Teste', 'tem_acesso' => true, 'motivo' => null]]], $this->s->lideres->daRodada($this->rodada, $this->gerente));
+        $this->assertSame([$this->local('projeto') => [['pessoa_id' => $leo, 'nome' => 'Leo Teste', 'telefone' => null, 'email' => 'leo@exemplo.invalid', 'tem_acesso' => true, 'motivo' => null]]], $this->s->lideres->daRodada($this->rodada, $this->gerente));
     }
 
     /** Appointing twice is appointing once. */
@@ -88,7 +88,7 @@ final class LideresTest extends SelecaoDbTestCase
         $this->doPrograma($eva);
         $antes = $this->quantas('user');
         $this->assertFalse($this->s->lideres->nomear($this->local('final'), $eva, $this->rh));
-        $this->assertSame([['pessoa_id' => $eva, 'nome' => 'Eva Teste', 'tem_acesso' => false, 'motivo' => 'sem_conta']], $this->s->lideres->daRodada($this->rodada, $this->rh)[$this->local('final')]);
+        $this->assertSame([['pessoa_id' => $eva, 'nome' => 'Eva Teste', 'telefone' => null, 'email' => null, 'tem_acesso' => false, 'motivo' => 'sem_conta']], $this->s->lideres->daRodada($this->rodada, $this->rh)[$this->local('final')]);
         $this->assertSame($antes, $this->quantas('user'));
     }
 

@@ -77,7 +77,7 @@ final class Alocacoes
      */
     public function quadro(int $rodadaId, User $leitor): array
     {
-        $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $leitor));
+        $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ));
         $retrato = $this->retratos->de($r);
         $gente = $this->retratos->gente($r);
         $naLinha = [];
@@ -126,7 +126,7 @@ final class Alocacoes
      */
     public function pessoas(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
     {
-        $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $leitor));
+        $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ));
         $filtros += ['texto' => '', 'livre_em' => null, 'sem_lugar' => false];
         if (count($filtros) !== 3 || ($filtros['livre_em'] !== null && !in_array($filtros['livre_em'], LinhasDemanda::dias($r), true))) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido, ou um dia que não é da rodada.');

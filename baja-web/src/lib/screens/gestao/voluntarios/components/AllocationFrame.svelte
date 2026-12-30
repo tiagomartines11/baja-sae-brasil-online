@@ -5,19 +5,19 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { ALLOCATION_PAGES, allocationAddress, untoldLine, type AllocationPage, type Counts } from '../allocation.ts';
+	import { allocationAddress, allocationPages, untoldLine, type AllocationPage, type Counts } from '../allocation.ts';
 
-	let { program, round, here, counts, children }: { program: string; round: number; here: AllocationPage; /** Null until they arrive. */ counts: Counts | null; children: Snippet } = $props();
+	let { program, mayPrepare = true, round, here, counts, children }: { program: string; /** False: only to read. The pages that change something are for HR alone, and need not say it. */ mayPrepare?: boolean; round: number; here: AllocationPage; /** Null until they arrive. */ counts: Counts | null; children: Snippet } = $props();
 	const line = $derived(counts === null ? null : untoldLine(counts));
 </script>
 
 <nav aria-label="Alocação">
-	{#each ALLOCATION_PAGES as { page, name } (page)}<a href={allocationAddress(program, round, page)} aria-current={page === here ? 'page' : undefined}>{name}</a>{/each}
+	{#each allocationPages(mayPrepare) as { page, name } (page)}<a href={allocationAddress(program, round, page)} aria-current={page === here ? 'page' : undefined}>{name}</a>{/each}
 </nav>
 <div class="untold" class:some={line !== null && line.link !== null} role="status">
 	{#if line !== null}
 		<span>{line.text}</span>
-		{#if line.link !== null && here !== 'avisos'}<a href={allocationAddress(program, round, 'avisos')}>{line.link}</a>{/if}
+		{#if mayPrepare && line.link !== null && here !== 'avisos'}<a href={allocationAddress(program, round, 'avisos')}>{line.link}</a>{/if}
 	{/if}
 </div>
 {@render children()}

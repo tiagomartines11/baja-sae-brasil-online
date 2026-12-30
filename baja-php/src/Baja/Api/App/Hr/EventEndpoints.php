@@ -41,27 +41,28 @@ final class EventEndpoints
     /** @return Endpoint[] */
     public static function all(): array
     {
-        $see = static fn(string $method, string $path, \Closure $handler, array $query = [], ?StricterLimit $limit = null): Endpoint => new Endpoint(
+        $endpoint = static fn(Permission $permission): \Closure => static fn(string $method, string $path, \Closure $handler, array $query = [], ?StricterLimit $limit = null): Endpoint => new Endpoint(
             $method,
             RegistrationEndpoints::PATH . $path,
-            Access::permission(Permission::VOLUNTARIO_MANAGE),
+            Access::permission($permission),
             HrArea::handler($handler),
             Place::programa(),
             $query,
             limit: $limit
         );
+        [$see, $prepare] = [$endpoint(Permission::VOLUNTARIO_READ), $endpoint(Permission::VOLUNTARIO_MANAGE)];
         $event = ['event' => ['/^\d{1,9}$/', true]];
         return [
             $see('GET', '/events', self::events(...)),
             $see('GET', '/event', self::event(...), $event),
             $see('GET', '/event/totals', self::totals(...), $event),
             $see('POST', '/event/signups', self::signups(...)),
-            $see('POST', '/event/audience', self::setAudience(...)),
-            $see('GET', '/event/exceptions', self::exceptions(...), $event),
-            $see('POST', '/event/exceptions/add', self::addException(...)),
-            $see('POST', '/event/exceptions/remove', self::removeException(...)),
-            // It reads everybody at once.
-            $see('POST', '/event/signups/export', self::export(...), limit: new StricterLimit('hr-export', perAccount: 30, perAddress: 120)),
+            $prepare('POST', '/event/audience', self::setAudience(...)),
+            $prepare('GET', '/event/exceptions', self::exceptions(...), $event),
+            $prepare('POST', '/event/exceptions/add', self::addException(...)),
+            $prepare('POST', '/event/exceptions/remove', self::removeException(...)),
+            // It reads everybody at once, and a file leaves the system.
+            $prepare('POST', '/event/signups/export', self::export(...), limit: new StricterLimit('hr-export', perAccount: 30, perAddress: 120)),
         ];
     }
 
@@ -178,7 +179,7 @@ final class EventEndpoints
                 'id' => $i['inscricao_id'], 'name' => $i['nome'], 'nickname' => $i['apelido'], 'photo' => $photos[$i['pessoa_id']] ?? null, 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']),
                 'registration_id' => $registrations[$i['pessoa_id']] ?? null, 'registration' => $i['cadastro'], 'role' => $i['papel']['nome'] ?? null, 'is_out_of_audience' => $i['fora_do_publico'],
                 'rounds' => array_map(static fn(array $r): array => [
-                    'code' => $r['codigo'], 'name' => $r['nome'], 'state' => $r['estado'], 'preferences' => $r['preferencias'],
+                    'code' => $r['codigo'], 'name' => $r['nome'], 'state' => $r['estado'], 'is_unpublished' => $r['falta_publicar'], 'preferences' => $r['preferencias'],
                     'available' => array_map(static fn(array $p): array => ['from' => VolunteerArea::moment($p['inicio']), 'to' => VolunteerArea::moment($p['fim']), 'note' => $p['nota']], $r['disponibilidade']),
                 ], $i['rodadas']),
             ], $page->itens),

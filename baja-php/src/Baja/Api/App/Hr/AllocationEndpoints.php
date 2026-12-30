@@ -49,11 +49,11 @@ final class AllocationEndpoints
     /** @return Endpoint[] */
     public static function all(): array
     {
-        $endpoint = static fn(string $method, string $path, \Closure $handler, array $query = []): Endpoint => new Endpoint(
-            $method, self::PATH . $path, Access::permission(Permission::VOLUNTARIO_MANAGE), HrArea::handler($handler), Place::programa(), $query
+        $endpoint = static fn(string $method, string $path, \Closure $handler, array $query = [], Permission $permission = Permission::VOLUNTARIO_MANAGE): Endpoint => new Endpoint(
+            $method, self::PATH . $path, Access::permission($permission), HrArea::handler($handler), Place::programa(), $query
         );
         return [
-            $endpoint('GET', '', self::board(...), RoundArea::QUERY),
+            $endpoint('GET', '', self::board(...), RoundArea::QUERY, Permission::VOLUNTARIO_READ),
             $endpoint('GET', '/person', self::person(...), RoundArea::QUERY + ['person' => ['/^\d{1,9}$/', true]]),
             $endpoint('POST', '/who', self::who(...)),
             // Telling people in the same step needs voluntario.approve too: the service asks for it.
@@ -69,7 +69,7 @@ final class AllocationEndpoints
 
     private static function board(HrArea $area, Request $request): array
     {
-        return AllocationView::board($area, $request, RoundArea::read($area, $request));
+        return AllocationView::board($area, $request, RoundArea::read($area, $request, Permission::VOLUNTARIO_READ));
     }
 
     private static function person(HrArea $area, Request $request): array

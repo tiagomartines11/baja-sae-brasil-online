@@ -14,11 +14,13 @@ use PHPUnit\Framework\Attributes\Group;
  *
  * The first test goes through EVERY endpoint there is, by itself: a new one
  * is tested the day it is written, or the test says that its request is
- * missing.
+ * missing (HrRequests). Who only reads has a test of its own: ReaderTest.
  */
 #[Group('voluntarios')]
 final class WhoMayTest extends HrApiTestCase
 {
+    use HrRequests;
+
     /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
     private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/setup/events', '/duplicates', '/rounds'];
 
@@ -28,149 +30,6 @@ final class WhoMayTest extends HrApiTestCase
      * KitchenTest goes through who may do what there.
      */
     private const OWN = ['/programs', '/demand/mine', '/kitchen', '/kitchen/list', '/kitchen/people', '/kitchen/name', '/attendance', '/attendance/day', '/attendance/mark'];
-
-    /**
-     * A complete request for each endpoint, so that nothing but the permission
-     * can refuse it. A text is what a GET has after ?prog=. Where one address
-     * both reads and saves, the saving one is "POST /address".
-     *
-     * @return array<string, array<string, mixed>|string>
-     */
-    private function requests(int $id, int $event, int $pair, int $round = 0): array
-    {
-        $seen = ['state' => 'em_analise', 'sent_at' => '2099-01-10T10:00:00-03:00'];
-        return [
-            '/registrations' => ['filters' => new \stdClass(), 'page' => 1],
-            '/registrations/approve' => ['items' => [['id' => $id, 'sent_at' => $seen['sent_at']]]],
-            '/registration' => "&id=$id",
-            '/relations/activities' => '',
-            '/relations/clear' => ['items' => [['id' => $id, 'relation' => 1]]],
-            '/registration/evaluate-relation' => ['id' => $id, 'relation' => 1, 'seen' => null, 'result' => 'nao_elegivel', 'reason' => 'Texto'],
-            '/registration/ask' => ['id' => $id, 'seen' => $seen, 'message' => 'Texto'],
-            '/registration/approve' => ['id' => $id, 'seen' => $seen, 'rank_id' => $this->rank('assessor'), 'without_cpf' => false],
-            '/registration/refuse' => ['id' => $id, 'seen' => $seen, 'message' => 'Texto', 'note' => 'Texto'],
-            '/registration/reopen' => ['id' => $id, 'seen' => $seen, 'note' => 'Texto'],
-            '/registration/read-cpf' => ['id' => $id, 'purpose' => 'Texto'],
-            '/registration/read-answers' => ['id' => $id, 'signup' => 1, 'purpose' => 'Texto'],
-            '/registration/read-standing-reason' => ['id' => $id, 'purpose' => 'Texto'],
-            '/registration/check-identity' => ['id' => $id, 'means' => 'gov.br', 'cpf' => self::cpf('123123123')],
-            '/registration/check-name' => ['id' => $id, 'name' => 'Ana Teste', 'keeps_check' => false],
-            '/registration/mistake-is-right' => ['id' => $id, 'mistake' => 1],
-            '/registration/correct-history' => ['id' => $id, 'fact' => 1, 'change' => ['day' => null], 'reason' => 'x'],
-            '/registration/annul-history' => ['id' => $id, 'fact' => 1, 'reason' => 'x'],
-            '/registration/find-account' => ['id' => $id, 'username' => 'ana'],
-            '/registration/connect-account' => ['id' => $id, 'username' => 'ana', 'reason' => 'Texto'],
-            '/registration/disconnect-account' => ['id' => $id, 'reason' => 'Texto'],
-            '/registration/remove-photo' => ['id' => $id, 'photo' => str_repeat('a', 32), 'reason' => 'Texto'],
-            '/history-options' => '',
-            '/events' => '',
-            '/event' => "&event=$event",
-            '/event/audience' => ['event' => $event, 'audience' => 'todos'],
-            '/event/exceptions' => "&event=$event",
-            '/event/exceptions/add' => ['event' => $event, 'id' => $id, 'reason' => 'Texto'],
-            '/event/exceptions/remove' => ['event' => $event, 'id' => $id],
-            '/event/totals' => "&event=$event",
-            '/event/signups' => ['event' => $event, 'filters' => new \stdClass(), 'page' => 1],
-            '/event/signups/export' => ['event' => $event, 'filters' => new \stdClass()],
-            // Setting up an event (BAJAAPP-134)
-            '/setup/events' => '',
-            '/setup/copy' => "&event=$event",
-            'POST /setup/copy' => ['event' => $event, 'name' => 'Outro', 'with_demand' => false, 'campaigns' => [['id' => $event, 'name' => 'Outro', 'opens_at' => null, 'closes_at' => null, 'rounds' => [['id' => $round, 'from' => '2100-03-17', 'to' => '2100-03-20']], 'items' => []]]],
-            '/setup/event' => "&event=$event",
-            '/setup/open' => ['event' => $event],
-            '/setup/close' => ['event' => $event],
-            '/setup/link' => ['event' => $event, 'linked_event' => '96ZX'],
-            '/setup/dates' => "&event=$event",
-            'POST /setup/dates' => ['event' => $event, 'change' => ['name' => 'Outro'], 'seen' => 'x'],
-            '/setup/dates/review' => ['event' => $event, 'change' => ['name' => 'Outro']],
-            '/setup/round' => "&round=$round",
-            '/setup/activities' => ['round' => $round, 'seen' => 'x', 'activities' => []],
-            '/setup/items' => ['round' => $round, 'name' => 'Hotel', 'help' => null, 'kind' => 'equipe', 'deadline' => null, 'reminders' => null, 'days_for_called' => null, 'form' => null, 'text' => null],
-            '/setup/item' => ['round' => $round, 'item' => 1, 'seen' => 'x', 'name' => 'Hotel', 'help' => null, 'deadline' => null, 'reminders' => null, 'days_for_called' => null, 'is_active' => false],
-            '/setup/item/review' => ['round' => $round, 'item' => 1, 'name' => 'Hotel', 'help' => null, 'deadline' => null, 'reminders' => null, 'days_for_called' => null, 'is_active' => false],
-            '/setup/texts' => "&event=$event",
-            '/setup/email/preview' => ['event' => $event, 'email' => 'convite', 'subject' => 'Oi', 'body' => 'Texto'],
-            '/setup/email' => ['event' => $event, 'email' => 'convite', 'subject' => 'Oi', 'body' => 'Texto', 'campaigns' => [], 'seen' => 'x'],
-            '/setup/text' => ['event' => $event, 'text' => 1, 'version' => '9', 'title' => 'Texto', 'body' => 'Texto', 'url' => null, 'places' => ['programa:regras']],
-            '/duplicates' => '',
-            '/duplicate' => "&pair=$pair",
-            '/duplicate/decide' => ['pair' => $pair, 'decision' => 'different', 'stays' => null],
-            '/rounds' => '',
-            '/round' => "&round=$round",
-            '/round/settings' => "&round=$round",
-            '/round/event' => "&round=$round",
-            'POST /round/event' => ['round' => $round, 'seen' => null, 'event' => '96ZX'],
-            '/round/hours' => ['round' => $round, 'seen' => null, 'hours' => ['from' => '08:00', 'to' => '18:00']],
-            '/round/limit' => ['round' => $round, 'seen' => null, 'limit' => 10],
-            '/round/approvals' => ['round' => $round, 'seen' => 1, 'approvals' => 2],
-            '/round/requests' => "&round=$round",
-            '/round/requests/find' => ['round' => $round, 'text' => 'Ana'],
-            '/round/requests/add' => ['round' => $round, 'signup' => 1, 'asked_by' => 'Texto', 'reason' => 'Texto'],
-            '/round/requests/withdraw' => ['round' => $round, 'request' => 1],
-            '/round/rules' => "&round=$round",
-            'POST /round/rules' => ['round' => $round, 'seen' => null, 'rules' => ['newcomers_percent' => 10]],
-            '/round/rules/publish' => ['round' => $round, 'seen' => null],
-            '/round/demand' => "&round=$round",
-            '/round/demand/event' => "&round=$round",
-            '/round/demand/changes' => "&round=$round&line=1",
-            '/round/demand/save' => ['round' => $round, 'line' => null, 'data' => ['activities' => [1], 'people' => 1, 'day' => '2099-03-20']],
-            '/round/demand/close' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
-            '/round/demand/reopen' => ['round' => $round, 'line' => 1, 'seen' => 'x'],
-            '/round/demand/copy' => ['round' => $round, 'lines' => [1], 'days' => ['2099-03-20']],
-            '/round/default-activity' => ['round' => $round, 'day' => '2099-03-20', 'seen' => null, 'activity' => null, 'limit' => null],
-            '/round/selection' => "&round=$round",
-            '/round/selection/run' => ['round' => $round, 'seen' => null],
-            '/round/selection/people' => ['round' => $round, 'selection' => 1, 'filters' => (object) [], 'page' => 1],
-            '/round/selection/decide' => ['round' => $round, 'selection' => 1, 'people' => [['id' => 1, 'mark' => 'x']], 'decision' => 'espera', 'reason' => 'Texto'],
-            '/round/selection/undo' => ['round' => $round, 'selection' => 1, 'people' => [['id' => 1, 'mark' => 'x']]],
-            '/round/selection/approve' => ['round' => $round, 'selection' => 1, 'mark' => 'x'],
-            '/round/publication' => "&round=$round",
-            '/round/publish' => ['round' => $round, 'name' => 'Texto', 'seen' => ['selected' => 0]],
-            '/round/waitlist' => "&round=$round",
-            '/round/waitlist/people' => ['round' => $round, 'line' => 1, 'filters' => (object) [], 'page' => 1],
-            '/round/waitlist/call' => ['round' => $round, 'person' => 1, 'lines' => [1], 'reason' => 'Texto', 'warnings' => null],
-            // The allocation (part 5)
-            '/round/allocation' => "&round=$round",
-            '/round/allocation/person' => "&round=$round&person=1",
-            '/round/allocation/who' => ['round' => $round, 'line' => 1],
-            '/round/allocation/change' => ['round' => $round, 'change' => ['kind' => 'place', 'person' => 1, 'to' => ['kind' => 'line', 'line' => 1]], 'rehearsal' => true],
-            '/round/allocation/was-saved' => ['round' => $round, 'since' => '2099-01-10T10:00:00-03:00', 'people' => [1]],
-            '/round/allocation/left' => "&round=$round&day=2099-03-20",
-            '/round/allocation/suggestions' => "&round=$round",
-            '/round/allocation/accept' => ['round' => $round, 'chosen' => [['person' => 1, 'line' => 1]]],
-            '/round/allocation/messages' => "&round=$round",
-            '/round/allocation/tell' => ['round' => $round, 'people' => [['id' => 1, 'mark' => 'x']]],
-            '/round/allocation/answer' => ['round' => $round, 'person' => 1, 'seen' => null, 'answer' => 'confirmed', 'comment' => 'Texto'],
-            // Somebody who never signed up
-            '/round/allocation/include/find' => ['round' => $round, 'by' => 'email', 'typed' => 'ana@exemplo.invalid'],
-            '/round/allocation/include' => ['round' => $round, 'who' => ['record' => 1], 'to' => ['kind' => 'default', 'day' => '2099-03-20'], 'rehearsal' => true],
-            '/round/allocation/include/link' => ['round' => $round, 'person' => 1],
-            '/round/guidance' => "&round=$round",
-            '/round/guidance/save' => ['round' => $round, 'activity' => 1, 'seen' => ['whatsapp' => null, 'note' => null], 'whatsapp' => '', 'note' => ''],
-            // The judge area's roles, and the history (BAJAAPP-152)
-            '/round/roles' => "&round=$round",
-            '/round/roles/choose' => ['round' => $round, 'activity' => 1, 'seen' => null, 'role' => null],
-            '/round/roles/give' => ['round' => $round, 'people' => [['person' => 1, 'activity' => 1]]],
-            '/round/roles/take' => ['round' => $round, 'grants' => [1]],
-            '/round/history' => "&round=$round",
-            '/round/history/write' => ['round' => $round, 'seen' => ''],
-            '/round/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
-            '/round/people/decide' => ['round' => $round, 'person' => 1, 'seen' => 'inscrito', 'to' => 'recusado', 'reason' => 'Texto'],
-            '/round/people/changes' => "&round=$round&person=1",
-            '/round/items' => "&round=$round",
-            '/round/items/totals' => "&round=$round&item=1",
-            '/round/items/people' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
-            '/round/items/person' => "&round=$round&person=1",
-            '/round/items/mark' => ['round' => $round, 'person' => 1, 'item' => 1, 'seen' => 'x', 'done' => true],
-            '/round/items/document' => ['round' => $round, 'person' => 1, 'item' => 1, 'seen' => 'x', 'state' => 'enviado', 'received_on' => null, 'address' => null],
-            '/round/items/deadline' => ['round' => $round, 'person' => 1, 'item' => 1, 'seen' => 'x', 'deadline' => null],
-            '/activity/people' => ['filters' => (object) [], 'page' => 1],
-            '/round/leaders' => "&round=$round",
-            '/round/leaders/find' => ['round' => $round, 'text' => 'Ana'],
-            '/round/leaders/appoint' => ['round' => $round, 'activity' => 1, 'person' => 1],
-            '/round/leaders/remove' => ['round' => $round, 'activity' => 1, 'person' => 1],
-        ];
-    }
 
     /**
      * Ana registered in the program ZZEXEMPLO and signed up for its event.
@@ -295,10 +154,13 @@ final class WhoMayTest extends HrApiTestCase
     /** voluntario.manage exists on events too, but registrations are of a program: each endpoint must ask there. */
     public function testEveryEndpointAsksForAVolunteerPermission(): void
     {
-        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE, Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_INCLUDE_LATE]);
+        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_READ, Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE, Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_INCLUDE_LATE]);
         foreach (Endpoints::all() as $endpoint) {
             if (str_starts_with($endpoint->path, RegistrationEndpoints::PATH) && !in_array(substr($endpoint->path, strlen(RegistrationEndpoints::PATH)), self::OWN, true)) {
-                $this->assertContains($endpoint->access->name, $permissions, $endpoint->path);
+                // With two permissions, "permission:a|b", one of them is enough: both must be the volunteers'.
+                foreach (explode('|', substr($endpoint->access->name, strlen('permission:'))) as $permission) {
+                    $this->assertContains("permission:$permission", $permissions, $endpoint->path);
+                }
                 $this->assertArrayHasKey('prog', $endpoint->parameters(), $endpoint->path);
             }
         }

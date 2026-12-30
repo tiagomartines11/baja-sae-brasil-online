@@ -32,14 +32,14 @@ final class PublicationEndpoints
             $method, RegistrationEndpoints::PATH . $path, Access::permission($permission), HrArea::handler($handler), Place::programa(), $query
         );
         return [
-            $endpoint('GET', '/round/publication', self::publication(...), Permission::VOLUNTARIO_MANAGE, RoundArea::QUERY),
+            $endpoint('GET', '/round/publication', self::publication(...), Permission::VOLUNTARIO_READ, RoundArea::QUERY),
             $endpoint('POST', '/round/publish', self::publish(...), Permission::VOLUNTARIO_APPROVE),
         ];
     }
 
     private static function publication(HrArea $area, Request $request): array
     {
-        [$user, $round] = [HrArea::user($request), RoundArea::read($area, $request)];
+        [$user, $round] = [HrArea::user($request), RoundArea::read($area, $request, Permission::VOLUNTARIO_READ)];
         $id = (int) $round['rodada_id'];
         $would = $area->services->publicacao->previa($id, $user);
         return RoundArea::head($round) + [

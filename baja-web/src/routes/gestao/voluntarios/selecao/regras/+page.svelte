@@ -7,7 +7,7 @@
 	import type { ManagedProgram } from '#lib/screens/gestao/voluntarios/words.ts';
 </script>
 
-<ManagedPage title="Regras da rodada">
+<ManagedPage title="Regras da rodada" isToPrepare>
 	{#snippet children(program: ManagedProgram)}
 		<WithRound title="Regras da rodada" {program}>
 			{#snippet children(round: RoundHead)}<RulesScreen {program} {round} />{/snippet}

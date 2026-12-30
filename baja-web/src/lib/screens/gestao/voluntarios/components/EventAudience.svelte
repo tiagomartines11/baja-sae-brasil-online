@@ -4,28 +4,30 @@
 	import { session } from '#lib/session/session.svelte.ts';
 	import { API, AUDIENCE, type Audience, type ManagedEvent, type ManagedProgram } from '../words.ts';
 
-	let { program, event, onchanged }: { program: ManagedProgram; event: Pick<ManagedEvent, 'id' | 'audience'>; onchanged: () => void } = $props();
+	let { program, event, onchanged }: { program: ManagedProgram; event: Pick<ManagedEvent, 'id' | 'audience'>; /** Without it, only to read. */ onchanged?: () => void } = $props();
 	let isOpen = $state(false);
 	let chosen = $state<Audience>('todos');
 
 	async function save() {
 		if (chosen === event.audience) return;
 		await session.send('POST', `${API}/event/audience?prog=${program.id}`, { event: event.id, audience: chosen });
-		onchanged();
+		onchanged?.();
 	}
 </script>
 
 <div class="audience">
 	<h3>Para quem é</h3>
 	<p>{AUDIENCE[event.audience]}</p>
-	<button
-		type="button"
-		class="button"
-		onclick={() => {
-			chosen = event.audience;
-			isOpen = true;
-		}}>Mudar para quem é</button
-	>
+	{#if onchanged !== undefined}
+		<button
+			type="button"
+			class="button"
+			onclick={() => {
+				chosen = event.audience;
+				isOpen = true;
+			}}>Mudar para quem é</button
+		>
+	{/if}
 </div>
 
 {#if isOpen}

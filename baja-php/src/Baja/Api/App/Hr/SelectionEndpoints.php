@@ -50,10 +50,10 @@ final class SelectionEndpoints
             $method, self::PATH . $path, Access::permission($permission), HrArea::handler($handler), Place::programa(), $query
         );
         return [
-            $endpoint('GET', '', self::selection(...), query: RoundArea::QUERY),
+            $endpoint('GET', '', self::selection(...), Permission::VOLUNTARIO_READ, RoundArea::QUERY),
             $endpoint('POST', '/run', self::run(...)),
             // A POST, although it saves nothing: a name must not be in an address.
-            $endpoint('POST', '/people', self::people(...)),
+            $endpoint('POST', '/people', self::people(...), Permission::VOLUNTARIO_READ),
             $endpoint('POST', '/decide', self::decide(...), Permission::VOLUNTARIO_APPROVE),
             $endpoint('POST', '/undo', self::undo(...), Permission::VOLUNTARIO_APPROVE),
             $endpoint('POST', '/approve', self::approve(...), Permission::VOLUNTARIO_APPROVE),
@@ -64,7 +64,7 @@ final class SelectionEndpoints
 
     private static function selection(HrArea $area, Request $request): array
     {
-        [$s, $user, $round] = [$area->services, HrArea::user($request), RoundArea::read($area, $request)];
+        [$s, $user, $round] = [$area->services, HrArea::user($request), RoundArea::read($area, $request, Permission::VOLUNTARIO_READ)];
         $id = (int) $round['rodada_id'];
         $last = $s->selecoes->daRodada($id, $user)[0]['selecao_id'] ?? null;
         return RoundArea::head($round) + [
@@ -77,7 +77,7 @@ final class SelectionEndpoints
     /** One run, without the people. */
     private static function details(HrArea $area, Request $request, int $id): array
     {
-        [$s, $user] = [$area->services, HrArea::user($request)];
+        [$s, $user, $isHr] = [$area->services, HrArea::user($request), Shown::to($request)->toHr];
         $run = $s->selecoes->ler($id, $user);
         // The rules and the demand as they were when it ran: both may have changed since.
         $rules = self::ranWith($area, $id, 'regras');
@@ -101,31 +101,48 @@ final class SelectionEndpoints
             'approved_by_me' => array_filter($run['aprovacoes'], static fn(array $a): bool => $a['vale'] && $a['quem'] === $user->getUsername()) !== [],
             'out_of_date' => $run['desatualizada'],
             'days' => $days, 'activities' => array_map(static fn(int $id, string $name): array => ['id' => $id, 'name' => $name], array_keys($activities), $activities),
-            'priorities' => array_map(static fn(array $p): array => ['number' => $p['number'], 'name' => (string) $p['text']], $numbered($rules['prioridades'] ?? [], 'nome')),
-            // Only with a text somebody may be kept out by a rule: it is what they will read.
-            'eligibility' => array_values(array_filter($numbered($rules['elegibilidade'] ?? [], 'texto_publico'), static fn(array $r): bool => $r['text'] !== null)),
+            'priorities' => array_map(static fn(array $p): array => ['number' => $p['number'], 'name' => $p['text']], $numbered(self::priorities($rules, $isHr), 'nome')),
+            // For the decision to keep somebody out by a rule. Only with a text: it is what they will read.
+            'eligibility' => !$isHr ? [] : array_values(array_filter($numbered($rules['elegibilidade'] ?? [], 'texto_publico'), static fn(array $r): bool => $r['text'] !== null)),
         ];
     }
 
     private static function people(HrArea $area, Request $request): array
     {
-        $round = RoundArea::read($area, $request);
+        $round = RoundArea::read($area, $request, Permission::VOLUNTARIO_READ);
+        $isHr = Shown::to($request)->toHr;
         $run = self::runOf($area, $request, $round);
         $page = $request->body['page'] ?? 1;
         $page = $area->services->selecoes->candidatos($run, HrArea::filters($request, self::FILTERS), HrArea::user($request), is_int($page) ? $page : throw ApiError::invalidFields(['page' => 'Página desconhecida.']), HrArea::sort($request, self::SORT));
         $registrations = $area->registrationsOf(array_column($page->itens, 'pessoa_id'), $request);
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
+        $priorities = array_column(self::priorities(self::ranWith($area, $run, 'regras'), $isHr), 'nome');
         return [
             'items' => array_map(static fn(array $p): array => [
                 'id' => $p['candidatura_id'], 'registration' => $registrations[$p['pessoa_id']] ?? null, 'name' => $p['nome'], 'nickname' => $p['apelido'], 'photo' => $photos[$p['pessoa_id']] ?? null, 'role' => $p['papel']['nome'] ?? null,
-                'result' => $p['resultado'], 'position' => $p['ordem'], 'priority' => $p['faixa'] === null ? null : ['number' => $p['faixa']['numero'], 'name' => $p['faixa']['nome']], 'is_newcomer' => $p['reservado'],
-                'reason' => $p['motivo'], 'blocks' => $p['bloqueios'], 'away_from' => $p['equipes_vedadas'],
+                'result' => $p['resultado'], 'position' => $p['ordem'], 'priority' => $p['faixa'] === null ? null : ['number' => $p['faixa']['numero'], 'name' => $priorities[$p['faixa']['numero'] - 1]], 'is_newcomer' => $p['reservado'],
+                // Why, in HR's words, may quote a decision, a head judge's request or the CPF. Who only reads gets what the person themself reads.
+                'reason' => $isHr ? $p['motivo'] : (string) $p['explicacao'], 'blocks' => $isHr ? $p['bloqueios'] : array_values(array_diff($p['bloqueios'], ['cpf'])), 'away_from' => $p['equipes_vedadas'],
                 'places' => array_map(static fn(array $l): array => ['line' => $l['demanda_id'], 'day' => $l['dia'], 'activities' => $l['atividades'], 'is_default' => $l['padrao']], $p['lugares']),
-                'decision' => $p['alteracao'] === null ? null : ['kind' => $p['alteracao']['decisao'], 'reason' => $p['alteracao']['motivo'], 'by' => $p['alteracao']['quem'], 'at' => VolunteerArea::moment($p['alteracao']['quando'])],
+                'decision' => $p['alteracao'] === null ? null : ['kind' => $p['alteracao']['decisao'], 'reason' => $isHr ? $p['alteracao']['motivo'] : null, 'by' => $p['alteracao']['quem'], 'at' => VolunteerArea::moment($p['alteracao']['quando'])],
                 'mark' => self::mark($p['resultado'], $p['alteracao']['alteracao_id'] ?? null),
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
+    }
+
+    /**
+     * The priorities a run had. One that asks whether a head judge requested the
+     * person has no name for who only reads: the name would say who was requested.
+     *
+     * @return list<array<string, mixed>> as in the rules
+     */
+    private static function priorities(array $rules, bool $isHr): array
+    {
+        return array_map(
+            static fn(array $p): array => !$isHr && str_contains($p['formula'] ?? '', '$pedido_do_chefe') ? ['nome' => null] + $p : $p,
+            $rules['prioridades'] ?? []
+        );
     }
 
     // ---- Changing ----------------------------------------------------------

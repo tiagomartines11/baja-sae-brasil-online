@@ -249,9 +249,10 @@ final class AnaliseInscricoesTest extends InscricaoDbTestCase
         $lista = $a->daPessoa($bia, 'ZZEXEMPLO', $this->gerente);
         $porNome = array_column($lista, null, 'campanha_id');
         $this->assertCount(2, $lista);
-        $this->assertSame(['enviada', self::ABERTA, false, [['candidatura_id' => $this->candidatura($bia), 'codigo' => 'presencial', 'nome' => 'Competição', 'estado' => 'inscrito']]], array_values(array_slice($porNome[$this->campanha], 3)));
+        $this->assertSame(['enviada', self::ABERTA, false, [['candidatura_id' => $this->candidatura($bia), 'codigo' => 'presencial', 'nome' => 'Competição', 'estado' => 'inscrito', 'falta_publicar' => false]]], array_values(array_slice($porNome[$this->campanha], 3)));
         $this->assertGreaterThan($lista[1]['campanha_id'], $lista[0]['campanha_id'], 'the newest first');
         $this->assertContains('nao_selecionado', array_merge(...array_map(static fn(array $i) => array_column($i['rodadas'], 'estado'), $lista)));
+        $this->assertNotContains(true, array_merge(...array_map(static fn(array $i) => array_column($i['rodadas'], 'falta_publicar'), $lista)), 'last season is over, although nobody pressed "Publicar" here');
 
         $eva = $this->novata('Eva Teste');
         $this->s->inscricoes->salvarRascunho($this->campanha, $eva, [], null);

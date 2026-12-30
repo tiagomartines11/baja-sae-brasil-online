@@ -22,7 +22,8 @@ use Baja\Voluntario\Email\Modelos;
  * people there are for each day, and how the invitations are going. Only to
  * read. The person's side is Inscricoes.
  *
- * Every function needs voluntario.manage on the campaign's program. The
+ * Every function needs voluntario.read on the campaign's program, and
+ * contatos() voluntario.manage: a file leaves the system. The
  * states of the rounds here are the INTERNAL ones: never for the person's page.
  *
  * Joined records are one person, and count once. A sign-up nobody sent yet
@@ -70,7 +71,7 @@ final class AnaliseInscricoes
      * @return Pagina each item: inscricao_id, pessoa_id, nome, apelido, estado, origem, enviada_em (null: only an import put them here), cadastro (state, or null),
      *         fora_do_publico (bool: they signed up, and by their education today the campaign is not for them. HR did not let them in either. They stay until HR decides),
      *         papel (codigo and nome, or null: what they are at the event, see Papel. Comitê if they are in one of their rounds; with the filter "rodada", in that one),
-     *         cargo (codigo and nome, or null: their rank today), rodadas (candidatura_id, codigo, nome, estado, papel: in that round; disponibilidade: inicio, fim, nota; preferencias: names, the favourite first)
+     *         cargo (codigo and nome, or null: their rank today), rodadas (candidatura_id, codigo, nome, estado, falta_publicar: the person cannot read this state yet, papel: in that round; disponibilidade: inicio, fim, nota; preferencias: names, the favourite first)
      */
     public function listar(int $campanhaId, array $filtros, User $leitor, int $pagina = 1, string $ordem = ''): Pagina
     {
@@ -99,7 +100,7 @@ final class AnaliseInscricoes
      */
     public function contatos(int $campanhaId, array $filtros, User $leitor, string $finalidade): array
     {
-        [$lista, $valores] = $this->filtrar($this->campanha($campanhaId, $leitor), $filtros);
+        [$lista, $valores] = $this->filtrar($this->campanha($campanhaId, $leitor, Permission::VOLUNTARIO_MANAGE), $filtros);
         return $this->banco->transacao(function () use ($lista, $valores, $leitor, $finalidade): array {
             $contatos = [];
             // The same choices as Pessoas::emailPrincipal() and dados(), for many people at once.
@@ -122,7 +123,7 @@ final class AnaliseInscricoes
      * Where one person signed up, in this program and those under it, the
      * newest campaign first. What they never sent is not here.
      *
-     * @return list<array{inscricao_id: int, campanha_id: int, nome: string, estado: string, enviada_em: ?string, tem_sigilosas: bool, rodadas: list<array{candidatura_id: int, codigo: string, nome: string, estado: string}>}>
+     * @return list<array{inscricao_id: int, campanha_id: int, nome: string, estado: string, enviada_em: ?string, tem_sigilosas: bool, rodadas: list<array{candidatura_id: int, codigo: string, nome: string, estado: string, falta_publicar: bool}>}>
      *         nome: of the campaign; tem_sigilosas: it has sensitive answers that may be read, because the person has a place (SigilosasPorLugar). To read them: Envios::lerSigilosasDaInscricao()
      */
     public function daPessoa(int $pessoaId, string $programaId, User $leitor): array
@@ -132,7 +133,7 @@ final class AnaliseInscricoes
         $programas = array_values(array_unique([$programaId, ...$this->cadastros->programasAbaixo($programaId)]));
         $inscricoes = [];
         $linhas = $this->banco->linhas(
-            "SELECT i.inscricao_id, i.campanha_id, i.estado, i.enviada_em, c.nome, k.candidatura_id, k.estado AS da_rodada, r.codigo, r.nome AS rodada,
+            "SELECT i.inscricao_id, i.campanha_id, i.estado, i.enviada_em, c.nome, k.candidatura_id, k.estado AS da_rodada, r.codigo, r.nome AS rodada, r.fim, r.resultado_publicado_em,
                 (SELECT GROUP_CONCAT(e.envio_id) FROM voluntario_envio e WHERE e.inscricao_id = i.inscricao_id AND e.estado = 'enviado' AND EXISTS (SELECT 1 FROM voluntario_resposta_sigilosa s WHERE s.envio_id = e.envio_id)) AS com_sigilosas
              FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) LEFT JOIN voluntario_candidatura k USING (inscricao_id) LEFT JOIN voluntario_rodada r ON r.rodada_id = k.rodada_id
              WHERE i.estado <> 'rascunho' AND i.pessoa_id IN (" . Banco::marcas($registros) . ') AND c.programa_id IN (' . Banco::marcas($programas) . ') ORDER BY c.campanha_id DESC, i.inscricao_id, r.ordem, r.rodada_id',
@@ -146,7 +147,7 @@ final class AnaliseInscricoes
                 'inscricao_id' => $id, 'campanha_id' => (int) $l['campanha_id'], 'nome' => $l['nome'], 'estado' => $l['estado'], 'enviada_em' => $l['enviada_em'], 'tem_sigilosas' => array_intersect_key($visiveis, array_flip($ids($l))) !== [], 'rodadas' => [],
             ];
             if ($l['candidatura_id'] !== null) {
-                $inscricoes[$id]['rodadas'][] = ['candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['rodada'], 'estado' => $l['da_rodada']];
+                $inscricoes[$id]['rodadas'][] = ['candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['rodada'], 'estado' => $l['da_rodada'], 'falta_publicar' => $this->faltaPublicar($l, $l['da_rodada'])];
             }
         }
         return array_values($inscricoes);
@@ -346,7 +347,7 @@ final class AnaliseInscricoes
             return [];
         }
         $linhas = $this->banco->linhas(
-            Pessoas::DONO . ', comites AS (' . Papel::comiteSql('campanha_id') . ") SELECT d.raiz, c.candidatura_id, c.rodada_id, c.estado, r.codigo, r.nome, x.raiz IS NOT NULL AS comite FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id)
+            Pessoas::DONO . ', comites AS (' . Papel::comiteSql('campanha_id') . ") SELECT d.raiz, c.candidatura_id, c.rodada_id, c.estado, r.codigo, r.nome, r.fim, r.resultado_publicado_em, x.raiz IS NOT NULL AS comite FROM voluntario_candidatura c JOIN voluntario_inscricao i USING (inscricao_id) JOIN dono d USING (pessoa_id)
              JOIN voluntario_rodada r USING (rodada_id) LEFT JOIN comites x ON x.raiz = d.raiz AND x.rodada_id = r.rodada_id WHERE i.campanha_id = ? AND d.raiz IN (" . Banco::marcas($pessoaIds) . ") ORDER BY r.ordem, r.rodada_id, c.estado = 'desistiu', c.estado <> 'recusado', i.enviada_em DESC, c.candidatura_id",
             [$campanhaId, $campanhaId, ...$pessoaIds]
         );
@@ -365,24 +366,30 @@ final class AnaliseInscricoes
         $rodadas = [];
         foreach ($linhas as $l) {
             $rodadas[$l['raiz']][$l['rodada_id']] ??= [
-                'candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['nome'], 'estado' => $l['estado'], 'papel' => Papel::de((bool) $l['comite'], $cargos[$l['raiz']]),
+                'candidatura_id' => (int) $l['candidatura_id'], 'codigo' => $l['codigo'], 'nome' => $l['nome'], 'estado' => $l['estado'], 'falta_publicar' => $this->faltaPublicar($l, $l['estado']), 'papel' => Papel::de((bool) $l['comite'], $cargos[$l['raiz']]),
                 'disponibilidade' => $quando[$l['candidatura_id']] ?? [], 'preferencias' => $gosta[$l['candidatura_id']] ?? [],
             ];
         }
         return array_map('array_values', $rodadas);
     }
 
-    private function campanha(int $campanhaId, User $leitor): array
+    /** @param array<string, mixed> $rodada with fim and resultado_publicado_em */
+    private function faltaPublicar(array $rodada, string $estado): bool
+    {
+        return Publicacao::falta($rodada, EstadoCandidatura::from($estado), $this->relogio->now()->format('Y-m-d'));
+    }
+
+    private function campanha(int $campanhaId, User $leitor, Permission $permissao = Permission::VOLUNTARIO_READ): array
     {
         $c = $this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$campanhaId]);
-        $this->exigir($leitor, (string) ($c['programa_id'] ?? ''));
+        $this->exigir($leitor, (string) ($c['programa_id'] ?? ''), $permissao);
         return $c;
     }
 
     /** The same words when the campaign does not exist. */
-    private function exigir(User $leitor, string $programaId): void
+    private function exigir(User $leitor, string $programaId, Permission $permissao = Permission::VOLUNTARIO_READ): void
     {
-        if ($programaId === '' || !Authorization::can($leitor, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa($programaId))) {
+        if ($programaId === '' || !Authorization::can($leitor, $permissao, ScopeNode::programa($programaId))) {
             throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a esta campanha, ou ela não existe.');
         }
     }

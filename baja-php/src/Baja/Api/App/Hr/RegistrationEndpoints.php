@@ -34,7 +34,7 @@ final class RegistrationEndpoints
     /** @return Endpoint[] */
     public static function all(): array
     {
-        $see = static fn(string $method, string $path, \Closure $handler, array $query = []): Endpoint => new Endpoint($method, self::PATH . $path, Access::permission(Permission::VOLUNTARIO_MANAGE), HrArea::handler($handler), Place::programa(), $query);
+        $see = static fn(string $method, string $path, \Closure $handler, array $query = []): Endpoint => new Endpoint($method, self::PATH . $path, Access::permission(Permission::VOLUNTARIO_READ), HrArea::handler($handler), Place::programa(), $query);
         $decide = static fn(string $path, \Closure $handler): Endpoint => new Endpoint('POST', self::PATH . $path, Access::permission(Permission::VOLUNTARIO_APPROVE), HrArea::handler($handler), Place::programa());
         return [
             new Endpoint('GET', self::PATH . '/programs', Access::forumAccount(), HrArea::handler(self::programs(...))),
@@ -53,7 +53,7 @@ final class RegistrationEndpoints
         $user = $request->caller()->user;
         return ['programs' => array_map(static fn(array $p): array => [
             'id' => $p['programa_id'], 'name' => $p['nome'], 'ranks' => array_map(static fn(array $r): array => ['id' => (int) $r['cargo_id'], 'code' => $r['codigo'], 'name' => $r['nome']], $p['cargos']),
-            'keeps_registrations' => $p['guarda_cadastros'], 'may_approve' => $p['pode_decidir'], 'may_read_cpf' => $p['pode_ler_cpf'], 'may_read_sensitive' => $p['pode_ler_sigilosas'],
+            'keeps_registrations' => $p['guarda_cadastros'], 'may_prepare' => $p['pode_preparar'], 'may_approve' => $p['pode_decidir'], 'may_read_cpf' => $p['pode_ler_cpf'], 'may_read_sensitive' => $p['pode_ler_sigilosas'],
         ], $user === null ? [] : $area->services->analiseCadastros->programas($user))];
     }
 
@@ -70,24 +70,26 @@ final class RegistrationEndpoints
 
     private static function list(HrArea $area, Request $request): array
     {
-        $filters = HrArea::filters($request, self::FILTERS + ['attention' => 'attention']);
+        $program = HrArea::program($request);
+        $shown = Shown::to($request, $area->services->programas->doCadastro($program));
+        // A filter or an order by the CPF would tell what the list leaves out.
+        $filters = HrArea::filters($request, array_diff_key(self::FILTERS, $shown->cpf ? [] : ['cpf' => 0]) + ['attention' => 'attention']);
         if (isset($filters['attention'])) {
             [$filter, $value] = (is_string($filters['attention']) ? self::ATTENTION[$filters['attention']] ?? null : null) ?? throw ApiError::invalidFields(['filters' => 'Filtro desconhecido.']);
             unset($filters['attention']);
             $filters[$filter] = $value;
         }
-        $program = HrArea::program($request);
-        $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)), HrArea::sort($request, self::SORT));
+        $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)), HrArea::sort($request, $shown->toHr ? self::SORT : ['check' => 'a_conferir_sem_cpf'] + self::SORT));
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
-            'items' => array_map(static fn(array $i): array => RegistrationView::item($i) + ['photo' => $photos[$i['pessoa_id']] ?? null], $page->itens),
+            'items' => array_map(static fn(array $i): array => RegistrationView::item($i, $shown) + ['photo' => $photos[$i['pessoa_id']] ?? null], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
     }
 
     private static function read(HrArea $area, Request $request): array
     {
-        $registration = $area->registration($request);
+        $registration = $area->registration($request, Permission::VOLUNTARIO_READ);
         $record = $area->services->analiseCadastros->ler($registration['id'], HrArea::user($request));
         return RegistrationView::record($area, $record, $request);
     }

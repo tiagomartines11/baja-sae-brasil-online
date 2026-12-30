@@ -9,6 +9,6 @@
 	const id = $derived(browser ? (page.url.searchParams.get('par') ?? '') : '');
 </script>
 
-<ManagedPage title="Dois cadastros" needsRegistrations>
+<ManagedPage title="Dois cadastros" needsRegistrations isToPrepare>
 	{#snippet children(program: ManagedProgram)}{#key id}<PairScreen {program} {id} />{/key}{/snippet}
 </ManagedPage>

@@ -2,17 +2,20 @@
 	Marks who came, on a phone and standing: the days, and for the chosen one
 	everybody by activity, with three big buttons each. Nothing moves when a
 	mark is made or saved: every line has its room from the beginning.
+
+	Who only reads (voluntario.read) has the same list with the marks in words.
 -->
 <script lang="ts">
 	import Notice from '#lib/components/Notice.svelte';
 	import { outbox } from '#lib/attendance/outbox.svelte.ts';
 	import { clockLabel, longDayLabel } from '#lib/screens/voluntarios/dates.ts';
 	import type { AttendanceBoard } from '../attendanceBoard.svelte.ts';
-	import { hoursLine, markName, MARKS, restLabel, rowStatus, type Row } from '../attendance.ts';
+	import { hoursLine, markName, MARKS, restLabel, rowReading, rowStatus, type Row } from '../attendance.ts';
 	import DayButtons from './DayButtons.svelte';
 
 	let { board, only = null }: { board: AttendanceBoard; /** Only this activity. Null: all of them. */ only?: number | null } = $props();
 	const shown = $derived(only === null ? board.activities : board.activities.filter(({ id }) => id === only));
+	const mayMark = $derived(board.activities.some((activity) => activity.mayMark));
 	const isOffline = $derived(outbox.status === 'offline');
 </script>
 
@@ -31,13 +34,13 @@
 			<h2>{longDayLabel(board.day)}</h2>
 			<p class="which" role="status">
 				{#if board.isFuture}A presença é marcada no próprio dia, ou depois.
-				{:else if board.isOld}Sem conexão: esta é a lista das {clockLabel(board.current.time)}. Você pode marcar.
+				{:else if board.isOld}Sem conexão: esta é a lista das {clockLabel(board.current.time)}.{mayMark ? ' Você pode marcar.' : ''}
 				{:else}Alguém trabalhou aqui e não está na lista? Avise o RH.{/if}
 			</p>
 			{#each shown as activity (activity.id)}
 				<section aria-labelledby="activity-{activity.id}">
 					<h3 id="activity-{activity.id}">{activity.name}</h3>
-					{#if !board.isFuture}
+					{#if activity.mayMark && !board.isFuture}
 						<div class="everybody">
 							<button type="button" class="button" disabled={activity.count.unmarked === 0} onclick={() => board.markRest(activity)}>{restLabel(activity.count.unmarked)}</button>
 							{#if board.undoable?.activity === activity.id}<button type="button" class="button quiet" onclick={() => board.undo()}>Desfazer</button>{/if}
@@ -51,9 +54,10 @@
 										<strong id="who-{activity.id}-{row.person.id}">{row.person.name}</strong>
 										<span class="line">{row.person.has_left ? 'O RH já tirou desta atividade' : hoursLine(row.person)}</span>
 									</div>
-									{#if !board.isFuture}<button type="button" class="as-link clear" class:is-hidden={row.mark === null || row.state === 'choose'} aria-label="Tirar a marca de {row.person.name}" onclick={() => board.mark(row, null)}>Tirar marca</button>{/if}
+									{#if activity.mayMark && !board.isFuture}<button type="button" class="as-link clear" class:is-hidden={row.mark === null || row.state === 'choose'} aria-label="Tirar a marca de {row.person.name}" onclick={() => board.mark(row, null)}>Tirar marca</button>{/if}
 								</div>
-								{#if !board.isFuture}<span class="line status {row.state}">{rowStatus(row, isOffline)}</span>{@render choices(row, activity.id)}{/if}
+								{#if !activity.mayMark}{#if !board.isFuture}<span class="line read {row.mark ?? ''}">{rowReading(row)}</span>{/if}
+								{:else if !board.isFuture}<span class="line status {row.state}">{rowStatus(row, isOffline)}</span>{@render choices(row, activity.id)}{/if}
 							</li>
 						{/each}
 					</ul>
@@ -152,6 +156,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.read.came {
+		color: var(--ok);
+	}
+	.read.part {
+		color: var(--warn);
+	}
+	.read.absent {
+		color: var(--danger);
 	}
 	.phone,
 	.choose,

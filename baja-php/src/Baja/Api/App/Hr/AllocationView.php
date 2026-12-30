@@ -25,10 +25,11 @@ final class AllocationView
     {
         [$s, $user, $id] = [$area->services, HrArea::user($request), (int) $round['rodada_id']];
         $now = $s->relogio->now();
+        $isHr = Shown::to($request)->toHr;
         $answer = RoundArea::head($round) + [
             'may_tell' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
             'including' => match (true) { // Somebody who never signed up.
-                $round['resultado_publicado_em'] === null, $round['fim'] < $now->format('Y-m-d') => 'not_now',
+                $round['resultado_publicado_em'] === null, $round['fim'] < $now->format('Y-m-d'), !$isHr => 'not_now',
                 default => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_INCLUDE_LATE) ? 'may' : 'may_not',
             },
             'now' => ['day' => $now->format('Y-m-d'), 'time' => $now->format('H:i')],
@@ -50,14 +51,14 @@ final class AllocationView
         }
         return $answer + self::told($area, $request, $round) + [
             'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'level' => $a['nivel']], $s->demandas->opcoes($id, $user)['atividades']),
-            'lines' => array_map(static function (array $l) use ($asks, $from): array {
+            'lines' => array_map(static function (array $l) use ($asks, $from, $isHr): array {
                 $asked = $asks[$l['demanda_id']];
                 return [
                     'id' => $l['demanda_id'], 'kind' => self::KIND[$l['tipo']], 'day' => $l['dia'], 'from' => self::hour($l['inicio']), 'to' => self::hour($l['fim']),
                     'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome']], $l['atividades']),
                     'committee' => $asked['comite'], 'rank' => $asked['cargo'] === null ? null : ['id' => $asked['cargo']['cargo_id'], 'name' => $asked['cargo']['nome'], 'only' => $asked['cargo']['exato']],
                     'credential' => $asked['credencial'] === null ? null : ['id' => $asked['credencial']['tipo_credencial_id'], 'name' => $asked['credencial']['nome']],
-                    'note' => $asked['nota'], 'is_closed' => $asked['estado'] !== 'aberta', 'places' => $l['quantidade'], 'missing' => $l['faltam'],
+                    'note' => $isHr ? $asked['nota'] : null, 'is_closed' => $asked['estado'] !== 'aberta', 'places' => $l['quantidade'], 'missing' => $l['faltam'],
                     'placed' => array_map(static function (array $p) use ($l, $from): array {
                         $since = $from[$p['candidatura_id']][$l['demanda_id']] ?? null;
                         return ['person' => $p['candidatura_id'], 'since' => $since === $l['inicio'] ? null : self::hour($since), 'warnings' => $p['avisos'], 'must_move' => $p['impede']];
@@ -66,7 +67,7 @@ final class AllocationView
             }, $s->alocacoes->quadro($id, $user)['linhas']),
             'people' => array_map(static fn(array $p): array => [
                 'id' => $p['candidatura_id'], 'name' => $p['nome'], 'nickname' => $p['apelido'], 'role' => $p['papel']['nome'] ?? null, 'photo' => $p['foto'],
-                'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'has_confirmed' => $p['estado'] !== 'selecionado', 'included' => self::included($p['incluida']),
+                'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'has_confirmed' => $p['estado'] !== 'selecionado', 'included' => self::included($p['incluida'], $isHr),
                 'free' => array_map(static fn(array $d): array => ['day' => $d['dia'], 'periods' => array_map(
                     static fn(array $q): array => ['from' => self::hour($q['inicio']), 'to' => self::hour($q['fim']), 'note' => $q['nota']], $d['periodos']
                 )], $p['livre']),
@@ -75,9 +76,9 @@ final class AllocationView
     }
 
     /** Somebody HR put in the round without a sign-up, in every list. Null: they signed up. @param array<string, mixed>|null $mark see MarcasInclusao */
-    public static function included(?array $mark): ?array
+    public static function included(?array $mark, bool $isHr): ?array
     {
-        return $mark === null ? null : ['by' => $mark['quem'], 'at' => VolunteerArea::moment($mark['quando']), 'reason' => $mark['motivo'], 'must_complete' => $mark['falta_completar']];
+        return $mark === null ? null : ['by' => $mark['quem'], 'at' => VolunteerArea::moment($mark['quando']), 'reason' => $isHr ? $mark['motivo'] : null, 'must_complete' => $mark['falta_completar']];
     }
 
     /** How many people have something to be told, and how many were told anything so far. On every page of the allocation. @return array{untold: int, told: int} */

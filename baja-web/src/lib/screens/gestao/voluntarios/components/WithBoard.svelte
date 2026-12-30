@@ -1,6 +1,7 @@
 <!--
 	For a page that shows who works where: loads the board, opens the window
-	where HR changes something, and shows afterwards how it is now.
+	where HR changes something, and shows afterwards how it is now. For who only
+	reads, the window says who somebody is and where they work.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -12,12 +13,15 @@
 	import { openingDay, type Allocation, type AllocationPage, type Counts } from '../allocation.ts';
 	import { roundAddress } from '../rounds.ts';
 	import { API } from '../words.ts';
+	import AllocatedPersonDialog from './AllocatedPersonDialog.svelte';
 	import AllocationFrame from './AllocationFrame.svelte';
 	import ChangeDialog, { type Start } from './ChangeDialog.svelte';
 	import IncludeDialog from './IncludeDialog.svelte';
 
-	let { program, round, here, opens = 0, tools, onchanged, children }: {
+	let { program, mayPrepare = true, round, here, opens = 0, tools, onchanged, children }: {
 		program: string;
+		/** False: only to read. */
+		mayPrepare?: boolean;
 		round: number;
 		here: AllocationPage;
 		/** Above the line that says what just happened. */
@@ -67,7 +71,7 @@
 	}
 </script>
 
-<AllocationFrame {program} {round} {here} counts={screen.data}>
+<AllocationFrame {program} {mayPrepare} {round} {here} counts={screen.data}>
 	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 		{#snippet children(board: Allocation)}
 			{#if board.published_at === null}
@@ -85,7 +89,9 @@
 
 {#if changing !== null && screen.data !== null}
 	{#key changing}
-		{#if 'include' in changing}
+		{#if !mayPrepare}
+			{#if 'person' in changing}<AllocatedPersonDialog board={screen.data} person={changing.person} onclose={() => (changing = null)} />{/if}
+		{:else if 'include' in changing}
 			<IncludeDialog {program} {round} board={screen.data} line={changing.include} onclose={closed} />
 		{:else}
 			<ChangeDialog {program} {round} board={screen.data} start={changing} onstart={(start) => (changing = start)} onclose={closed} />

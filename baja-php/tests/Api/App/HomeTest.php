@@ -97,6 +97,8 @@ final class HomeTest extends RbacPageTestCase
             'volunteer manager' => ['volunteer_manager', $program, []],
             // They appoint the leaders of activities, so they reach "Papéis" (BAJAAPP-119).
             'volunteer HR' => ['volunteer_hr', $program, ['admin_usuarios.php']],
+            // SAE's staff: they only read HR's pages, which are in the app too (BAJAAPP-155).
+            'reader of HR pages' => ['volunteer_reader', $program, []],
             'reader of CPFs' => ['volunteer_cpf_reader', $program, []],
             'reader of diets' => ['volunteer_sensitive_reader', $program, []],
             'reader of the list for the kitchen' => ['volunteer_kitchen_reader', $program, []],

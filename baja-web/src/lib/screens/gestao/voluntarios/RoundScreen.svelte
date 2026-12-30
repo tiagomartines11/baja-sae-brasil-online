@@ -34,7 +34,7 @@
 			{#if data.missing.length === 0}
 				<Notice title="Nada falta para rodar a seleção" />
 			{:else}
-				<MissingBeforeSelection missing={data.missing} program={program.id} round={round.id} onlinked={reload} />
+				<MissingBeforeSelection missing={data.missing} program={program.id} round={round.id} onlinked={program.may_prepare ? reload : undefined} />
 			{/if}
 		{/if}
 	{/snippet}

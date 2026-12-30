@@ -9,6 +9,7 @@
 	import MissingBeforeSelection from './components/MissingBeforeSelection.svelte';
 	import SelectionPeople from './components/SelectionPeople.svelte';
 	import SelectionSummary from './components/SelectionSummary.svelte';
+	import Unpublished from './components/Unpublished.svelte';
 	import type { RoundHead } from './rounds.ts';
 	import { RESULT, type SelectionPage, type SelectionRun } from './selection.ts';
 	import { selectionOf, type SelectionList } from './selectionList.svelte.ts';
@@ -69,8 +70,10 @@
 	{#snippet children(page: SelectionPage)}
 		{#if page.selection !== null}
 			{@const list = listOf(page.selection)}
+			<Unpublished mayPrepare={program.may_prepare} isUnpublished={page.published_at === null} />
 			<SelectionSummary
 				program={program.id}
+				mayPrepare={program.may_prepare}
 				{page}
 				run={page.selection}
 				onrun={() => (asking = 'run')}
@@ -80,11 +83,14 @@
 					asking = 'approve';
 				}}
 			/>
-			<SelectionPeople {list} run={page.selection} mayDecide={page.may_decide && page.published_at === null} isOpen={page.selection.state === 'proposta'} onrefresh={() => refresh(list)} />
+			<SelectionPeople {list} run={page.selection} mayPrepare={program.may_prepare} mayDecide={page.may_decide && page.published_at === null} isOpen={page.selection.state === 'proposta'} onrefresh={() => refresh(list)} />
 		{:else}
 			<div class="first">
 				{#if page.published_at !== null}
 					<p>O resultado foi publicado sem uma seleção feita aqui.</p>
+				{:else if !program.may_prepare}
+					<p>A seleção ainda não rodou.</p>
+					{#if page.missing.length > 0}<MissingBeforeSelection missing={page.missing} program={program.id} round={round.id} />{/if}
 				{:else if page.missing.length > 0}
 					<MissingBeforeSelection missing={page.missing} program={program.id} round={round.id} onlinked={reload} />
 				{:else}

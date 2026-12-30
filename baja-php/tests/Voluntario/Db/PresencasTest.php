@@ -291,6 +291,27 @@ final class PresencasTest extends AlocacaoDbTestCase
         $this->assertSame([], $this->s->presencas->rodadas($outro));
     }
 
+    /**
+     * Who only reads sees every mark, and marks nothing. When the same person
+     * also leads Projeto, they mark there. Their own page (soSuas) shows only
+     * that activity: "Atividades que lidero" is not the page of the whole event.
+     */
+    public function testWhoOnlyReads(): void
+    {
+        $consulta = $this->usuarioCom('consulta', 'volunteer_reader', ScopeNode::programa('ZZEXEMPLO'));
+        $this->marcar($this->leo, 'Ana', 'veio');
+        $podeMarcar = fn(User $quem, bool $soSuas): array => array_column($this->s->presencas->quadro($this->rodada, null, $quem, $soSuas)['atividades'], 'pode_marcar', 'nome');
+        $this->assertSame(['Projeto' => ['Ana' => 'veio', 'Bia' => null], 'Final' => ['Caio' => null]], $this->pagina($consulta));
+        $this->assertSame(['Projeto' => false, 'Final' => false], $podeMarcar($consulta, false));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->marcar($consulta, 'Bia', 'faltou'));
+        $this->assertSame(1, $this->quantas('voluntario_presenca'));
+
+        $this->giveDirectly((int) $this->leo->getUserId(), 'volunteer_reader', ScopeNode::programa('ZZEXEMPLO'));
+        $this->as('09:05');
+        $this->assertSame(['Projeto' => true, 'Final' => false], $podeMarcar($this->leo, false));
+        $this->assertSame(['Projeto' => true], $podeMarcar($this->leo, true));
+    }
+
     /** Before the first day there is nothing to mark, so the round is not offered. HR may open it and see who will come. */
     public function testBeforeTheEvent(): void
     {

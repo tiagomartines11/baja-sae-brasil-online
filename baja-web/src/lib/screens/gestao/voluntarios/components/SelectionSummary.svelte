@@ -11,6 +11,7 @@
 
 	let {
 		program,
+		mayPrepare,
 		page,
 		run,
 		onrun,
@@ -18,6 +19,8 @@
 		onwaitlist
 	}: {
 		program: string;
+		/** False: only to read. */
+		mayPrepare: boolean;
 		page: SelectionPage;
 		run: SelectionRun;
 		onrun: () => void;
@@ -33,7 +36,7 @@
 <section aria-label="Situação da seleção">
 	<div class="ran">
 		<p>{ranLine(run)}</p>
-		{#if page.published_at === null}<button type="button" class="button" onclick={onrun}>Rodar de novo</button>{/if}
+		{#if mayPrepare && page.published_at === null}<button type="button" class="button" onclick={onrun}>Rodar de novo</button>{/if}
 	</div>
 	<p class="changes" class:warn={run.out_of_date.length > 0} role="status">
 		{#if page.published_at !== null}
@@ -73,14 +76,14 @@
 		<h3>Na atividade padrão do dia</h3>
 		<ul class="defaults">{#each run.default_days as day (day.day)}<li>{defaultDayLine(day)}</li>{/each}</ul>
 	{/if}
-	<div class="approve">
+	{#if mayPrepare || run.state === 'aprovada'}<div class="approve">
 		{#if run.state === 'aprovada'}
 			<p>Aprovada por {approvers.join('; ') || 'alguém do RH'}. Ninguém fica sabendo antes da <a href={roundAddress(program, page.id, 'publicar')}>publicação</a>.</p>
 		{:else}
 			<button type="button" class="button primary" disabled={whyNot !== null} aria-describedby="why-not" onclick={onapprove}>Aprovar a seleção</button>
 			<p id="why-not">{whyNot ?? 'Confira a lista antes. Aprovar ainda não avisa ninguém.'}</p>
 		{/if}
-	</div>
+	</div>{/if}
 </section>
 
 {#if reading !== null}
@@ -95,7 +98,7 @@
 			{/if}
 		</ul>
 		{#if reading === 'gaps' && page.published_at === null && hasWhoFits(run.gaps)}
-			<p>Essas pessoas ficaram fora pelo limite de {run.limit} ou pelo mínimo de dias das regras. Você pode selecionar alguém na lista, ou <a href={roundAddress(program, page.id, 'ajustes')}>mudar o limite</a> e rodar de novo.</p>
+			<p>Essas pessoas ficaram fora pelo limite de {run.limit} ou pelo mínimo de dias das regras.{#if mayPrepare}&nbsp;Você pode selecionar alguém na lista, ou <a href={roundAddress(program, page.id, 'ajustes')}>mudar o limite</a> e rodar de novo.{/if}</p>
 			<button
 				type="button"
 				class="button"

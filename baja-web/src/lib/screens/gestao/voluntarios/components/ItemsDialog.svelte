@@ -6,7 +6,7 @@
 	import { API } from '../words.ts';
 	import PersonItems from './PersonItems.svelte';
 
-	let { program, round, person, onclose }: { program: string; round: number; person: { id: number; name: string }; onclose: () => void } = $props();
+	let { program, mayPrepare, round, person, onclose }: { program: string; /** False: only to read. */ mayPrepare: boolean; round: number; person: { id: number; name: string }; onclose: () => void } = $props();
 	const screen = loadScreen<Items>(() => `${API}/round/items/person?prog=${program}&round=${round}&person=${person.id}`);
 </script>
 
@@ -16,7 +16,7 @@
 		{#if screen.error !== null}<p>{screen.error.message}</p>
 		{:else if screen.data !== null}
 			{#if screen.data.items.length === 0}<p>Nada: só pedimos algo a quem tem lugar, depois da publicação.</p>
-			{:else}<PersonItems {program} {round} person={person.id} name={person.name} items={screen.data.items} onchanged={(items) => (screen.data = { items })} />{/if}
+			{:else}<PersonItems {program} {round} person={person.id} name={person.name} items={screen.data.items} onchanged={mayPrepare ? (items) => (screen.data = { items }) : undefined} />{/if}
 		{/if}
 	</div>
 </ConfirmDialog>

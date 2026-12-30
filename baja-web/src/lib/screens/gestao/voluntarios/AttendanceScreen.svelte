@@ -33,6 +33,7 @@
 	const isPublished = $derived(allocation.data !== null && allocation.data.published_at !== null);
 	const rows = $derived(board.activities.flatMap((activity) => activity.rows.map((row) => ({ activity: activity.name, row }))));
 	const total = $derived(countOf(rows.map(({ row }) => row)));
+	const mayMark = $derived(board.activities.some((activity) => activity.mayMark));
 	const checked = $derived(board.activities.filter(({ count }) => count.unmarked === 0).length);
 
 	let hasAsked = false;
@@ -44,14 +45,14 @@
 	const having = (mark: Row['mark']) => rows.filter(({ row }) => row.mark === mark);
 </script>
 
-<AllocationFrame program={program.id} round={round.id} here="presenca" counts={allocation.data}>
+<AllocationFrame program={program.id} mayPrepare={program.may_prepare} round={round.id} here="presenca" counts={allocation.data}>
 	<LoadedPage screen={allocation} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 		{#if !isPublished}
 			<Notice title="O resultado ainda não saiu">A presença é marcada durante o evento, depois da <a href={roundAddress(program.id, round.id, 'publicar')}>publicação</a>.</Notice>
 		{:else if open !== undefined}
 			<p><button type="button" class="as-link" onclick={() => history.back()}>Voltar ao resumo do dia</button></p>
 			<AttendanceList {board} only={open === 0 ? null : open} />
-			<AttendanceBar {board} />
+			{#if mayMark || outbox.list.length > 0}<AttendanceBar {board} />{/if}
 		{:else if board.current === null || board.error !== null}
 			<AttendanceList {board} />
 		{:else}

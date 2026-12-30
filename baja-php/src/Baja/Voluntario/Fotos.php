@@ -104,7 +104,7 @@ final class Fotos
         if ($foto !== null) {
             $donoId = $this->pessoas->sobrevivente((int) $foto['pessoa_id']);
             $leitorId = $leitorId === null ? null : $this->pessoas->sobrevivente($leitorId);
-            if ($donoId === $leitorId || $this->acesso->pode($usuario, Permission::VOLUNTARIO_MANAGE, $donoId) || ($leitorId !== null && $this->noMesmoEvento($leitorId, $donoId))) {
+            if ($donoId === $leitorId || $this->acesso->pode($usuario, Permission::VOLUNTARIO_READ, $donoId) || ($leitorId !== null && $this->noMesmoEvento($leitorId, $donoId))) {
                 $conteudo = $this->armazens->pelo($foto['armazem'])->ler(self::chave($foto['codigo'], $tamanho));
             }
         }

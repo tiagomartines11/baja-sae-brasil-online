@@ -53,13 +53,15 @@
 			{#each program.ranks as { code, name } (code)}<option value={code}>{name}</option>{/each}
 		</select>
 	</label>
-	<label>
-		<span>CPF</span>
-		<select class="input" value={list.filters.cpf} onchange={(event) => list.filter({ cpf: event.currentTarget.value })}>
-			<option value="">Todos</option>
-			{#each Object.entries(CPF) as [value, name] (value)}<option {value}>{name}</option>{/each}
-		</select>
-	</label>
+	{#if program.may_prepare}
+		<label>
+			<span>CPF</span>
+			<select class="input" value={list.filters.cpf} onchange={(event) => list.filter({ cpf: event.currentTarget.value })}>
+				<option value="">Todos</option>
+				{#each Object.entries(CPF) as [value, name] (value)}<option {value}>{name}</option>{/each}
+			</select>
+		</label>
+	{/if}
 	<label>
 		<span>Identidade</span>
 		<select class="input" value={list.filters.identity} onchange={(event) => list.filter({ identity: event.currentTarget.value })}>

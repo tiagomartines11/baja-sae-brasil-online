@@ -20,12 +20,14 @@ use Baja\Voluntario\Servicos;
  * WHO MAY DO WHAT IS CHECKED THREE TIMES, on purpose
  *
  *   1. The Dispatcher: the permission in the program the address names
- *      (?prog=BAJA). voluntario.manage to see and prepare,
- *      voluntario.approve to decide.
+ *      (?prog=BAJA). voluntario.read to see, voluntario.manage to see and
+ *      prepare, voluntario.approve to decide.
  *   2. registration(), here: the registration is of that program. One of
  *      another program answers exactly like one that does not exist, also to
  *      somebody who has the permission in both.
  *   3. The services, and AcessoPessoa for the person.
+ *
+ * WHOEVER HAS ONLY voluntario.read gets less in the same answers: see Shown.
  *
  * WHAT THIS NEVER DOES: put a name, an e-mail or a CPF in an address, an
  * error or a log. A search by name goes in the body of a POST for that
