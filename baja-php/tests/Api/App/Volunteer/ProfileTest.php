@@ -38,6 +38,28 @@ final class ProfileTest extends VolunteerApiTestCase
         $this->assertRefused(422, 'invalid_fields', $this->saveCard($caio, 'identity', ['cpf' => self::cpf('123456780')]));
     }
 
+    /**
+     * HR checked Bia's CPF with somebody else. The e-mail sends her to
+     * /voluntarios. That page says that she has to write it again, and the
+     * card in her profile has the same request beside the field. Once she
+     * writes hers, both are quiet.
+     */
+    public function testWhoeverIsAskedForTheCpfAgainSeesItOnBothPages(): void
+    {
+        [$ana, $bia] = [$this->newcomer('Ana Teste'), $this->newcomer('Bia Teste')];
+        foreach ([$ana, $bia] as $caller) {
+            $this->askToVolunteer($caller, ['cpf' => self::cpf('123123123')]);
+            $this->assertFalse($this->get($caller)->body['me']['cpf_asked_again']);
+        }
+        $this->s->cpf->conferirIdentidade($this->s->pessoas->porConta($ana->forumUserId), 'gov.br', $this->user('rh'));
+        $this->assertSame([false, true], [$this->get($ana)->body['me']['cpf_asked_again'], $this->get($bia)->body['me']['cpf_asked_again']]);
+        $this->assertSame(['cpf' => 'Confira o número no documento e escreva o seu CPF de novo.'], $this->card($bia, 'identity')['problems']);
+
+        $this->assertSame(200, $this->saveCard($bia, 'identity', ['cpf' => self::cpf('456456456')])->status);
+        $this->assertFalse($this->get($bia)->body['me']['cpf_asked_again']);
+        $this->assertEmpty($this->card($bia, 'identity')['problems']);
+    }
+
     /** Bia asked to be a volunteer. She has every card, each with what she wrote. */
     public function testAVolunteerSeesEveryCard(): void
     {

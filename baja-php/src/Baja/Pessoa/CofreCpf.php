@@ -52,7 +52,7 @@ final class CofreCpf
     private ?string $chaveCifra = null;
     private ?string $chaveIndice = null;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private AcessoPessoa $acesso, private Pessoas $pessoas, private Registro $registro)
+    public function __construct(private Banco $banco, private Clock $relogio, private AcessoPessoa $acesso, private Pessoas $pessoas, private Registro $registro, private AvisoCpf $aviso)
     {
     }
 
@@ -165,6 +165,7 @@ final class CofreCpf
      *
      * From now on the number is of this person only. Whoever else had typed it
      * loses it, and their profile asks for it again (CpfInformado::DE_NOVO).
+     * They get an e-mail that says there is news there (AvisoCpf).
      *
      * @return int how many others
      */
@@ -199,6 +200,7 @@ final class CofreCpf
                     $this->banco->executar('UPDATE pessoa SET cpf_situacao = NULL WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
                     $this->banco->executar('UPDATE pessoa SET cpf_situacao = ? WHERE pessoa_id = ?', [CpfInformado::DE_NOVO, $outra]);
                 });
+                $this->aviso->avisar($outra);
             }
             return count($outras);
         }, concorrida: true);

@@ -4232,6 +4232,8 @@ export interface components {
             me: null | {
                 /** @description Why HR removed their photo, until they send another */
                 photo_removed: string | null;
+                /** @description They have to write their CPF again, in the profile. Why is not said */
+                cpf_asked_again: boolean;
                 first_name: string;
                 /** @description Asked when which event is theirs depends on it, and we do not know it. Null most of the time */
                 education: null | {

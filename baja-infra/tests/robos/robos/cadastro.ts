@@ -54,7 +54,7 @@ export interface Parte {
 }
 interface Visao {
   open_events: { code: string }[]
-  me: { first_name: string; registration: Estado; photo_removed: string | null; signups: Inscricao[] } | null
+  me: { first_name: string; registration: Estado; photo_removed: string | null; cpf_asked_again: boolean; signups: Inscricao[] } | null
 }
 interface Pedido {
   status: Estado
@@ -261,6 +261,7 @@ export class Cadastro {
 
   /** Types the other person's CPF once more. HR has checked whose it is, and still the profile looks as with any other. */
   async #insistirNoCpf(): Promise<void> {
+    this.#cena.diario.conferir('cpf_da_dona', this.#pessoa.conta, 'abrir a página de voluntários', (await this.visao()).me?.cpf_asked_again === true, 'a página que o e-mail abre não pediu o CPF')
     const { cards, privacy } = await this.#perfil()
     const cartao = cards.find((c) => c.code === 'identity')!
     this.#cena.diario.conferir('cpf_da_dona', this.#pessoa.conta, 'reler o perfil', cartao.problems.cpf !== undefined, 'o perfil não pediu o CPF de novo')

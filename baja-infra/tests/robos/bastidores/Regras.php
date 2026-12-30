@@ -118,6 +118,11 @@ final class Regras
              WHERE COALESCE(p.unida_a_id, p.pessoa_id) <> COALESCE(dona.unida_a_id, dona.pessoa_id)',
             'ficou com um CPF que o RH conferiu com outra pessoa',
         ],
+        'Quem foi chamado a escrever o CPF de novo recebeu um e-mail só' => [
+            "SELECT COUNT(*) FROM mensagens WHERE chave LIKE 'cpf:%'",
+            "SELECT robo FROM mensagens WHERE chave LIKE 'cpf:%' GROUP BY robo HAVING COUNT(*) > 1",
+            'recebeu mais de um e-mail para escrever o CPF',
+        ],
         'O histórico de cada cadastro termina na situação de hoje' => [
             'SELECT COUNT(*) FROM cadastros',
             "SELECT c.robo FROM cadastros c WHERE c.estado <> COALESCE((SELECT m.para FROM voluntario_cadastro_mudanca m WHERE m.cadastro_id = c.cadastro_id ORDER BY m.mudanca_id DESC LIMIT 1), 'rascunho')",
@@ -126,7 +131,7 @@ final class Regras
         'Cada e-mail entrou na fila uma vez só' => [
             'SELECT COUNT(*) FROM mensagens',
             "SELECT robo FROM mensagens WHERE codigo IN ('convite', 'inscricao_recebida', 'resultado_selecionado', 'resultado_publicado') GROUP BY robo, codigo, campanha_id HAVING COUNT(*) > 1
-             UNION SELECT robo FROM mensagens m WHERE codigo = 'cadastro_novidade' GROUP BY robo HAVING COUNT(*) > (SELECT COUNT(*) FROM mudancas d WHERE d.robo = m.robo)",
+             UNION SELECT robo FROM mensagens m WHERE codigo = 'cadastro_novidade' AND chave NOT LIKE 'cpf:%' GROUP BY robo HAVING COUNT(*) > (SELECT COUNT(*) FROM mudancas d WHERE d.robo = m.robo)",
             'tem um e-mail repetido na fila',
         ],
         'Um e-mail novo recebeu 3 links no máximo, e cada pessoa pediu 5 por dia no máximo' => [

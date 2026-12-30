@@ -219,8 +219,13 @@ somebody else's number. So:
   typing the first one again does not bring it back. Only HR checks it again.
 - A person can write their CPF 5 times in an hour. What HR or an import writes
   does not count.
-- Nobody gets an e-mail when they are asked again. It is in their profile, and
-  in the list of registrations as "Pedimos para escrever de novo".
+- Whoever is asked again gets the e-mail `cadastro_novidade`, one for each time.
+  It says only that there is news, and its link opens "Voluntários", which says
+  "Falta o seu CPF" and leads to the profile. HR sees them in the list of
+  registrations as "Pedimos para escrever de novo".
+- No e-mail goes to somebody who never sent a registration or has no address on
+  file, nor to the people that the migration `1798775200` marks. Without that
+  text on the server, the check goes on and no e-mail goes.
 
 The keys come from `STORAGE_ENCRYPTION_KEY`. Without it, or with a different
 one, CPFs are unavailable and everything else works. **If that key is lost,
@@ -1437,7 +1442,7 @@ There are twelve, and their texts are in the JSON file:
 | `convite` | HR invites |
 | `link_conta` | somebody asks for the link that finds their old record, or HR says that [two records are one person](#the-person-confirms) |
 | `conta_ligada` | an account was connected to a record |
-| `cadastro_novidade` | HR answered a registration |
+| `cadastro_novidade` | HR answered a registration, or the person [is asked for their CPF again](#cpfs). It says only that there is news |
 | `inscricao_recebida` | they signed up |
 | `lembrete` | an item is due soon |
 | `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |

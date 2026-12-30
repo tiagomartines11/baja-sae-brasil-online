@@ -276,6 +276,37 @@ test('checking the identity against a document', async ({ page }, info) => {
 	await expect(page.getByRole('button', { name: /conta do fórum/ })).toHaveCount(0);
 });
 
+test('two people typed one CPF: HR checks it with one, and the page asks the other for theirs', async ({ page, browser }, info) => {
+	const { cpf } = linksOf(info);
+	await openAs(page, accountOf('rh', info), LIST);
+	await openRecord(page, `Cora Conferida de ${info.project.name}`);
+	await page.getByRole('button', { name: 'Conferir a identidade' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Outra pessoa escreveu este mesmo CPF.');
+	await dialog.getByLabel('Pessoalmente, com um documento com foto').check();
+	await dialog.getByLabel('CPF que está no documento').fill(cpf.cpf1);
+	await dialog.getByRole('button', { name: 'Confere' }).click();
+	await expect(page.getByText(/^Conferida em .*, por vol-rh/)).toBeVisible();
+
+	// The e-mail sends him to /voluntarios: from there, the card with the field is one press away.
+	const his = await (await browser.newContext()).newPage();
+	await openAs(his, accountOf('cpf2', info), '/voluntarios');
+	await expect(his.getByText('Falta o seu CPF')).toBeVisible();
+	await expect(his.locator('main')).not.toContainText(/Cora|outra pessoa|Tudo certo/);
+	await his.getByRole('link', { name: 'Abrir o meu perfil' }).click();
+	const card = cardOf(his, 'Identificação');
+	await expect(card).toContainText('Confira o número no documento e escreva o seu CPF de novo.');
+	await card.getByRole('button', { name: 'Editar' }).click();
+	await his.getByLabel('CPF', { exact: true }).fill(cpf.novo);
+	await card.getByRole('button', { name: 'Salvar' }).click();
+	await expect(card).toContainText('Salvo');
+	await expect(card).not.toContainText('Confira o número');
+	await his.goto('/voluntarios');
+	await expect(his.getByText('Olá, Caio.')).toBeVisible();
+	await expect(his.getByText('Falta o seu CPF')).toHaveCount(0);
+	await his.context().close();
+});
+
 test('a colleague settles what was to check meanwhile: nothing in the box jumps', async ({ page }, info) => {
 	// Seen by chance when two tests changed one record. Here the second answer
 	// about the record is changed on its way, so that it happens every time.

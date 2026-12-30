@@ -82,6 +82,12 @@ final class CpfInformado
         return $this->linha($pessoaId)['cpf_situacao'] ?? null;
     }
 
+    /** Is the person asked for it again, and did not write it yet? They are not told why. */
+    public function pedidoDeNovo(int $pessoaId): bool
+    {
+        return $this->situacao($pessoaId) === self::DE_NOVO && !$this->cofre->tem($pessoaId);
+    }
+
     /** "•••.•••.••9-09": the number they gave, whatever happened to it. Null when there is none, or it could not be stored. */
     public function mascarado(int $pessoaId): ?string
     {

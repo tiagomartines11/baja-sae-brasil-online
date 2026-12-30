@@ -6859,9 +6859,10 @@ components:
             - { type: 'null' }
             - type: object
               additionalProperties: false
-              required: [first_name, registration, photo_removed, education, signups]
+              required: [first_name, registration, photo_removed, cpf_asked_again, education, signups]
               properties:
                 photo_removed: { type: [string, 'null'], description: 'Why HR removed their photo, until they send another' }
+                cpf_asked_again: { type: boolean, description: 'They have to write their CPF again, in the profile. Why is not said' }
                 first_name: { type: string }
                 education:
                   description: Asked when which event is theirs depends on it, and we do not know it. Null most of the time
