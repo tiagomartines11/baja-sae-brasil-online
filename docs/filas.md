@@ -149,6 +149,10 @@ development PC, for 24 seconds each (CPU: PHP, MySQL, nginx and Redis added up):
 The limit is 9000 questions a minute from one internet address: at an event all
 the phones share the venue's.
 
+In ten minutes one team's account may take or swap 30 numbers; one manager may
+give 120 and make 300 other changes (`QueueTeamEndpoints`, `QueueEndpoints`).
+The busiest queue of 26BR gave 351 in the whole event.
+
 ## Tests
 
 | What | Where |

@@ -24,18 +24,30 @@ use Baja\Rbac\Scope\ScopeNode;
  */
 final class QueueEndpoints
 {
+    /**
+     * What one manager may do in ten minutes: a change every two seconds, and
+     * a number given every five. The busiest queue of 26BR gave 351 numbers in
+     * the whole event; given, called and attended in one single hour, they fit
+     * twice. The managers of a venue share its address.
+     */
+    public const CHANGES = 300;
+    public const NUMBERS = 120;
+    public const PER_ADDRESS = 3000;
+    public const SECONDS = 600;
+
     /** @return Endpoint[] */
     public static function all(): array
     {
         $manage = Access::permission(Permission::FILA_MANAGE);
-        $act = static fn(string $path, \Closure $handler): Endpoint
-            => new Endpoint('POST', "/api/app/queue/$path", $manage, $handler, Place::fila());
+        $changes = new StricterLimit('queue-changes', self::CHANGES, self::PER_ADDRESS, self::SECONDS);
+        $act = static fn(string $path, \Closure $handler, ?StricterLimit $limit = null): Endpoint
+            => new Endpoint('POST', "/api/app/queue/$path", $manage, $handler, Place::fila(), limit: $limit ?? $changes);
         return [
             new Endpoint('GET', '/api/app/queues', Access::forumAccount(), self::mine(...)),
             new Endpoint('GET', '/api/app/queue', $manage, self::manager(...), Place::fila(), ['state' => ['/^[0-9a-f-]{1,80}$/', false]]),
             $act('status', self::status(...)),
             $act('undo', self::undo(...)),
-            $act('take', self::take(...)),
+            $act('take', self::take(...), new StricterLimit('queue-numbers', self::NUMBERS, self::PER_ADDRESS, self::SECONDS)),
             $act('notify', self::notify(...)),
             $act('access', self::access(...)),
         ];

@@ -78,7 +78,7 @@ final class ApiTest extends FilaDbTestCase
     }
 
     /** One request, as $name. Checked against the contract, whatever the answer. */
-    private function call(string $name, string $method, string $address, ?array $body = null): Answer
+    private function call(string $name, string $method, string $address, ?array $body = null, ?Limits $limits = null): Answer
     {
         // Grants are remembered for one request; this is a new one.
         $this->newRequest();
@@ -86,7 +86,7 @@ final class ApiTest extends FilaDbTestCase
         $caller = $name === 'volunteer'
             ? new Caller(9002, 'zz_volunteer', null)
             : new Caller(9001, "zzrbac_$name", UserQuery::create()->findPk($this->user($name)));
-        $dispatcher = new Dispatcher(Endpoints::all(), static fn(): Caller => $caller, new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
+        $dispatcher = new Dispatcher(Endpoints::all(), static fn(): Caller => $caller, $limits ?? new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]));
         [$path, $query] = explode('?', $address . '?', 3);
         $answer = $dispatcher->respond([
             'REQUEST_METHOD' => $method,
@@ -97,6 +97,71 @@ final class ApiTest extends FilaDbTestCase
         ], $body === null ? '' : (string) json_encode($body));
         AppContract::assertAnswer($method, $path, $answer->status, (string) json_encode($answer->body));
         return $answer;
+    }
+
+    /** Limits that count, in a window that never ends, whatever is asked in this test. */
+    private static function counting(): Limits
+    {
+        $counted = [];
+        return new Limits(static function (string $bucket, int $limit, int $seconds) use (&$counted): array {
+            // The general limits, a minute's, have tests of their own.
+            $counted[$bucket] = ($counted[$bucket] ?? 0) + 1;
+            return ['allowed' => $seconds === 60 || $counted[$bucket] <= $limit, 'reset' => time() + 30];
+        });
+    }
+
+    /** How many of this request are accepted in ten minutes. */
+    private function accepted(string $name, string $address, array $body, int $most): int
+    {
+        $limits = self::counting();
+        for ($i = 0; $i <= $most; $i++) {
+            if ($this->call($name, 'POST', $address, $body, $limits)->status === 429) {
+                return $i;
+            }
+        }
+        return $i;
+    }
+
+    /** A team takes and swaps 30 numbers in ten minutes, both together; leaving the queue has no limit of its own. */
+    public function testHowManyNumbersATeamMayTake(): void
+    {
+        $limits = self::counting();
+        $place = '?evt=96BR&id=1&car=10';
+        for ($i = 0; $i < 15; $i++) {
+            $this->assertSame(200, $this->call('team10', 'POST', "/api/app/queue/team/take$place", ['open' => []], $limits)->status);
+            $this->assertSame(200, $this->call('team10', 'POST', "/api/app/queue/team/swap$place", ['number' => 1, 'seen' => 1], $limits)->status);
+        }
+        foreach (['take' => ['open' => []], 'swap' => ['number' => 1, 'seen' => 1]] as $what => $body) {
+            $this->assertSame(429, $this->call('team10', 'POST', "/api/app/queue/team/$what$place", $body, $limits)->status);
+        }
+        $this->assertSame(200, $this->call('team10', 'POST', "/api/app/queue/team/give-up$place", ['number' => 1, 'seen' => 1], $limits)->status);
+        $this->assertSame(200, $this->call('team10', 'GET', "/api/app/queue/team$place", limits: $limits)->status);
+    }
+
+    /**
+     * SITUATION: the busiest queue of 26BR gave 351 numbers in the whole event.
+     * EXPECTED: with all of them in ONE hour, and one manager who types each
+     * number, calls it and attends it, not even half of the limit is used.
+     */
+    public function testTheBusiestQueueIsFarFromTheLimit(): void
+    {
+        $inTenMinutes = (int) ceil(351 / 6);
+        $numbers = $this->accepted('manager', '/api/app/queue/take?evt=96BR&id=1', ['car' => 20, 'open' => []], 1000);
+        $changes = $this->accepted('manager', '/api/app/queue/status?evt=96BR&id=1', ['number' => 1, 'seen' => 1, 'to' => 'at_door', 'as_next' => false], 1000);
+        $this->assertSame([120, 300], [$numbers, $changes]);
+        $this->assertGreaterThan(2 * $inTenMinutes, $numbers);
+        $this->assertGreaterThan(2 * 2 * $inTenMinutes, $changes);
+    }
+
+    /** Three hundred teams behind the venue's one address take a number in the same minute, and again. */
+    public function testAllTheTeamsOfAVenueFit(): void
+    {
+        foreach (Endpoints::all() as $endpoint) {
+            if (str_starts_with($endpoint->path, '/api/app/queue/') && $endpoint->limit !== null) {
+                $this->assertGreaterThanOrEqual(2 * 300, $endpoint->limit->perAddress, $endpoint->path);
+                $this->assertSame(600, $endpoint->limit->seconds);
+            }
+        }
     }
 
     /**
