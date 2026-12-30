@@ -73,6 +73,10 @@ export function listAddress(filters: Filters): string {
 	return chosen.size === 0 ? TEAMS_PATH : `${TEAMS_PATH}?${chosen}`;
 }
 
+/** Whether an address is the list with these filters, however it is written: a space is "%20" or "+". */
+export const isListAt = ({ pathname, search: query }: { pathname: string; search: string }, filters: Filters) =>
+	pathname === TEAMS_PATH && listAddress(filtersIn(new URLSearchParams(query))) === listAddress(filters);
+
 export function filterTeams(teams: PublicTeamInList[], { typed, state, school }: Filters): PublicTeamInList[] {
 	const inPlace = teams.filter((team) => (state === '' || stateOf(team) === state) && (school === '' || team.school === school));
 	return search(inPlace, typed, (team) => [team.name, team.short_name, schoolOf(team), team.school_short, team.school_initials, team.city, stateOf(team)].join(' '));
