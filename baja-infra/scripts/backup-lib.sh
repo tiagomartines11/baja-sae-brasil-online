@@ -16,6 +16,12 @@
 #   MYSQL_DEFAULTS_FILE   path to a 0600 option file holding the
 #                         [client] credentials (see write_defaults_file)
 
+BACKUP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Which tables go to which tier, and the dumps a run makes.
+# shellcheck source-path=SCRIPTDIR source=./backup-tables.sh
+source "$BACKUP_LIB_DIR/backup-tables.sh"
+
 # ----- The three production databases -----
 # Order is deliberate: baja_resultados first. It is the certificate
 # archive — certificates are generated on demand, so a lost row is a
@@ -52,6 +58,9 @@ backup_min_tables() {
 #                 deleted some days after each event, which a copy kept for
 #                 years would undo. Losing them costs one question asked
 #                 again: after a restore, the item shows as not answered.
+#
+# These are in NO backup. The tables whose rows are only in daily/ are another
+# list, in backup-tables.sh.
 #
 # Only the ROWS are left out. dump_one also dumps these tables' structure, so
 # a restored database has them, empty.
@@ -343,9 +352,11 @@ backup_canary_hash() {
 
 # Bytes currently occupied by the tables the dump will include. Used to
 # size the free-space check and to report growth; it is an estimate of the
-# dump's size, not a measurement of it.
+# dump's size, not a measurement of it. For the reduced dump it is the
+# complete one's, which errs on the side of asking for more space.
 backup_estimated_bytes() {
-    local db="$1"
+    local db
+    db="$(backup_dump_database "$1")"
     local -a excluded=()
     mapfile -t excluded < <(backup_excluded_tables "$db")
     local not_in="''" t
@@ -378,21 +389,16 @@ backup_estimated_bytes() {
 #                   speech (baja-php/juiz/sons/gerados/). The other sounds
 #                   in that folder are committed to git.
 #   baja-arquivos   people's photos (BAJAAPP-141), in the volume of their own
-#                   that baja-app writes. nginx never has it.
+#                   that baja-app writes. nginx never has it. Only in daily/
+#                   (backup_tier_artifacts): a photo that a person deleted must
+#                   leave the backups soon, and nothing needs an old one, since
+#                   a person whose photo is missing is asked for another.
 #
 # Named after the database they belong to on purpose: the retention pruner
 # drops phpbb_* forum history from monthly/ after six months, and a forum's
 # attachments go with its posts.
 # shellcheck disable=SC2034  # consumed by the scripts that source this file
 BACKUP_FILE_SETS=(phpbb_baja-files phpbb_formula-files baja-app-sons baja-arquivos)
-
-# Sets that never go to monthly/, which is kept for 24 months. A photo that a
-# person deleted must leave the backups soon, and nothing needs an old one: a
-# person whose photo is missing is asked for another.
-# shellcheck disable=SC2034  # consumed by backup-db.sh
-BACKUP_DAILY_ONLY_SETS=(baja-arquivos)
-
-BACKUP_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 backup_file_set_root() {
     local state="${BACKUP_STATE_DIR:-/state}"
@@ -535,7 +541,7 @@ backup_file_set_archive() {
 # Assembled from the facts each phase of backup-db.sh left in the run
 # directory, so that it can be built (and tested) without a database:
 #
-#   dbmeta.<db>.json    + artifact.<db>.json      per database
+#   dbmeta.<dump>.json  + artifact.<dump>.json    per dump (BACKUP_DUMPS)
 #   fileset.<set>.json  + artifact.<set>.json     per file set
 #   erasure.json        + artifact.erasure-log.json
 #
@@ -543,18 +549,21 @@ backup_file_set_archive() {
 #   2  the three database artifacts only (feature/db-backups, 2026-08)
 #   3  adds file_sets, erasure_log and code_version.
 #   4  adds env, the copy of the stack's .env that matches this run.
+#   5  adds the artifact baja_resultados-reduced (BAJAAPP-164). Its
+#      table_counts are what a restore of IT must have, so the tables it
+#      leaves empty are there with 0; empty_tables names them.
 #   The verifier reads all of them; an older manifest simply has fewer
 #   things to check.
 backup_assemble_manifest() {
     local run_dir="$1" run_id="$2" created="$3" script_version="$4" mysql_version="$5" code_version="$6"
     local dbs sets erasure name
 
-    dbs="$(for name in "${BACKUP_DATABASES[@]}"; do
+    dbs="$(for name in "${BACKUP_DUMPS[@]}"; do
         jq -n --arg k "$name" \
               --slurpfile m "${run_dir}/dbmeta.${name}.json" \
               --slurpfile a "${run_dir}/artifact.${name}.json" \
               '{ ($k): ($m[0] + $a[0]) }'
-    done | jq -s 'add')" || die "manifest: a database's facts are missing from ${run_dir}"
+    done | jq -s 'add')" || die "manifest: a dump's facts are missing from ${run_dir}"
 
     sets="$(for name in "${BACKUP_FILE_SETS[@]}"; do
         jq -n --arg k "$name" \
@@ -580,7 +589,7 @@ backup_assemble_manifest() {
         --argjson dbs "$dbs" --argjson sets "$sets" --argjson erasure "$erasure" \
         --argjson env "$env" \
         '{
-            schema_version: 4,
+            schema_version: 5,
             run_id: $run_id,
             created_utc: $created,
             script_version: $script_version,

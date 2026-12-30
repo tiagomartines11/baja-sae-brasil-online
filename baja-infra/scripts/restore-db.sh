@@ -4,6 +4,7 @@
 #
 # Usage:
 #   restore-db.sh <decrypted .sql> --into <name> [--replace] [--manifest <manifest.json>]
+#                 [--accept-empty-tables]
 #   restore-db.sh -h | --help
 #
 # Example, from the host, to look at last night's baja_resultados beside
@@ -46,6 +47,14 @@
 #      DROP replaces <name> if it already exists.
 #   6. Prints each restored table's row count, next to the one the backup
 #      recorded when --manifest is given.
+#
+# A REDUCED COPY (baja_resultados-reduced, the only one in monthly/ and
+# yearly/) brings some tables back EMPTY on purpose: the people, the
+# volunteers' area and the addresses of devices, whose rows are kept for 35
+# days and no longer. The file says so in its first line, and this script
+# repeats it, names the tables and says what is left to do. Restoring one over
+# the live baja_resultados empties those tables there, so it also needs
+# --accept-empty-tables. For the rows, use a copy from daily/.
 #
 # --replace is a real restore: <name> is dropped and recreated from the
 # backup, as in step 4 of "Restore a database". It refuses to load one live
@@ -212,31 +221,51 @@ restore_rewrite() {
 # ----- Row counts -----
 #
 # "<table>  <restored>  <manifest>" for every table in either, flagging the
-# ones that differ. Without a manifest, the restored counts alone.
+# ones that differ, and the ones the backup leaves empty. Without a manifest,
+# the restored counts alone. DUMP is the dump's name in the manifest, and
+# EMPTIED the tables a reduced copy says it left empty.
 print_counts() {
-    local target="$1" orig="$2" manifest="$3"
-    local restored expected='{}'
+    local target="$1" dump="$2" manifest="$3" emptied="$4" db
+    db="$(backup_dump_database "$dump")"
+    local restored expected='{}' on_purpose
+    on_purpose="$({ printf '%s\n' "$emptied"; backup_excluded_tables "$db"; } | jq -Rnc '[inputs | select(length > 0)]')"
     restored="$(backup_table_counts "$target" \
         | jq -Rn '[inputs | select(length > 0) | split("\t") | {(.[0]): (.[1] | tonumber)}] | add // {}')"
     if [[ -n "$manifest" ]]; then
-        expected="$(jq -c --arg d "$orig" '.artifacts[$d].table_counts // {}' "$manifest")"
+        expected="$(jq -c --arg d "$dump" '.artifacts[$d].table_counts // {}' "$manifest")"
         if [[ "$expected" == "{}" ]]; then
-            warn "${manifest} has no row counts for ${orig}; it is not the manifest of this dump's run"
+            warn "${manifest} has no row counts for ${dump}; it is not the manifest of this dump's run"
         fi
     fi
     local table
     # shellcheck disable=SC2016  # jq variables, not shell ones
-    table="$(jq -rn --argjson a "$expected" --argjson b "$restored" --arg m "${manifest:+manifest}" '
+    table="$(jq -rn --argjson a "$expected" --argjson b "$restored" --arg m "${manifest:+manifest}" \
+        --argjson empty "$on_purpose" '
         (["table", "restored", $m] | @tsv),
         ( ((($a | keys) + ($b | keys)) | unique)[] as $k
           | ($b[$k] // "-") as $r | ($a[$k] // "-") as $e
           | [$k, ($r | tostring), (if $m == "" then "" else ($e | tostring) end),
-             (if $m != "" and $r != $e then "DIFFERS" else "" end)] | @tsv )' \
+             (if $r == 0 and ($empty | index($k)) != null then "empty on purpose"
+              elif $m != "" and $r != $e then "DIFFERS" else "" end)] | @tsv )' \
         | awk -F'\t' '{ printf "  %-32s %10s %10s  %s\n", $1, $2, $3, $4 }')"
     printf '%s\n' "$table"
     if grep -q 'DIFFERS$' <<< "$table"; then
         warn "row counts differ from the manifest (see DIFFERS above)"
     fi
+}
+
+# What a reduced copy did not bring back, and what is left to do by hand.
+# Said last, so that it is what stays on the screen.
+explain_reduced_copy() {
+    local target="$1" emptied="$2"
+    warn "=============================================================="
+    warn "THIS IS A REDUCED COPY, from monthly/ or yearly/. These $(grep -c . <<< "$emptied") tables"
+    warn "are in ${target} and EMPTY, on purpose:"
+    tr '\n' ' ' <<< "$emptied" | fold -s -w 66 | while IFS= read -r line; do warn "  ${line}"; done
+    warn "Their rows are only in daily/, for 35 days. If this is a real"
+    warn "restore, there is more to do: docs/backup-restore.md, \"After"
+    warn "restoring a monthly or yearly copy\"."
+    warn "=============================================================="
 }
 
 usage() {
@@ -245,12 +274,13 @@ usage() {
 }
 
 main() {
-    local dump="" target="" replace=no manifest=""
+    local dump="" target="" replace=no manifest="" accept_empty=no
     while (( $# > 0 )); do
         case "$1" in
             -h|--help) usage; exit 0 ;;
             --into) [[ $# -ge 2 ]] || die "--into needs a database name"; target="$2"; shift 2 ;;
             --replace) replace=yes; shift ;;
+            --accept-empty-tables) accept_empty=yes; shift ;;
             --manifest) [[ $# -ge 2 ]] || die "--manifest needs a file"; manifest="$2"; shift 2 ;;
             -*) err "unknown option: $1"; usage >&2; exit 2 ;;
             *) [[ -z "$dump" ]] || die "one dump at a time (got '${dump}' and '$1')"; dump="$1"; shift ;;
@@ -280,6 +310,15 @@ main() {
     fi
     if [[ -n "$manifest" ]]; then
         jq empty "$manifest" 2>/dev/null || die "${manifest} is not valid JSON"
+    fi
+    local emptied suffix=""
+    emptied="$(backup_reduced_tables_of_file "$dump")"
+    if [[ -n "$emptied" ]]; then
+        suffix="-reduced"
+        log "${dump} is a REDUCED copy: $(grep -c . <<< "$emptied") tables come back empty, on purpose"
+        if [[ "$live" == yes && "$accept_empty" != yes ]]; then
+            die "--into ${target} with a reduced copy: the live tables about people, volunteers and devices would be EMPTIED. A copy from daily/ has their rows. If there is none and this is what you mean, add --accept-empty-tables. Nothing was sent to MySQL"
+        fi
     fi
 
     load_config
@@ -323,10 +362,11 @@ main() {
     fi
 
     log "restored ${orig} as ${target}; row counts:"
-    print_counts "$target" "$orig" "$manifest"
+    print_counts "$target" "${orig}${suffix}" "$manifest" "$emptied"
     if [[ "$orig" != "$target" ]]; then
         log "this is decrypted backup data on a live server: DROP DATABASE ${target} as soon as you are done"
     fi
+    if [[ -n "$emptied" ]]; then explain_reduced_copy "$target" "$emptied"; fi
 }
 
 # Sourced by baja-infra/tests/backup/run-tests.sh, which calls

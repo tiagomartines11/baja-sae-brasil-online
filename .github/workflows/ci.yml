@@ -527,7 +527,9 @@ jobs:
       # that it cannot read mysql.user (password hashes) or write, that the
       # backup's own dump code still dumps all three databases with only
       # those grants, and that restoring a dump replaces a database instead
-      # of merging into it. Last, because it restores baja_resultados over
+      # of merging into it. Then the two copies of baja_resultados, and that
+      # every table is on a list of scripts/backup-tables.sh (a new table
+      # fails here until it is). Last, because they restore baja_resultados over
       # itself; the forum seeds (03, 04) are loaded only for this.
       - name: Backup user and dumps
         working-directory: baja-infra
@@ -540,6 +542,7 @@ jobs:
           mysql -h127.0.0.1 -uroot -proot < mysql/init/03-seed-phpbb-baja.sql
           mysql -h127.0.0.1 -uroot -proot < mysql/init/04-seed-phpbb-formula.sql
           tests/backup/dump-with-backup-user.sh
+          tests/backup/daily-only-tables.sh
 
   # The 11/11 scenario for real (BAJAAPP-98): the real phpbb-baja image,
   # built from this checkout, starts while MySQL is down; MySQL comes back

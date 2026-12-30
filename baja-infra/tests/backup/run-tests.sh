@@ -28,6 +28,10 @@
 #   - the manifest lists every artifact with the right checksum, and
 #     refuses to contain anything that looks like personal data;
 #   - the manifest is uploaded after everything else, in every tier;
+#   - monthly/ and yearly/, which are kept for years, get exactly the files
+#     they should, and never the complete copy of baja_resultados, not even
+#     when the reduced one is missing;
+#   - a backup from before there were two copies can still be checked;
 #   - the erasure log survives a backup and restore with its chain intact;
 #   - the copy of the stack's .env is readable by the escrow key ALONE,
 #     is uploaded again only when the .env changed, and the manifest still
@@ -270,7 +274,7 @@ test_optional_file_set_may_be_empty() {
 }
 
 # Builds a complete fake run folder, as backup-db.sh leaves it just before
-# upload: three dump artifacts (random bytes standing in for encrypted
+# upload: four dump artifacts (random bytes standing in for encrypted
 # SQL), the four file sets, the erasure log, all sidecars, the manifest.
 # Prints the folder.
 make_run_dir() {
@@ -284,13 +288,13 @@ make_run_dir() {
     printf 'JFIF' > "${BACKUP_STATE_DIR}/baja-arquivos/fotos/0a/0a00-grande.jpg"
 
     local db set
-    for db in "${BACKUP_DATABASES[@]}"; do
+    for db in "${BACKUP_DUMPS[@]}"; do
         head -c 512 /dev/urandom > "${run}/${db}.sql.gz.age"
         printf '%s  %s\n' "$(sha256sum "${run}/${db}.sql.gz.age" | cut -d' ' -f1)" "${db}.sql.gz.age" \
             > "${run}/${db}.sql.gz.age.sha256"
         # What dump_one records about a database (counts only, no rows).
         jq -n --arg f "${db}.sql.gz.age" '{file: $f, counts_taken_utc: "2026-01-01T04:00:00Z",
-            table_counts: {evento: 17}, excluded_tables: [], routine_counts: {procedures: 0, functions: 0},
+            table_counts: {evento: 17}, excluded_tables: [], empty_tables: [], unlisted_tables: [], routine_counts: {procedures: 0, functions: 0},
             trigger_count: 0, event_count: 0, charset_canary_sha256: "x"}' > "${run}/dbmeta.${db}.json"
         jq -n --arg s "$(cut -d' ' -f1 < "${run}/${db}.sql.gz.age.sha256")" \
             '{sha256: $s, dump_bytes: 1000, artifact_bytes: 512}' > "${run}/artifact.${db}.json"
@@ -355,16 +359,16 @@ test_manifest_lists_every_artifact() {
     run="$(make_run_dir "$base")"
     m="${run}/manifest.json"
 
-    same "$(jq -r .schema_version "$m")" 4 "schema_version"
+    same "$(jq -r .schema_version "$m")" 5 "schema_version"
     same "$(jq -r .env.folder "$m")" secrets/20251201T070000Z "the .env copy it names"
     same "$(jq -r .code_version "$m")" v4-2-gabc1234 "code_version"
     same "$(jq -c '.age_recipients | length' "$m")" 2 "number of recipients"
     same "$(jq -r '.age_recipients[0]' "$m")" "$AGE_RECIPIENT_ESCROW" "escrow recipient"
 
-    # Every database, every file set and the erasure log is described, and
+    # Every dump, every file set and the erasure log is described, and
     # the checksum the manifest gives is the checksum of the file on disk.
     local db set
-    for db in "${BACKUP_DATABASES[@]}"; do
+    for db in "${BACKUP_DUMPS[@]}"; do
         same "$(jq -r --arg d "$db" '.artifacts[$d].sha256' "$m")" \
              "$(sha256sum "${run}/${db}.sql.gz.age" | cut -d' ' -f1)" "sha256 of ${db}"
     done
@@ -397,39 +401,124 @@ test_manifest_refuses_personal_data() {
     fi
 }
 
+# upload_on RUN_ID BASE: uploads one fake run as the nightly job does, as if
+# it were the day in RUN_ID, to the fake Drive under BASE.
+upload_on() {
+    local run
+    LOG_PREFIX='test'
+    # shellcheck source=backup-lib.sh
+    source "${SCRIPTS}/backup-lib.sh"
+    run="$(make_run_dir "$2")"
+    export FAKE_DRIVE="$2/drive" FAKE_RCLONE_LOG="$2/rclone.log" BACKUP_REMOTE="fake:"
+    mkdir -p "$FAKE_DRIVE"
+    # shellcheck source=backup-db.sh
+    source "${SCRIPTS}/backup-db.sh"
+    RUN_DIR="$run"
+    RUN_ID="$1"
+    if [[ -n "${3:-}" ]]; then rm -- "${run:?}/$3"; fi      # a file that was not made
+    phase_upload >/dev/null
+}
+
 test_manifest_is_uploaded_last_in_every_tier() {
     # On 1 January a run is written to daily/, monthly/ and yearly/. In
     # each folder the manifest must be the LAST upload: a folder with a
     # manifest is, by definition, complete.
-    local base="${TMP}/upload" run
-    LOG_PREFIX='test'
-    # shellcheck source=backup-lib.sh
-    source "${SCRIPTS}/backup-lib.sh"
-    run="$(make_run_dir "$base")"
-    export FAKE_DRIVE="${base}/drive" FAKE_RCLONE_LOG="${base}/rclone.log" BACKUP_REMOTE="fake:"
-    mkdir -p "$FAKE_DRIVE"
-
-    # shellcheck source=backup-db.sh
-    source "${SCRIPTS}/backup-db.sh"
-    RUN_DIR="$run"
-    RUN_ID=20260101T040000Z
-    phase_upload >/dev/null
-
-    local tier last
+    local base="${TMP}/upload" tier last
+    upload_on 20260101T040000Z "$base"
     for tier in daily monthly yearly; do
         last="$(grep "^copyto .* fake:${tier}/" "$FAKE_RCLONE_LOG" | tail -1 | awk '{print $3}')"
         same "$last" "fake:${tier}/${RUN_ID}/manifest.json" "last upload to ${tier}/"
     done
+}
 
-    # daily/ holds everything: 8 artifacts, 8 sidecars, 1 manifest.
-    same "$(find "${FAKE_DRIVE}/daily/${RUN_ID}" -type f | wc -l)" 17 "files in daily/"
-    # monthly/ is kept for two years, and a photo that somebody deleted must
-    # not be: everything but the photos.
-    same "$(cd "${FAKE_DRIVE}" && diff <(ls "daily/${RUN_ID}") <(ls "monthly/${RUN_ID}") | grep '^[<>]' | tr '\n' ' ')" \
-         "< baja-arquivos.tar.gz.age < baja-arquivos.tar.gz.age.sha256 " "in daily/ and not in monthly/"
-    # yearly/ holds baja_resultados alone (and the manifest).
-    same "$(find "${FAKE_DRIVE}/yearly/${RUN_ID}" -type f -printf '%f\n' | sort | tr '\n' ' ')" \
-         "baja_resultados.sql.gz.age baja_resultados.sql.gz.age.sha256 manifest.json " "files in yearly/"
+# THE FILES OF EACH TIER, WRITTEN OUT. monthly/ is kept for two years and
+# yearly/ for good, so what is in them is checked name by name, and these
+# lists are written here a second time ON PURPOSE: a change in
+# scripts/backup-tables.sh alone must fail. Two files must never be in them:
+#   baja_resultados.sql.gz.age   the complete copy, with everybody's data
+#   baja-arquivos.tar.gz.age     people's photos
+DAILY_FILES="baja-app-sons.tar.gz.age baja-arquivos.tar.gz.age baja_resultados-reduced.sql.gz.age baja_resultados.sql.gz.age erasure-log.jsonl.age phpbb_baja-files.tar.gz.age phpbb_baja.sql.gz.age phpbb_formula-files.tar.gz.age phpbb_formula.sql.gz.age"
+MONTHLY_FILES="baja-app-sons.tar.gz.age baja_resultados-reduced.sql.gz.age erasure-log.jsonl.age phpbb_baja-files.tar.gz.age phpbb_baja.sql.gz.age phpbb_formula-files.tar.gz.age phpbb_formula.sql.gz.age"
+YEARLY_FILES="baja_resultados-reduced.sql.gz.age"
+
+# holds TIER FILES: the tier's folder has exactly FILES, a checksum for each,
+# and the manifest.
+holds() {
+    local expected f
+    expected="$(for f in $2; do printf '%s\n%s.sha256\n' "$f" "$f"; done; echo manifest.json)"
+    same "$(cd "${FAKE_DRIVE}/$1/${RUN_ID}" && find . -type f -printf '%P\n' | LC_ALL=C sort)" \
+         "$(LC_ALL=C sort <<< "$expected")" "files in $1/"
+}
+
+test_files_on_1_january() {
+    upload_on 20270101T040000Z "${TMP}/tier-january"
+    same "$(ls "$FAKE_DRIVE" | tr '\n' ' ')" "daily monthly yearly " "folders on the Drive"
+    holds daily "$DAILY_FILES"
+    holds monthly "$MONTHLY_FILES"
+    holds yearly "$YEARLY_FILES"
+    # The two really are different files, and the long copies got the reduced.
+    if cmp -s "${RUN_DIR}/baja_resultados.sql.gz.age" "${RUN_DIR}/baja_resultados-reduced.sql.gz.age"; then
+        fail "the two dumps of this test are the same file, so it proves nothing"
+    fi
+    cmp "${RUN_DIR}/baja_resultados-reduced.sql.gz.age" "${FAKE_DRIVE}/yearly/${RUN_ID}/baja_resultados-reduced.sql.gz.age"
+    cmp "${RUN_DIR}/baja_resultados-reduced.sql.gz.age" "${FAKE_DRIVE}/monthly/${RUN_ID}/baja_resultados-reduced.sql.gz.age"
+}
+
+test_files_on_the_first_of_another_month() {
+    upload_on 20270201T040000Z "${TMP}/tier-february"
+    same "$(ls "$FAKE_DRIVE" | tr '\n' ' ')" "daily monthly " "folders on the Drive"
+    holds daily "$DAILY_FILES"
+    holds monthly "$MONTHLY_FILES"
+}
+
+test_files_on_any_other_day() {
+    upload_on 20270202T040000Z "${TMP}/tier-other"
+    same "$(ls "$FAKE_DRIVE" | tr '\n' ' ')" "daily " "folders on the Drive"
+    holds daily "$DAILY_FILES"
+    # Nothing that a run makes is forgotten: a new dump or file set must be
+    # given a tier.
+    same "$(for f in "${BACKUP_DUMPS[@]/%/.sql.gz.age}" "${BACKUP_FILE_SETS[@]/%/.tar.gz.age}" erasure-log.jsonl.age; do echo "$f"; done | LC_ALL=C sort)" \
+         "$(backup_tier_artifacts daily | LC_ALL=C sort)" "what a run makes, and what daily/ gets"
+}
+
+test_missing_reduced_copy_stops_the_run() {
+    # No reduced copy, on the day when all three tiers are written. The
+    # complete one is right there, and must not take its place: the run fails,
+    # and nothing at all is uploaded.
+    local base="${TMP}/tier-missing" out missing
+    for missing in baja_resultados-reduced.sql.gz.age baja_resultados-reduced.sql.gz.age.sha256; do
+        if out="$( ( upload_on 20270101T040000Z "${base}/${missing}" "$missing" ) 2>&1 )"; then
+            fail "uploaded a run without ${missing}"
+        fi
+        grep -q 'baja_resultados-reduced.sql.gz.age, which belongs in daily/, was not made' <<< "$out" || fail "the error does not say what is missing: ${out}"
+        same "$(find "${base}/${missing}/drive" -type f | wc -l)" 0 "files uploaded without ${missing}"
+    done
+}
+
+test_older_backups_can_still_be_checked() {
+    # A run from before there were two copies: its manifest is version 4 and
+    # knows one baja_resultados. The verifier must check the three dumps it
+    # has, and not ask for the reduced one.
+    local base="${TMP}/older" run
+    LOG_PREFIX='test'
+    # shellcheck source=backup-lib.sh
+    source "${SCRIPTS}/backup-lib.sh"
+    run="$(make_run_dir "$base")"
+    rm "${run}"/baja_resultados-reduced.*
+    jq --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.schema_version = 4 | .created_utc = $now | del(.artifacts["baja_resultados-reduced"])' \
+        "${run}/manifest.json" > "${run}/m" && mv "${run}/m" "${run}/manifest.json"
+    export AGE_IDENTITY_VERIFIER="${TMP}/keys/verifier.key"
+    # shellcheck source=verify-db.sh
+    source "${SCRIPTS}/verify-db.sh"
+    WORK_DIR="$run"
+    phase_precheck >/dev/null 2>&1
+    (( ${#HARD_FAILURES[@]} == 0 )) || fail "hard failures: ${HARD_FAILURES[*]}"
+    same "$(dumps_of_this_run | tr '\n' ' ')" "baja_resultados phpbb_baja phpbb_formula " "dumps to restore"
+
+    # And a run of today without it is NOT fine.
+    jq '.schema_version = 5' "${run}/manifest.json" > "${run}/m" && mv "${run}/m" "${run}/manifest.json"
+    phase_precheck >/dev/null 2>&1
+    same "${DB_RESULT[baja_resultados-reduced]}" "MISSING FROM MANIFEST" "a new run without the reduced copy"
 }
 
 # ======================================================================
@@ -1301,6 +1390,11 @@ run_test "the verifier notices restored files that differ from the manifest"    
 run_test "the manifest lists every artifact with its checksum, and no file names" test_manifest_lists_every_artifact
 run_test "the manifest refuses anything that looks like personal data"           test_manifest_refuses_personal_data
 run_test "the manifest is uploaded last, in daily/, monthly/ and yearly/"        test_manifest_is_uploaded_last_in_every_tier
+run_test "1 January: exactly these files in daily/, monthly/ and yearly/"        test_files_on_1_january
+run_test "1 February: exactly these files in daily/ and monthly/"                test_files_on_the_first_of_another_month
+run_test "any other day: exactly these files in daily/, and nothing forgotten"   test_files_on_any_other_day
+run_test "without the reduced copy nothing is uploaded, and the run fails"       test_missing_reduced_copy_stops_the_run
+run_test "a backup from before the reduced copy can still be checked"            test_older_backups_can_still_be_checked
 run_test "the erasure log survives backup and restore with its chain intact"     test_erasure_log_round_trip
 run_test "the stack's .env is read as compose reads it, and never run"         test_env_file_is_read_as_compose_reads_it
 run_test "the .env copy is encrypted to exactly one recipient, the escrow key" test_env_copy_is_for_the_escrow_key_only

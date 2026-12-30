@@ -63,28 +63,28 @@ function iter(items) {
 }
 
 /**
- * A run folder holding the artifact set backup-db.sh writes today: three
- * dumps, three file sets, the erasure log, a sidecar for each, and the
- * manifest — 17 files. `databases` limits it to those dumps and nothing
- * else, as in yearly/.
+ * What the backup uploads to a tier, read from the script that decides it
+ * (backup_tier_artifacts in scripts/backup-tables.sh), so that a new file of
+ * the backup is counted here without anybody remembering to.
  */
-function runFolder(runId, opts) {
-  opts = opts || {};
+const TABLES_SH = path.join(__dirname, '..', '..', '..', 'scripts', 'backup-tables.sh');
+function tierArtifacts(tier) {
+  const body = fs.readFileSync(TABLES_SH, 'utf8').split('backup_tier_artifacts() {')[1];
+  const list = body.split('\n        ' + tier + ')')[1].split(';;')[0];
+  return list.match(/[a-z_-]+\.(sql\.gz|tar\.gz|jsonl)\.age/g);
+}
+
+/**
+ * A run folder of a tier: its artifacts, a sidecar for each, and the
+ * manifest. In daily/ that is 19 files. `artifacts` gives other ones.
+ */
+function runFolder(runId, tier, artifacts) {
   const folder = makeFolder(runId);
-  const dbs = opts.databases || ['baja_resultados', 'phpbb_baja', 'phpbb_formula'];
-  const others = opts.databases ? [] : [
-    'phpbb_baja-files.tar.gz.age', 'phpbb_formula-files.tar.gz.age',
-    'baja-app-sons.tar.gz.age', 'erasure-log.jsonl.age'
-  ];
-  dbs.forEach(db => {
-    folder.createFile(db + '.sql.gz.age');
-    folder.createFile(db + '.sql.gz.age.sha256');
-  });
-  others.forEach(name => {
+  (artifacts || tierArtifacts(tier || 'daily')).forEach(name => {
     folder.createFile(name);
     folder.createFile(name + '.sha256');
   });
-  if (opts.manifest !== false) { folder.createFile('manifest.json'); }
+  folder.createFile('manifest.json');
   return folder;
 }
 
@@ -234,8 +234,8 @@ check('R2 trashes the forums\' dumps and attachments from a 7-month-old monthly 
   const r = run(root => {
     healthyDaily(root);
     const monthly = root.createFolder('monthly');
-    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i))); }
-    monthly.folders.push(runFolder(runId));
+    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i), 'monthly')); }
+    monthly.folders.push(runFolder(runId, 'monthly'));
   }, LIVE);
   eq(r.error, null, 'error');
   eq(trashed(r.root), [
@@ -255,15 +255,15 @@ check('R2 never trashes the manifest', () => {
   const r = run(root => {
     healthyDaily(root);
     const monthly = root.createFolder('monthly');
-    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i))); }
-    monthly.folders.push(runFolder(runId));
+    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i), 'monthly')); }
+    monthly.folders.push(runFolder(runId, 'monthly'));
   }, LIVE);
   const kept = r.root.folders.find(f => f._name === 'monthly')
                 .folders.find(f => f._name === runId)
                 .files.filter(f => !f.trashed).map(f => f._name).sort();
   eq(kept, [
     'baja-app-sons.tar.gz.age', 'baja-app-sons.tar.gz.age.sha256',
-    'baja_resultados.sql.gz.age', 'baja_resultados.sql.gz.age.sha256',
+    'baja_resultados-reduced.sql.gz.age', 'baja_resultados-reduced.sql.gz.age.sha256',
     'erasure-log.jsonl.age', 'erasure-log.jsonl.age.sha256',
     'manifest.json'
   ], 'kept files');
@@ -275,8 +275,8 @@ check('R3 trashes a 25-month-old monthly run whole, and does not also apply R2 t
   const r = run(root => {
     healthyDaily(root);
     const monthly = root.createFolder('monthly');
-    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i))); }
-    monthly.folders.push(runFolder(runId));
+    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i), 'monthly')); }
+    monthly.folders.push(runFolder(runId, 'monthly'));
   }, LIVE);
   eq(trashed(r.root), ['monthly/' + runId], 'trashed');
 });
@@ -286,7 +286,7 @@ check('R4 never touches yearly/, however old', () => {
   const r = run(root => {
     healthyDaily(root);
     const yearly = root.createFolder('yearly');
-    yearly.folders.push(runFolder(runIdMonthsAgo(120), { databases: ['baja_resultados'] }));
+    yearly.folders.push(runFolder(runIdMonthsAgo(120), 'yearly'));
   }, LIVE);
   eq(trashed(r.root), [], 'trashed');
   contains(r.logs, 'NOT TOUCHED (rule 4', 'log');
@@ -308,8 +308,8 @@ check('aborts rather than dropping monthly/ below 6 runs', () => {
   const r = run(root => {
     healthyDaily(root);
     const monthly = root.createFolder('monthly');
-    for (let i = 0; i < 2; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i))); }
-    for (let i = 0; i < 3; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(25 + i))); }
+    for (let i = 0; i < 2; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i), 'monthly')); }
+    for (let i = 0; i < 3; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(25 + i), 'monthly')); }
   }, LIVE);
   if (!r.error) { throw new Error('expected an abort'); }
   contains(r.error.message, 'floor is 6', 'abort message');
@@ -321,11 +321,11 @@ check('aborts when the plan exceeds the per-run file cap', () => {
   const r = run(root => {
     const daily = root.createFolder('daily');
     for (let i = 0; i < 10; i++) { daily.folders.push(runFolder(runIdDaysAgo(i))); }
-    // 8 old runs x 17 files = 136, well past the cap of 30.
+    // 8 old runs x 19 files = 152, well past the cap of 60.
     for (let i = 0; i < 8; i++) { daily.folders.push(runFolder(runIdDaysAgo(40 + i))); }
   }, LIVE);
   if (!r.error) { throw new Error('expected an abort'); }
-  contains(r.error.message, 'cap is 30', 'abort message');
+  contains(r.error.message, 'cap is 60', 'abort message');
   eq(trashed(r.root), [], 'trashed');
 });
 
@@ -386,19 +386,62 @@ check('writes the run log into the Shared Drive', () => {
   eq(logFolder.files.map(f => f._name), ['retention-2026-08.log'], 'log files');
 });
 
-// ----- What a normal day looks like -----
-check('a normal day, one daily run expiring and one monthly run reaching 6 months, stays under the cap', () => {
-  // The heaviest ordinary day: a full daily folder (17 files) plus the
-  // eight forum files R2 takes from a monthly folder. If the artifact set
-  // grows past the cap, this fails here instead of aborting in production.
-  const r = run(root => {
-    healthyDaily(root, [runFolder(runIdDaysAgo(36))]);
+// ----- What the busiest days look like -----
+//
+// The cap stops a bug that deletes too much. It must not stop an ordinary day:
+// a run that aborts removes nothing, so the next day has more to remove, and
+// it aborts again, for good. If the backup's files grow past the cap, these
+// fail here instead of there.
+function busiestDay(missedDays) {
+  return run(root => {
+    const old = [];
+    for (let i = 0; i <= missedDays; i++) { old.push(runFolder(runIdDaysAgo(36 + i))); }
+    healthyDaily(root, old);
     const monthly = root.createFolder('monthly');
-    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i))); }
-    monthly.folders.push(runFolder(runIdMonthsAgo(6)));
+    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i), 'monthly')); }
+    monthly.folders.push(runFolder(runIdMonthsAgo(6), 'monthly'));
+    // This one lost its forum files 18 months ago.
+    monthly.folders.push(runFolder(runIdMonthsAgo(24), 'monthly',
+      tierArtifacts('monthly').filter(name => name.indexOf('phpbb_') !== 0)));
   }, LIVE);
+}
+
+check('the busiest day of a month, one daily run and two monthly ones, stays under the cap', () => {
+  const r = busiestDay(0);
   eq(r.error, null, 'error');
-  eq(trashed(r.root).length, 1 + 8, 'actions');
+  eq(trashed(r.root).length, 1 + 8 + 1, 'actions');
+  contains(r.logs, 'total: 10 action(s), 34 file(s)', 'log');
+});
+
+check('the same day after a day when the pruner did not run stays under the cap', () => {
+  const r = busiestDay(1);
+  eq(r.error, null, 'error');
+  contains(r.logs, 'total: 11 action(s), 53 file(s)', 'log');
+});
+
+// ----- The reduced copy of baja_resultados -----
+check('the complete copy leaves daily/ with its folder, and the reduced one stays in monthly/ and yearly/', () => {
+  const old = runIdDaysAgo(36), month = runIdMonthsAgo(7), year = runIdMonthsAgo(48);
+  const r = run(root => {
+    healthyDaily(root, [runFolder(old)]);
+    const monthly = root.createFolder('monthly');
+    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i), 'monthly')); }
+    monthly.folders.push(runFolder(month, 'monthly'));
+    root.createFolder('yearly').folders.push(runFolder(year, 'yearly'));
+  }, LIVE);
+  const out = trashed(r.root);
+  eq(out.filter(p => p.indexOf('phpbb_') < 0), ['daily/' + old], 'trashed, besides the forums\' files');
+});
+
+check('a monthly run from before the reduced copy keeps its baja_resultados for 24 months, like then', () => {
+  const runId = runIdMonthsAgo(7);
+  const r = run(root => {
+    healthyDaily(root);
+    const monthly = root.createFolder('monthly');
+    for (let i = 0; i < 6; i++) { monthly.folders.push(runFolder(runIdMonthsAgo(i), 'monthly')); }
+    monthly.folders.push(runFolder(runId, 'monthly', ['baja_resultados.sql.gz.age', 'phpbb_baja.sql.gz.age']));
+  }, LIVE);
+  eq(trashed(r.root), [`monthly/${runId}/phpbb_baja.sql.gz.age`, `monthly/${runId}/phpbb_baja.sql.gz.age.sha256`], 'trashed');
 });
 
 // ----- events/ -----

@@ -42,13 +42,21 @@
  * Retention tiers:
  *
  *                        daily/     monthly/    yearly/
+ *   baja_resultados      35 days    not written not written
  *   baja_resultados      35 days    24 months   indefinite
+ *     -reduced
  *   phpbb_baja/_formula  35 days     6 months   not written
  *     and their -files   35 days     6 months   not written
  *   baja-app-sons,       35 days    24 months   not written
  *     erasure-log
+ *   baja-arquivos        35 days    not written not written
  *
- * baja_resultados keeps the long tail because certificates are generated
+ * baja_resultados-reduced is the same database with the tables about people
+ * left empty (scripts/backup-tables.sh). Monthly and yearly folders from
+ * before it existed hold baja_resultados instead. Rule 2 removes forum files
+ * by name, so it leaves both alone.
+ *
+ * The database keeps the long tail because certificates are generated
  * on demand — the database IS the certificate archive — and a scoring
  * correction discovered years later is a real scenario. That
  * justification does not extend to forum history, and holding personal
@@ -69,7 +77,12 @@ var MONTHLY_MAX_AGE_MONTHS = 24;
 var DAILY_FLOOR_RUNS = 7;
 var MONTHLY_FLOOR_RUNS = 6;
 
-var MAX_FILES_PER_RUN = 30;
+// The most an ordinary day needs, twice over for the daily part, so that one
+// missed day does not stop the pruner for good (a plan only grows while
+// nothing is removed): two daily folders of 19 files, the 8 forum files of a
+// monthly folder that reaches 6 months, and the 7 left in one that reaches 24.
+// 38 + 8 + 7 = 53. test/prune.test.js counts it from the real file names.
+var MAX_FILES_PER_RUN = 60;
 
 var LOG_FOLDER_NAME = 'retention-log';
 // Above this, the month's log is left alone and a new one is started
@@ -189,7 +202,7 @@ function planMonthly(root, ctx) {
       continue;
     }
 
-    // Rule 2: drop the forum artifacts, keep baja_resultados and the
+    // Rule 2: drop the forum artifacts, keep the baja_resultados copy and the
     // manifest. The manifest stays even though it now describes files
     // that are gone — it is the record of what the run contained, and a
     // folder without one cannot be interpreted.
