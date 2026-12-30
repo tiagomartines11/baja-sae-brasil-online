@@ -3,14 +3,10 @@ declare(strict_types=1);
 
 namespace Baja\ResultadoOficial;
 
-use Baja\Configuracao\EventCalculation;
 use Baja\Model\EventoQuery;
-use Throwable;
 
 /**
- * Compares the official result of one event with what the app has now. In a
- * process of its own (scripts/resultado-oficial/check-event.php), because a
- * formula may end the process: what was found until then is still told.
+ * Compares the official result of one event with what the app has now.
  *
  * Two comparisons, because they ask for different things:
  *
@@ -19,36 +15,31 @@ use Throwable;
  *   recalculated  with every point calculated again, in memory: a correction
  *                 of one car would change the others too
  */
-final class EventCheck
+final class EventCheck extends EventWork
 {
     /** What it did not get to stays null. */
     public ?int $version = null;
+    /** The formula engine that calculated the saved result; null when not known. */
+    public ?string $engine = null;
     /** @var ?list<string> OfficialResults::alterations() */
     public ?array $alterations = null;
-    /** @var ?list<Difference> */
+    /** @var ?list<Difference> without those known when it was loaded, here and below */
     public ?array $stored = null;
     /** @var ?list<Difference> only what is not in $stored */
     public ?array $recalculated = null;
+    /** How many were known. */
+    public int $known = 0;
     /** @var list<string> the saved races whose count is nowhere now, by prova */
     public array $lostRaces = [];
     /** Why less was compared than usual. */
     public ?string $note = null;
-    public ?string $error = null;
 
-    public function __construct(public readonly string $eventId)
+    public function writes(): bool
     {
+        return false;
     }
 
-    public function run(): void
-    {
-        try {
-            FrozenView::of($this->compare(...));
-        } catch (Throwable $error) {
-            $this->error = $error::class . ': ' . $error->getMessage();
-        }
-    }
-
-    private function compare(): void
+    protected function work(): void
     {
         $results = OfficialResults::forApp();
         $this->alterations = $results->alterations($this->eventId);
@@ -57,6 +48,7 @@ final class EventCheck
             return;
         }
         $this->version = $official->number;
+        $this->engine = $official->formulaEngine;
         $this->note = match (true) {
             $official->kind === VersionKind::Imported => 'Another system worked it out: only the saved versions were checked.',
             !EventoQuery::create()->findPk($this->eventId)->getFinalizado() => 'The event is open again: only the saved versions were checked.',
@@ -66,31 +58,22 @@ final class EventCheck
             [$this->stored, $this->recalculated] = [[], []];
             return;
         }
-        $now = Picture::of($this->eventId);
-        $this->lostRaces = array_values(array_filter($now->lostRaces, static fn(string $id): bool => isset($official->items[ItemKind::Race->value . '/' . $id])));
-        $this->stored = Comparison::of($official->items, $now->items, $now->lostRaces);
+        $comparison = new EventComparison($this->eventId, $official->items);
+        $this->lostRaces = array_values(array_filter($comparison->now->lostRaces, static fn(string $id): bool => isset($official->items[ItemKind::Race->value . '/' . $id])));
 
-        FrozenView::forget();
-        ob_start();
-        try {
-            $workedOut = EventCalculation::ofAll($this->eventId)->entries();
-        } finally {
-            ob_end_clean();
-        }
-        $again = Picture::of($this->eventId, $workedOut);
-        $known = $this->stored;
-        $this->recalculated = array_values(array_filter(
-            Comparison::of($official->items, $again->items, $again->lostRaces),
-            static fn(Difference $difference): bool => !in_array($difference, $known, false)
-        ));
+        $known = KnownDifferences::of($official->warnings);
+        $this->stored = $known->newInStored($comparison->stored);
+        $this->known = count($comparison->stored) - count($this->stored);
+        $recalculated = $comparison->recalculate();
+        $this->recalculated = $known->newInRecalculated($recalculated);
+        $this->known += count($recalculated) - count($this->recalculated);
     }
 
     /** Whether somebody must look: a number or a position differs, a copy was altered, or it could not be checked. */
     public function failed(): bool
     {
-        $isResult = static fn(Difference $difference): bool => $difference->kind === DifferenceKind::Result;
         return $this->error !== null || $this->alterations === null || $this->alterations !== []
             || ($this->version !== null && ($this->stored === null || $this->recalculated === null))
-            || array_filter([...$this->stored ?? [], ...$this->recalculated ?? []], $isResult) !== [];
+            || Difference::anyResult([...$this->stored ?? [], ...$this->recalculated ?? []]);
     }
 }

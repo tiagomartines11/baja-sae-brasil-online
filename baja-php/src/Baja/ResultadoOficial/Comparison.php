@@ -47,10 +47,29 @@ final class Comparison
         foreach (array_diff_key($now, $saved) as $key => $item) {
             $comparison->item = $key;
             // The review page of a race that was never counted leaves an empty count.
-            $isEmptyRace = $item->kind === ItemKind::Race && array_filter(array_column(Reader::race($item, 0)['cars'], 'laps')) === [];
+            $isEmptyRace = $item->kind === ItemKind::Race && !self::wasCounted(Reader::race($item, 0));
             $comparison->add($isEmptyRace ? DifferenceKind::Text : DifferenceKind::Result, 'in the event, and not saved');
         }
         return $comparison->differences;
+    }
+
+    /**
+     * Two answers of corrida.php, for a record that has the answer and not the feed.
+     *
+     * @return list<Difference>
+     */
+    public static function ofRaceAnswers(string $provaId, array $saved, array $now): array
+    {
+        $comparison = new self();
+        $comparison->item = ItemKind::Race->value . '/' . $provaId;
+        $comparison->races($saved, $now);
+        return $comparison->differences;
+    }
+
+    /** Whether some car has a lap, in an answer of corrida.php. */
+    public static function wasCounted(array $race): bool
+    {
+        return array_filter(array_column($race['cars'], 'laps')) !== [];
     }
 
     private function add(DifferenceKind $kind, string $what): void

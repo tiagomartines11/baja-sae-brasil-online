@@ -55,8 +55,10 @@ final class OfficialResults
         if ($reason !== null && mb_strlen($reason) > self::LONGEST_REASON) {
             throw new InvalidArgumentException('The reason has more than ' . self::LONGEST_REASON . ' characters.');
         }
-        // Reads the present, also inside a frozen view: somebody else may have saved one since.
-        $last = $this->rows('SELECT versao, assinatura FROM resultado_oficial WHERE evento_id = ? ORDER BY versao DESC LIMIT 1 FOR UPDATE', [$eventId])[0] ?? null;
+        // Without a lock: with one, two events that get their first version at
+        // the same time block each other. If somebody else has just saved this
+        // version, the key (evento_id, versao) refuses this one.
+        $last = $this->rows('SELECT versao, assinatura FROM resultado_oficial WHERE evento_id = ? ORDER BY versao DESC LIMIT 1', [$eventId])[0] ?? null;
         $version = new Version($eventId, (int) ($last['versao'] ?? 0) + 1, $kind, $user, $reason, $origin, $nowMs, $codeVersion, $formulaEngine, $warnings, $items);
 
         $this->run(

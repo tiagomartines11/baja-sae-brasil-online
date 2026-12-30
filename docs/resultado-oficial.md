@@ -4,10 +4,10 @@ When an event ends, its result is worked out from the scores and the formulas
 each time somebody opens it. A new version of the code, or of PHP, can then
 change the result of an event of years ago. So the result is saved (BAJAAPP-160).
 
-**Today nothing in the app saves one, and the public sees no difference.** There
-are the tables, the code that saves and reads, and a command that checks. What
-comes next: loading the events that already ended, then saving when an event
-ends, and only then showing the saved result.
+**Today only a command saves one, and the public sees no difference.** There are
+the tables, the code that saves and reads, a command that loads the events that
+already ended, and one that checks. What comes next: saving when an event ends,
+and only then showing the saved result.
 
 ## What is saved
 
@@ -89,6 +89,10 @@ Each difference has its kind, and only the first is an error:
   where PHP 8 gives nothing.
 - `text`: a name, a header, or how a value is drawn.
 
+It says which formula engine it calculates with, and, for an event that differs,
+which one the saved result came from. The differences there already were when an
+old event was loaded are kept with its version: the check only counts them.
+
 At the end it lists the finished events with results and no version. They are
 not an error.
 
@@ -100,6 +104,90 @@ the points of 23BR's APR are not what is typed for cars 14 and 15, and a formula
 of 24NE's SUS fails in PHP 8. Both were corrected in production on 30/12/2026.
 Here they stay: `SeedEventsTest` uses them to prove that the check finds a real
 difference.
+
+## The old events
+
+Events that ended before the app saved results are loaded once, with what v6.1
+showed: `scripts/resultado-oficial-carregar.php` reads **the record of v6.1**, a
+folder made on production by a runbook of its own. **The record is production
+data: it never enters the repository.** The tests make an invented one from the
+development database (`tests/Support/MadeUpRecord.php`).
+
+- **It reads every text of the record before writing.** If one is missing, or
+  does not open in format 1, it stops, names it, and loads nothing.
+- **It compares each event twice**, record against app:
+  - *with the stored points*, which is what the public sees now. If a number or a
+    position differs, the event is **not loaded**: either it was changed after the
+    record, or the new code shows it in another way. `--accept 23BR` loads it with
+    what the record shows.
+  - *with a new calculation*. A difference here is listed and does not stop it.
+    It is what the saved result protects from.
+- **An event that has an official result is left alone**, so it can run again.
+- **It says which formula engine each side used.** The record was made with
+  `eval`. When the app uses `safe`, run the trial a second time with
+  `-e FORMULA_ENGINE=eval`: a difference that goes away comes from the engine.
+
+What is saved is the record's text. v6.1 did not say everything that format 1
+has, and this comes from the app: the state of the prova, whether an awards list
+is published and when it changed, and the car of each winner where the list does
+not show it. **A race comes from the app**, once it says the same as the record,
+also with `--accept`: the record has the public answer, and not the feed.
+
+## Runbook: loading the old events
+
+After [the tables and the new code](#runbook) are on the server, and with the
+newest record of v6.1. Same `dc`, from `baja-infra/`. No event changes, and the
+public sees no difference.
+
+**1. Back up**, as in [that runbook](notas.md#runbook-1-saving-and-recalculating)'s
+step 1.
+
+**2. Put the record in the container.** `R` is its folder, for example
+`R=/home/baja/registro-v6.1/2026-12-30`:
+
+```
+dc exec baja-app rm -rf /tmp/registro
+dc cp "$R" baja-app:/tmp/registro
+```
+
+**3. The trial.** It saves nothing:
+
+```
+dc exec -T baja-app php scripts/resultado-oficial-carregar.php --record /tmp/registro > "$R-trial.txt"; echo "code $?"
+head -2 "$R-trial.txt"; tail -8 "$R-trial.txt"
+```
+
+Expected: `A TRIAL: nothing is saved`, the two engines, and `code 0`, with every
+finished event with results under `Would be loaded`.
+
+| Code | What to do |
+|---|---|
+| 1 | Some are under `NOT LOADED`. The file says why. Decide each one before going on: correct the event, or `--accept` it |
+| 2 | It stopped. The message names the text of the record. Nothing was done |
+
+Read what is under `A new calculation would give` too. It does not stop the
+loading, but correcting one of those events later changes those values.
+
+**4. Load:**
+
+```
+dc exec -T baja-app php scripts/resultado-oficial-carregar.php --record /tmp/registro --apply | tail -8
+```
+
+Expected: the same events, now under `Loaded now`.
+
+**5. Check, and clean up:**
+
+```
+dc exec -T baja-app php scripts/resultado-oficial.php --check | tail -4
+dc exec baja-app rm -rf /tmp/registro
+```
+
+Expected: `0 of them to look at`.
+
+**Going back.** Nothing reads the saved results yet. To load an event again,
+delete its version first, in the database: `DELETE FROM resultado_oficial WHERE
+evento_id = '23BR' AND tipo = 'carga'`.
 
 ## Runbook
 
@@ -149,6 +237,7 @@ so leave them. While they are empty, nothing else is needed.
 | Every event of the development database: what is saved is what the API answers | `baja-php/tests/ResultadoOficial/Db/SeedEventsTest.php` |
 | What the check finds and what it does not count, altered versions, the instant, saving, deleting | `baja-php/tests/ResultadoOficial/Db/OneEventTest.php` |
 | A lap-counted race | `baja-php/tests/ResultadoOficial/Db/RaceTest.php` |
+| Loading the old events, what stops it, running it twice | `baja-php/tests/ResultadoOficial/Db/LoadingTest.php`, `baja-php/tests/Unit/ResultadoOficial/LoadingTest.php` |
 | The migration, there and back | `baja-php/tests/ResultadoOficial/Db/OfficialResultMigrationTest.php` |
 | Every format still opens | `baja-php/tests/Unit/ResultadoOficial/FormatsTest.php` |
 | What counts as a difference | `baja-php/tests/Unit/ResultadoOficial/ComparisonTest.php` |

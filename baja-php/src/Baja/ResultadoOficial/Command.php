@@ -4,12 +4,9 @@ declare(strict_types=1);
 namespace Baja\ResultadoOficial;
 
 use Baja\Evento\EventCode;
-use Baja\ResultsSnapshot\Capture\ChildProcess;
-use Baja\ResultsSnapshot\Capture\ErrorText;
-use Baja\ResultsSnapshot\Capture\ProcessPool;
+use Baja\Formula\FormulaEngines;
 use PDO;
 use Propel\Runtime\Propel;
-use RuntimeException;
 use Throwable;
 
 /** scripts/resultado-oficial.php, minus the wiring. It only reads. */
@@ -90,9 +87,13 @@ final class Command
         }
 
         $failed = 0;
-        foreach ($this->checkEach($toCheck, $jobs) as $check) {
+        $engine = FormulaEngines::answering();
+        if ($toCheck !== []) {
+            $this->say('Calculated now with the formula engine "' . $engine . "\".\n");
+        }
+        foreach (EachEvent::run($this->projectRoot, array_map(static fn(string $eventId): EventCheck => new EventCheck($eventId), $toCheck), $jobs) as $check) {
             $failed += $check->failed() ? 1 : 0;
-            $this->report($check);
+            $this->report($check, $engine);
         }
         $this->say(($toCheck === [] ? '' : "\n") . count($toCheck) . ' with an official result, ' . $failed . " of them to look at.\n");
         if ($withoutCopy !== []) {
@@ -104,49 +105,7 @@ final class Command
         return $failed > 0 ? self::DIFFERENT : self::OK;
     }
 
-    /**
-     * @param list<string> $eventIds
-     * @return list<EventCheck> in the same order
-     */
-    private function checkEach(array $eventIds, int $jobs): array
-    {
-        $workDir = sys_get_temp_dir() . '/resultado-oficial-check-' . getmypid() . '-' . bin2hex(random_bytes(4));
-        if (!mkdir($workDir, 0700)) {
-            throw new RuntimeException('Could not create ' . $workDir);
-        }
-        $children = [];
-        $checks = [];
-        foreach ($eventIds as $eventId) {
-            $children['e' . $eventId] = new ChildProcess(
-                arguments: [$this->projectRoot . '/scripts/resultado-oficial/check-event.php', $eventId],
-                environment: ['REDIRECT_EVENT' => $eventId, 'SKIP_AUTH' => '1', 'ENV' => 'prod'],
-                workingDirectory: $this->projectRoot,
-                resultFile: $workDir . '/' . $eventId . '.json',
-                stderrFile: $workDir . '/' . $eventId . '.err',
-            );
-            $checks['e' . $eventId] = new EventCheck($eventId);
-        }
-        try {
-            (new ProcessPool($jobs))->run($children, function (string $key, int $exitCode) use ($children, &$checks): void {
-                $answer = json_decode((string) @file_get_contents($children[$key]->resultFile), true);
-                $check = is_string($answer['check'] ?? null) ? unserialize(base64_decode($answer['check'])) : $checks[$key];
-                if (is_array($answer['fatal'] ?? null)) {
-                    $check->error = (new ErrorText($this->projectRoot))->error($answer['fatal']);
-                } elseif (!is_array($answer) || $exitCode !== 0) {
-                    $check->error = 'The process ended with code ' . $exitCode . ': ' . trim((string) @file_get_contents($children[$key]->stderrFile));
-                }
-                $checks[$key] = $check;
-            });
-        } finally {
-            foreach (glob($workDir . '/*') ?: [] as $file) {
-                unlink($file);
-            }
-            rmdir($workDir);
-        }
-        return array_values($checks);
-    }
-
-    private function report(EventCheck $check): void
+    private function report(EventCheck $check, string $engine): void
     {
         $this->say($check->eventId . '  version ' . ($check->version ?? '?') . ': ' . ($check->failed() ? 'LOOK AT IT' : 'the same') . "\n");
         if ($check->error !== null) {
@@ -161,24 +120,14 @@ final class Command
         foreach ($check->lostRaces as $provaId) {
             $this->say('  The lap count of ' . $provaId . " is not in Redis now; its saved race was not compared. The review page brings it back.\n");
         }
-        $this->differences('The event, or how its tables are made, changed (saved -> now)', $check->stored ?? []);
-        $this->differences('Another calculation gives something else (saved -> calculated)', $check->recalculated ?? []);
-    }
-
-    /** @param list<Difference> $differences */
-    private function differences(string $title, array $differences): void
-    {
-        if ($differences === []) {
-            return;
+        if ($check->engine !== null && $check->engine !== $engine && [...$check->stored ?? [], ...$check->recalculated ?? []] !== []) {
+            $this->say('  Saved with the formula engine "' . $check->engine . "\".\n");
         }
-        $this->say('  ' . $title . ":\n");
-        foreach (DifferenceKind::cases() as $kind) {
-            foreach ($differences as $difference) {
-                if ($difference->kind === $kind) {
-                    $this->say(sprintf("    %-10s  %s  %s\n", $kind->value, $difference->item, $difference->what));
-                }
-            }
+        if ($check->known > 0) {
+            $this->say('  ' . $check->known . " differences known since it was loaded, not listed.\n");
         }
+        $this->say(Difference::report('The event, or how its tables are made, changed (saved -> now)', $check->stored ?? []));
+        $this->say(Difference::report('Another calculation gives something else (saved -> calculated)', $check->recalculated ?? []));
     }
 
     /**

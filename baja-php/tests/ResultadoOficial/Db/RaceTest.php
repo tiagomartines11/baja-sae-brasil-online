@@ -12,11 +12,13 @@ use Baja\Contagem\Service\RedisClient;
 use Baja\Contagem\Service\SnapshotStore;
 use Baja\ResultadoOficial\EventCheck;
 use Baja\ResultadoOficial\FrozenView;
+use Baja\ResultadoOficial\Loading\EventLoad;
 use Baja\ResultadoOficial\OfficialResults;
 use Baja\ResultadoOficial\Picture;
 use Baja\ResultadoOficial\Reader;
 use Baja\ResultadoOficial\VersionKind;
 use Baja\Tests\Contagem\Db\DbTestCase;
+use Baja\Tests\Support\MadeUpRecord;
 
 /** A lap-counted race, which is not in the database but in Redis: saved when it is over, on the made-up event 00NE. */
 final class RaceTest extends DbTestCase
@@ -99,5 +101,34 @@ final class RaceTest extends DbTestCase
         $check->run();
         $this->assertContains('car ' . self::CAR_B . ', laps: 2 -> 3', array_column($check->stored, 'what'));
         $this->assertTrue($check->failed());
+    }
+
+    /** The record has the answer of corrida.php. What is saved is the feed, when it says the same. */
+    public function testARaceIsLoadedFromTheAppWhenItIsTheRecords(): void
+    {
+        $record = MadeUpRecord::of([self::EVENTO_ID]);
+        try {
+            $load = static function () use ($record): EventLoad {
+                $work = new EventLoad(self::EVENTO_ID, $record->folder, true, false);
+                $work->run();
+                return $work;
+            };
+            $file = 'api/' . self::EVENTO_ID . '.corrida.' . self::PROVA_ID . '.json';
+            $answer = $record->read($file);
+            $record->write($file, str_replace('"laps":3', '"laps":4', $answer));
+            $this->assertSame('The app shows something else than the record.', $load()->held);
+            $record->write($file, $answer);
+
+            $snapshot = (new SnapshotStore($this->prova))->get();
+            (new SnapshotStore($this->prova))->clear();
+            $this->assertStringContainsString('is not in Redis now', (string) $load()->error);
+            (new SnapshotStore($this->prova))->put($snapshot, 1000);
+
+            $this->assertTrue($load()->isGood());
+            $saved = OfficialResults::forApp()->latest(self::EVENTO_ID)->items[self::KEY];
+            $this->assertSame(json_decode($answer, true)['cars'], Reader::race($saved, Clock::nowMs())['cars']);
+        } finally {
+            $record->remove();
+        }
     }
 }

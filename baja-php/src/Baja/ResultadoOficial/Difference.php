@@ -14,6 +14,35 @@ final class Difference
     ) {
     }
 
+    /** @param list<self> $differences */
+    public static function anyResult(array $differences): bool
+    {
+        foreach ($differences as $difference) {
+            if ($difference->kind === DifferenceKind::Result) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * For a report: a line for each, the ones that matter first.
+     *
+     * @param list<self> $differences
+     */
+    public static function report(string $title, array $differences): string
+    {
+        $text = $differences === [] ? '' : '  ' . $title . ":\n";
+        foreach (DifferenceKind::cases() as $kind) {
+            foreach ($differences as $difference) {
+                if ($difference->kind === $kind) {
+                    $text .= sprintf("    %-10s  %s  %s\n", $kind->value, $difference->item, $difference->what);
+                }
+            }
+        }
+        return $text;
+    }
+
     /** What the reader sees of a value: short, and on one line. */
     public static function show(mixed $value): string
     {
