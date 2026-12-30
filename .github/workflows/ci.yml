@@ -217,7 +217,11 @@ jobs:
       # Its database tests (upload endpoint, score publishing, counter
       # links, review) need MySQL, Redis and the web server: they run in the
       # app-api job, "PHPUnit (lap counting, database)".
+      #
+      # CONTAGEM_PERF_LOG prints how long the engine took (PerformanceTest).
       - name: PHPUnit (lap counting engine)
+        env:
+          CONTAGEM_PERF_LOG: 1
         run: vendor/bin/phpunit --testsuite engine
 
       # Small helpers from the rest of the site, e.g. the judge pages. Also
