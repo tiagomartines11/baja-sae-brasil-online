@@ -439,8 +439,8 @@ nothing in it is written.
 A volunteer sends one photo, in the profile. We keep it square, in two sizes: up
 to 1200 px, about 250 KB, and 256 px for lists, about 20 KB. The file they sent
 is not kept, and neither is what the phone had written in it, such as the place.
-The server takes files of up to 2 MB and 4 megapixels; the page makes the photo
-smaller before sending it. At most two are opened at the same moment, and the
+The page makes the photo smaller before sending it: 700 KB at most, because a
+whole request has up to 1 MB. The server takes up to 4 megapixels. At most two are opened at the same moment, and the
 others wait for some seconds.
 
 **Who sees it:** the person; HR; and, once the result is published and until the
@@ -2710,7 +2710,8 @@ dados    codigo      null: no photo
 ```
 
 - `salvar()` takes the content of the file, not its name or type. JPEG, PNG or WebP,
-  up to 2 MB and 12 million pixels, and at least 256 px on each side. Phones make larger ones, so
+  up to 2 MB and 4 million pixels, and at least 256 px on each side. In the app the whole
+  request has up to 1 MB (`BodySize`), so about 750 KB for the file. Phones make larger ones, so
   **the page should make it smaller, and cut the square, before sending it**: 1200 px is
   enough. The server cuts the middle of what is not square, and turns a photo that
   the phone kept on its side. What is refused: `RespostasInvalidas`, key `foto`.
