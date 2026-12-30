@@ -151,7 +151,7 @@ final class RegistrationView
             'duplicates' => !$shown->toHr ? null : [
                 'pairs' => array_map(static function (array $pair) use ($services, $person): array {
                     $other = $pair['pessoas'][0] === $person ? $pair['pessoas'][1] : $pair['pessoas'][0];
-                    return ['id' => $pair['par'], 'name' => $services->pessoas->nome($other), 'signs' => $pair['sinais']];
+                    return ['id' => $pair['par'], 'name' => $services->pessoas->nome($other), 'signs' => $pair['sinais'], 'waiting_since' => VolunteerArea::moment($pair['espera_desde'])];
                 }, $record['duplicatas']['pares']),
                 // Of people this user may not see: only how many.
                 'hidden' => $record['duplicatas']['de_outros'],

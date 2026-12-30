@@ -50,7 +50,7 @@ final class ContasTest extends InscricaoDbTestCase
         $this->s->pessoas->adicionarEmail($bia, 'bia@exemplo.invalid');
         $segredo = $this->link('bia@exemplo.invalid');
         [$caio, $daBia] = [self::conta(21, 'caio'), self::conta(20, 'bia', email: 'outro@exemplo.invalid')];
-        $this->assertSame(['finalidade' => 'conta', 'ja_conectada' => false, 'campanha' => null, 'primeiro_nome' => 'Bia'], $this->s->contas->lerLink($segredo, $caio));
+        $this->assertSame(['finalidade' => 'conta', 'ja_conectada' => false, 'tem_cadastro' => false, 'campanha' => null, 'primeiro_nome' => 'Bia'], $this->s->contas->lerLink($segredo, $caio));
         $this->assertNull($this->s->pessoas->contaForum($bia));
         $this->assertNull($this->s->contas->lerLink(str_repeat('x', 43), $caio));
 

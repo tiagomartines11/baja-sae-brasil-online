@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Voluntario\Email;
 
 use Baja\Pessoa\Banco;
+use Baja\Pessoa\ConfirmacaoUniao;
 use Baja\Pessoa\EmailsPessoa;
 use Baja\Pessoa\Links;
 use Baja\Pessoa\Pessoas;
@@ -38,7 +39,7 @@ final class Mensagens
     public const PAGINA_INICIAL = '/voluntarios';
     public const PAGINA_EMAIL = '/perfil/email';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas, private ConfirmacaoUniao $confirmacao)
     {
     }
 
@@ -51,8 +52,14 @@ final class Mensagens
         $registros = $this->pessoas->registros((int) $linha['pessoa_id']);
         $pessoaId = $registros[0];
         $modelo = $this->banco->linha('SELECT codigo, programa_id FROM voluntario_email_modelo WHERE modelo_id = ?', [$linha['modelo_id']]);
+        // A link about two records that may be one: the pair says where it goes now, if it still waits.
+        $doPar = $this->confirmacao->destino($linha['chave']);
+        if ($doPar === null) {
+            return 'par_nao_espera';
+        }
         // The address must still be this person's: two records joined by mistake may have been separated since.
         $email = match (true) {
+            $doPar !== false => $doPar,
             // It was this person's until HR corrected it, and the message is about that. The queue's key says which correction.
             $modelo['codigo'] === Modelos::EMAIL_CORRIGIDO => $this->banco->linha(
                 'SELECT NULL AS email_id, email_antigo AS email FROM pessoa_email_correcao WHERE correcao_id = ? AND email_antigo IS NOT NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')',
@@ -97,7 +104,7 @@ final class Mensagens
                 $valores['fecha_em'] = $campanha['fecha_em'] === null ? '' : date('d/m/Y', strtotime($campanha['fecha_em']));
                 break;
             case Modelos::LINK_CONTA:
-                if ($this->pessoas->contaForum($pessoaId) !== null) {
+                if ($doPar === false && $this->pessoas->contaForum($pessoaId) !== null) {
                     return 'ja_tem_conta';
                 }
                 $this->links->cancelarDe($registros, Links::CONTA); // Only the newest one works.

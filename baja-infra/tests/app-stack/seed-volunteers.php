@@ -480,8 +480,10 @@ foreach (['celular', 'computador'] as $device) {
     $s->ficha->darAssento($wrongly, $s->cadastros->idDoCodigo('comite', PROGRAM, 'nacional'), $s->cadastros->idDoCodigo('comite_funcao', PROGRAM, 'coordenador'), $day('-1 year'), null, null);
     $signUp($wrongly);
     $waiting('excecao', 'Edu Excetuado');
+    // Rita is in an old spreadsheet, and arrives again with a forum account. She opens the invitation sent to her old address.
+    $told[$device]['joins'] = $link($onFile("Rita Repetida de $device", "rita-antiga-$device@exemplo.invalid"), 'convite');
     // Two pairs who may be one person. And somebody who can only work on the last day.
-    foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
+    foreach (['repetida1' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));
     }
     // Three who signed up for the event whose selection HR prepares. Then it closes.

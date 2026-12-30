@@ -346,6 +346,22 @@ final class Pessoas
     }
 
     /**
+     * Something about these records changed, such as the account: what HR
+     * decided about them and still waits for the person (ConfirmacaoUniao)
+     * is forgotten. Those pairs are on HR's list again.
+     *
+     * @param int[] $registros
+     */
+    public function naoEsperar(array $registros): void
+    {
+        $em = Banco::marcas($registros);
+        $this->banco->executar(
+            "UPDATE pessoa_duplicata SET espera_decisao = NULL, espera_fica_id = NULL, espera_conta = NULL, espera_por = NULL, espera_em = NULL WHERE espera_conta IS NOT NULL AND (pessoa_a_id IN ($em) OR pessoa_b_id IN ($em))",
+            [...$registros, ...$registros]
+        );
+    }
+
+    /**
      * The pairs already listed between two people, whichever records they are about.
      *
      * @param int[] $umas   every record of one of them

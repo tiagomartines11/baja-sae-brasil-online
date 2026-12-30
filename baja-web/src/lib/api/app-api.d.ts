@@ -963,7 +963,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Connects the account to the person a link was e-mailed to */
+        /** Connects the account to the person a link was e-mailed to. If the account already has another record, confirms that both are the same person */
         post: operations["volunteerUseLink"];
         delete?: never;
         options?: never;
@@ -2219,6 +2219,57 @@ export interface paths {
         put?: never;
         /** The same person, or two people */
         post: operations["decideDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/send-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Another link for a pair that waits for the person */
+        post: operations["sendDuplicateLinkAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/correct-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The address of the record that gets the link is old: another one takes its place, and the link goes there */
+        post: operations["correctDuplicateEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/give-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nobody is waited for any more: the link stops working, and the pair is to be decided again */
+        post: operations["giveUpDuplicate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6834,6 +6885,11 @@ export interface components {
             registration_id: number | null;
             has_cpf: boolean;
             has_account: boolean;
+            /** @description If this record stays, the person has to confirm it: a forum account would read a record it did not have. Null: joined at once */
+            asks_person: null | {
+                /** @description Where the link goes. Null: that record has no address */
+                email: string | null;
+            };
             /** @description What is on file, in words. The CPF is masked */
             says: {
                 nickname: string[];
@@ -7029,6 +7085,8 @@ export interface components {
                     id: number;
                     name: string;
                     signs: string[];
+                    /** @description As in GET /duplicates */
+                    waiting_since: string | null;
                 }[];
                 /** @description Pairs with somebody this user may not see */
                 hidden: number;
@@ -9837,6 +9895,8 @@ export interface operations {
                         first_name: string;
                         /** @description To this same account: nothing to ask */
                         already_connected: boolean;
+                        /** @description This account already has a record, so "it is me" is about joining the two */
+                        has_record: boolean;
                         event_name: string | null;
                     };
                 };
@@ -9871,6 +9931,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         first_name: string;
+                        /** @description Confirmed, and the two records are joined only if HR decides so. Until then nothing is different */
+                        waits_for_hr: boolean;
                     };
                 };
             };
@@ -12622,6 +12684,8 @@ export interface operations {
                             id: number;
                             names: string[];
                             signs: string[];
+                            /** @description HR said that they are one person, and the person has not confirmed it yet */
+                            waiting_since: string | null;
                         }[];
                         /** @description Pairs with somebody this user may not see */
                         hidden: number;
@@ -12653,6 +12717,26 @@ export interface operations {
                     "application/json": {
                         id: number;
                         signs: string[];
+                        /** @description One sign is the CPF, and the number of at least one of them was only typed */
+                        cpf_not_checked: boolean;
+                        /** @description HR said that they are one person, and the person has to confirm it. Null: nobody is waited for */
+                        waiting: null | {
+                            since: string;
+                            /** @description Who decided */
+                            by: string | null;
+                            /** @description The code of the record that stays */
+                            stays: string;
+                            /** @description Where the link goes. Null: that record has no address */
+                            email: string | null;
+                            /**
+                             * @description Of the last link
+                             * @enum {unknown}
+                             */
+                            state: "no_address" | "queued" | "sent" | "not_sent" | "expired";
+                            valid_until: string | null;
+                            /** @description The link has to be opened with the account of the record that stays */
+                            both_have_accounts: boolean;
+                        };
                         /** @description Whether this user may decide about both people */
                         may_decide: boolean;
                         records: components["schemas"]["ComparedRecord"][];
@@ -12699,6 +12783,121 @@ export interface operations {
                     "application/json": {
                         /** @enum {unknown} */
                         decision: "same" | "same_wrong_cpf" | "different";
+                        /** @description Not joined yet: the person has to confirm it */
+                        waits_for_person: boolean;
+                        /** @description What one of them had kept for the next event was deleted: they are asked again */
+                        kept_answers_deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendDuplicateLinkAgain: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                };
+            };
+        };
+        responses: {
+            /** @description At most 3 to one address in 24 hours. Already proved meanwhile: the two are joined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        waits_for_person: boolean;
+                        kept_answers_deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    correctDuplicateEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                    email: string;
+                    /** @description Only HR reads it */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description With the rules of registration/correct-email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        waits_for_person: boolean;
+                        kept_answers_deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveUpDuplicate: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 409 not_possible_now when the pair does not wait */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        given_up: true;
                     };
                 };
             };

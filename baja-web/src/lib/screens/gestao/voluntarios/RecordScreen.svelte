@@ -116,7 +116,7 @@
 					{#if data.duplicates !== null && (data.duplicates.pairs.length > 0 || data.duplicates.hidden > 0)}
 						<h2>Pode ser a mesma pessoa que</h2>
 						<ul>
-							{#each data.duplicates.pairs as pair, index (index)}<li><a href={pairAddress(program.id, pair.id)}>{pair.name}</a> ({signsLine(pair.signs)})</li>{/each}
+							{#each data.duplicates.pairs as pair, index (index)}<li><a href={pairAddress(program.id, pair.id)}>{pair.name}</a> ({signsLine(pair.signs)}){#if pair.waiting_since !== null}. Esperando a pessoa confirmar desde {momentLabel(pair.waiting_since)}{/if}</li>{/each}
 							{#if data.duplicates.hidden > 0}<li>{data.duplicates.hidden === 1 ? 'Uma pessoa' : `${data.duplicates.hidden} pessoas`} {above === null ? 'de outro programa, que você não pode ver' : `que não é deste regional. Quem decide é o RH da ${above.name}`}</li>{/if}
 						</ul>
 					{/if}
@@ -306,7 +306,15 @@
 			{#if open === 'identity'}
 				<IdentityDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'email'}
-				<EmailDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+				<EmailDialog
+					name={data.name}
+					current={data.emails[0] ?? null}
+					send={async (change) => {
+						await session.send('POST', `${API}/registration/correct-email?prog=${program.id}`, { id: data.id, ...change });
+						screen.reload();
+					}}
+					onclose={closed}
+				/>
 			{:else if open === 'relation'}
 				<EvaluateDialog {program} item={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'name'}

@@ -2,7 +2,7 @@
  * What HR reads for each of the API's words. The API keeps those of
  * docs/voluntarios.md; people read these.
  */
-import type { components } from '#lib/api/app-api.d.ts';
+import type { components, paths } from '#lib/api/app-api.d.ts';
 import type { FlagKind } from '#lib/screens/resultados/labels.ts';
 import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
 import { activityName } from '#lib/screens/perfil/history.ts';
@@ -160,8 +160,20 @@ export function ranksOf(items: RegistrationItem[]): string[] {
 	return [...counts].map(([rank, count]) => `${rank}: ${count} ${count === 1 ? 'pessoa' : 'pessoas'}`);
 }
 
-/** "mesmo nome, mesmo e-mail" */
-export const signsLine = (signs: string[]) => signs.map((sign) => SIGN[sign] ?? sign).join(', ');
+/** "mesmo nome, mesmo e-mail". A CPF that somebody only typed says less than one HR checked, so the line says so. */
+export const signsLine = (signs: string[], isCpfUnchecked = false) =>
+	signs.map((sign) => `${SIGN[sign] ?? sign}${sign === 'cpf' && isCpfUnchecked ? ' (só digitado, ninguém conferiu)' : ''}`).join(', ');
+
+export type WaitingPair = NonNullable<Pair['waiting']>;
+export type Pair = paths['/api/app/manage/volunteers/duplicate']['get']['responses']['200']['content']['application/json'];
+/** What became of the last link of a pair that waits for the person. "name" is whose record it is about. */
+export function linkLine({ state, email, valid_until }: WaitingPair, name: string): string {
+	if (state === 'no_address' || email === null) return `O cadastro de ${name} não tem e-mail para receber o link. Escreva um em "Corrigir o e-mail".`;
+	if (state === 'queued') return `O link vai para ${email} em instantes.`;
+	if (state === 'sent') return `O link foi para ${email}${valid_until === null ? '' : ` e vale até ${momentLabel(valid_until)}`}.`;
+	if (state === 'not_sent') return `Não foi possível mandar o link para ${email}. Confira se o e-mail está certo.`;
+	return `O link que foi para ${email} venceu. Mande outro.`;
+}
 
 /** The e-mails, by the code of their text. */
 export const EMAIL: Record<string, string> = {

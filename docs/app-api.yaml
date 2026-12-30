@@ -1603,15 +1603,16 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [first_name, already_connected, event_name]
+                required: [first_name, already_connected, has_record, event_name]
                 properties:
                   first_name: { type: string }
                   already_connected: { type: boolean, description: 'To this same account: nothing to ask' }
+                  has_record: { type: boolean, description: 'This account already has a record, so "it is me" is about joining the two' }
                   event_name: { type: [string, 'null'] }
         default: { $ref: '#/components/responses/Error' }
   /api/app/volunteer/use-link:
     post:
-      summary: Connects the account to the person a link was e-mailed to
+      summary: 'Connects the account to the person a link was e-mailed to. If the account already has another record, confirms that both are the same person'
       operationId: volunteerUseLink
       x-access: forum_account
       parameters:
@@ -1634,9 +1635,10 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [first_name]
+                required: [first_name, waits_for_hr]
                 properties:
                   first_name: { type: string }
+                  waits_for_hr: { type: boolean, description: 'Confirmed, and the two records are joined only if HR decides so. Until then nothing is different' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/volunteer/stop:
     post:
@@ -3766,11 +3768,12 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [id, names, signs]
+                      required: [id, names, signs, waiting_since]
                       properties:
                         id: { type: integer }
                         names: { type: array, items: { type: string }, minItems: 2, maxItems: 2 }
                         signs: { type: array, items: { type: string } }
+                        waiting_since: { type: [string, 'null'], description: 'HR said that they are one person, and the person has not confirmed it yet' }
                   hidden: { type: integer, description: 'Pairs with somebody this user may not see' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/duplicate:
@@ -3789,10 +3792,26 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [id, signs, may_decide, records]
+                required: [id, signs, cpf_not_checked, waiting, may_decide, records]
                 properties:
                   id: { type: integer }
                   signs: { type: array, items: { type: string } }
+                  cpf_not_checked: { type: boolean, description: 'One sign is the CPF, and the number of at least one of them was only typed' }
+                  waiting:
+                    description: 'HR said that they are one person, and the person has to confirm it. Null: nobody is waited for'
+                    oneOf:
+                      - { type: 'null' }
+                      - type: object
+                        additionalProperties: false
+                        required: [since, by, stays, email, state, valid_until, both_have_accounts]
+                        properties:
+                          since: { type: string }
+                          by: { type: [string, 'null'], description: Who decided }
+                          stays: { type: string, description: The code of the record that stays }
+                          email: { type: [string, 'null'], description: 'Where the link goes. Null: that record has no address' }
+                          state: { enum: [no_address, queued, sent, not_sent, expired], description: 'Of the last link' }
+                          valid_until: { type: [string, 'null'] }
+                          both_have_accounts: { type: boolean, description: 'The link has to be opened with the account of the record that stays' }
                   may_decide: { type: boolean, description: Whether this user may decide about both people }
                   records: { type: array, minItems: 2, maxItems: 2, items: { $ref: '#/components/schemas/ComparedRecord' } }
         default: { $ref: '#/components/responses/Error' }
@@ -3824,9 +3843,105 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [decision]
+                required: [decision, waits_for_person, kept_answers_deleted]
                 properties:
                   decision: { enum: [same, same_wrong_cpf, different] }
+                  waits_for_person: { type: boolean, description: 'Not joined yet: the person has to confirm it' }
+                  kept_answers_deleted: { type: boolean, description: 'What one of them had kept for the next event was deleted: they are asked again' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicate/send-again:
+    post:
+      summary: 'Another link for a pair that waits for the person'
+      operationId: sendDuplicateLinkAgain
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pair]
+              properties:
+                pair: { type: integer }
+      responses:
+        '200':
+          description: 'At most 3 to one address in 24 hours. Already proved meanwhile: the two are joined'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [waits_for_person, kept_answers_deleted]
+                properties:
+                  waits_for_person: { type: boolean }
+                  kept_answers_deleted: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicate/correct-email:
+    post:
+      summary: 'The address of the record that gets the link is old: another one takes its place, and the link goes there'
+      operationId: correctDuplicateEmail
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pair, email, reason]
+              properties:
+                pair: { type: integer }
+                email: { type: string, minLength: 1, maxLength: 200 }
+                reason: { type: string, minLength: 1, maxLength: 500, description: Only HR reads it }
+      responses:
+        '200':
+          description: 'With the rules of registration/correct-email'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [waits_for_person, kept_answers_deleted]
+                properties:
+                  waits_for_person: { type: boolean }
+                  kept_answers_deleted: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/duplicate/give-up:
+    post:
+      summary: 'Nobody is waited for any more: the link stops working, and the pair is to be decided again'
+      operationId: giveUpDuplicate
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pair]
+              properties:
+                pair: { type: integer }
+      responses:
+        '200':
+          description: '409 not_possible_now when the pair does not wait'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [given_up]
+                properties:
+                  given_up: { const: true }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/rounds:
     get:
@@ -9643,13 +9758,22 @@ components:
     ComparedRecord:
       type: object
       additionalProperties: false
-      required: [code, names, registration_id, has_cpf, has_account, says]
+      required: [code, names, registration_id, has_cpf, has_account, asks_person, says]
       properties:
         code: { type: string }
         names: { type: array, items: { type: string }, minItems: 1 }
         registration_id: { type: [integer, 'null'] }
         has_cpf: { type: boolean }
         has_account: { type: boolean }
+        asks_person:
+          description: 'If this record stays, the person has to confirm it: a forum account would read a record it did not have. Null: joined at once'
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: [string, 'null'], description: 'Where the link goes. Null: that record has no address' }
         says:
           type: object
           description: 'What is on file, in words. The CPF is masked'
@@ -9920,11 +10044,12 @@ components:
                   items:
                     type: object
                     additionalProperties: false
-                    required: [id, name, signs]
+                    required: [id, name, signs, waiting_since]
                     properties:
                       id: { type: integer, description: The pair }
                       name: { type: string }
                       signs: { type: array, items: { type: string } }
+                      waiting_since: { type: [string, 'null'], description: 'As in GET /duplicates' }
                 hidden: { type: integer, description: Pairs with somebody this user may not see }
     RelationResult:
       description: What HR decided about a relation with a team. Never for the person's page

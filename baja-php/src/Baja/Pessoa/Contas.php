@@ -172,20 +172,26 @@ final class Contas
      * Only for somebody signed in to the forum: that is why it takes the
      * account. It never tells more about the person than the first name.
      *
-     * @return array{finalidade: string, ja_conectada: bool, campanha: array{campanha_id: int, codigo: string, nome: string}|null, primeiro_nome: string}|null
+     * @return array{finalidade: string, ja_conectada: bool, tem_cadastro: bool, campanha: array{campanha_id: int, codigo: string, nome: string}|null, primeiro_nome: string}|null
      *         finalidade: Links::CONVITE or CONTA; ja_conectada: this account is already this person's, so there is nothing to ask.
+     *         tem_cadastro: this account has another record, so saying "it is me" is about joining the two
      *         Null: the link does not work, whatever the reason
      */
     public function lerLink(#[\SensitiveParameter] string $segredo, ContaForum $conta): ?array
     {
         $link = $this->links->ler($segredo);
-        $ja = $link !== null && $this->pessoas->contaForum((int) $link['pessoa_id']) === $conta->id;
-        if ($link === null || (!$ja && (!$this->links->vale($link) || $this->separada($this->pessoas->registros((int) $link['pessoa_id']), $conta->id)))) {
+        if ($link === null) {
+            return null;
+        }
+        $ja = $this->pessoas->contaForum((int) $link['pessoa_id']) === $conta->id;
+        $temCadastro = $this->pessoas->porConta($conta->id) !== null;
+        $vale = $this->links->vale($link) || ($temCadastro && $this->links->abertoPor($link, $conta->id));
+        if (!$ja && (!$vale || $this->separada($this->pessoas->registros((int) $link['pessoa_id']), $conta->id))) {
             return null;
         }
         $campanha = $link['campanha_id'] === null ? null : $this->banco->linha('SELECT campanha_id, codigo, nome FROM voluntario_campanha WHERE campanha_id = ?', [$link['campanha_id']]);
         return [
-            'finalidade' => $link['finalidade'], 'ja_conectada' => $ja,
+            'finalidade' => $link['finalidade'], 'ja_conectada' => $ja, 'tem_cadastro' => $temCadastro,
             'campanha' => $campanha === null ? null : ['campanha_id' => (int) $campanha['campanha_id']] + $campanha,
             'primeiro_nome' => explode(' ', $this->pessoas->nome($this->pessoas->sobrevivente((int) $link['pessoa_id'])))[0],
         ];
@@ -193,6 +199,11 @@ final class Contas
 
     /**
      * The person opened the link we sent, signed in with this account.
+     *
+     * When the account already has another record, nothing is connected: the
+     * link is marked as opened by it, which is the proof that joining the two
+     * needs (ConfirmacaoUniao), and HR gets the pair. Duplicatas::usarLink()
+     * goes on from there, and is the one to call.
      *
      * @return int the person
      * @throws Recusado LINK_INVALIDO or CONTA_EM_USO
@@ -211,12 +222,14 @@ final class Contas
             if ($daPessoa === $conta->id) {
                 return $pessoaId; // Opened twice, or already connected in another way.
             }
-            if (!$this->links->vale($link) || $this->separada($registros, $conta->id)) {
+            $daConta = $this->pessoas->porConta($conta->id);
+            $vale = $this->links->vale($link);
+            if ($this->separada($registros, $conta->id) || (!$vale && !($daConta !== null && $this->links->abertoPor($link, $conta->id)))) {
                 return $invalido;
             }
-            $daConta = $this->pessoas->porConta($conta->id);
             if ($daConta !== null || $daPessoa !== null) {
-                if ($daConta !== null) {
+                if ($daConta !== null && $vale) {
+                    $this->links->marcarUsado((int) $link['link_id'], $conta->id);
                     $this->pessoas->apontarDuplicata($daConta, $pessoaId, ['email']);
                 }
                 return new Recusado(Recusado::CONTA_EM_USO, 'Não foi possível ligar esta conta do fórum por este link. O RH vai conferir.');
@@ -286,6 +299,7 @@ final class Contas
     {
         $this->banco->executar('UPDATE pessoa SET forum_user_id = NULL, atualizado_em = ? WHERE forum_user_id = ?', [$this->agora(), $conta]);
         $this->links->cancelarTodos($registros);
+        $this->pessoas->naoEsperar($registros);
         $this->anotar($registros[0], $acao, 'rh', $conta, $motivo, $autorId);
     }
 
@@ -298,6 +312,7 @@ final class Contas
         // Before atualizarEmail(), which makes the forum's address the main one.
         $mudanca = $this->anotar($pessoaId, 'conectada', $meio, $conta->id, null, null, $this->pessoas->emailPrincipal($pessoaId)['email_id'] ?? null);
         $this->links->cancelarTodos($this->pessoas->registros($pessoaId));
+        $this->pessoas->naoEsperar($this->pessoas->registros($pessoaId));
         if ($avisarEm !== null) {
             $this->fila->colocar("conta_ligada:$mudanca", Modelos::CONTA_LIGADA, $programaId, $pessoaId, ['email_id' => $avisarEm]);
         }

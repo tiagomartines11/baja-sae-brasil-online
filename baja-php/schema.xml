@@ -2369,6 +2369,11 @@
     <column name="decidido_por" phpName="DecididoPor" type="INTEGER"/>
     <column name="decidido_em" phpName="DecididoEm" type="TIMESTAMP" sqlType="DATETIME"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="espera_decisao" phpName="EsperaDecisao" type="VARCHAR" size="20" description="mesma or mesma-cpf-errado: what HR decided, while the person has not confirmed it. Empty: nobody is waited for"/>
+    <column name="espera_fica_id" phpName="EsperaFicaId" type="INTEGER" description="the record that stays"/>
+    <column name="espera_conta" phpName="EsperaConta" type="INTEGER" description="forum user id of the account that has to open the link"/>
+    <column name="espera_por" phpName="EsperaPor" type="INTEGER" description="who decided, empty when that login is deleted"/>
+    <column name="espera_em" phpName="EsperaEm" type="TIMESTAMP" sqlType="DATETIME"/>
     <foreign-key foreignTable="pessoa" name="pessoa_duplicata_pessoa_a_id" phpName="PessoaAIdRef" refPhpName="PessoaDuplicataPessoaAId" onDelete="CASCADE">
       <reference local="pessoa_a_id" foreign="pessoa_id"/>
     </foreign-key>
@@ -2377,6 +2382,12 @@
     </foreign-key>
     <foreign-key foreignTable="user" name="pessoa_duplicata_decidido_por" phpName="DecididoPorRef" refPhpName="PessoaDuplicataDecididoPor" onDelete="SETNULL">
       <reference local="decidido_por" foreign="user_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="pessoa" name="pessoa_duplicata_espera_fica_id" phpName="EsperaFicaIdRef" refPhpName="PessoaDuplicataEsperaFicaId" onDelete="CASCADE">
+      <reference local="espera_fica_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="pessoa_duplicata_espera_por" phpName="EsperaPorRef" refPhpName="PessoaDuplicataEsperaPor" onDelete="SETNULL">
+      <reference local="espera_por" foreign="user_id"/>
     </foreign-key>
     <unique name="pessoa_duplicata_pessoa_a_pessoa_b_unique">
       <unique-column name="pessoa_a_id"/>
@@ -2387,6 +2398,15 @@
     </index>
     <index name="pessoa_duplicata_decidido_por_idx">
       <index-column name="decidido_por"/>
+    </index>
+    <index name="pessoa_duplicata_espera_fica_id_idx">
+      <index-column name="espera_fica_id"/>
+    </index>
+    <index name="pessoa_duplicata_espera_conta_idx">
+      <index-column name="espera_conta"/>
+    </index>
+    <index name="pessoa_duplicata_espera_por_idx">
+      <index-column name="espera_por"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
