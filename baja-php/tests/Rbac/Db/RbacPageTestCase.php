@@ -30,7 +30,7 @@ abstract class RbacPageTestCase extends RbacDbTestCase
      */
     protected static function formToken(): string
     {
-        return hash_hmac('sha256', 'juiz', 'juiz-page-test-session');
+        return hash_hmac('sha256', 'juiz', md5('juiz-page-test-session'));
     }
 
     /** Opens /<event>/<page>?<query> as zzrbac_<user>. */

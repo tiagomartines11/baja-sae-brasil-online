@@ -62,7 +62,7 @@ final class FormulaErrorsTest extends TestCase
         $this->assertSame([
             'ValueError: max(): Argument #1 ($value) must contain at least one element',
             'DivisionByZeroError: Division by zero',
-            'ParseError: syntax error, unexpected token ";"',
+            'Baja\\Formula\\Syntax\\FormulaSyntaxError: unexpected end of the formula, at character 7',
         ], array_map(fn($error) => $error->message, $errors));
     }
 

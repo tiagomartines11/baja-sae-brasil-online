@@ -137,6 +137,28 @@ class RateLimiter
     }
 
     /**
+     * The endpoint a request is counted for, as /api/..., or null when it is
+     * not a request to the API.
+     *
+     * It is the script nginx chose to run (SCRIPT_NAME), so one endpoint has
+     * one bucket, however its address was typed.
+     *
+     * On the API's own address the script has no /api/ in front
+     * (BAJA_API_VHOST says so). It is added here, because the limits are
+     * chosen by that path.
+     *
+     * @param array<string, mixed> $server $_SERVER
+     */
+    public static function endpointOf(array $server): ?string
+    {
+        $script = (string)($server['SCRIPT_NAME'] ?? '');
+        if (!empty($server['BAJA_API_VHOST'])) {
+            return '/api' . $script;
+        }
+        return str_starts_with($script, '/api/') ? $script : null;
+    }
+
+    /**
      * Check if the current request should be rate limited.
      * Returns true if request is allowed, false if rate limited.
      *

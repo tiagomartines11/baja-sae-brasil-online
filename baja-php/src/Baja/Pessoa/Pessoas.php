@@ -165,8 +165,11 @@ final class Pessoas
         return $dados;
     }
 
-    /** @return bool false when the person already had this address */
-    public function adicionarEmail(int $pessoaId, #[\SensitiveParameter] string $email): bool
+    /**
+     * @param int|null $conta the forum account that brings it, when it is one
+     * @return bool false when the person already had this address
+     */
+    public function adicionarEmail(int $pessoaId, #[\SensitiveParameter] string $email, ?int $conta = null): bool
     {
         $email = self::email($email) ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'E-mail inválido.');
         $registros = $this->registros($pessoaId);
@@ -175,7 +178,7 @@ final class Pessoas
             return false;
         }
         $this->banco->inserir('pessoa_email', [
-            'pessoa_id' => $pessoaId, 'email' => $email, 'principal' => $tem === [], 'criado_em' => $this->agora(),
+            'pessoa_id' => $pessoaId, 'email' => $email, 'principal' => $tem === [], 'criado_em' => $this->agora(), 'trazido_por_conta' => $conta,
         ]);
         return true;
     }
@@ -340,6 +343,22 @@ final class Pessoas
             'pessoa_a_id' => $a, 'pessoa_b_id' => $b, 'sinais' => implode(',', $sinais), 'criado_em' => $this->agora(),
         ]);
         return true;
+    }
+
+    /**
+     * Something about these records changed, such as the account: what HR
+     * decided about them and still waits for the person (ConfirmacaoUniao)
+     * is forgotten. Those pairs are on HR's list again.
+     *
+     * @param int[] $registros
+     */
+    public function naoEsperar(array $registros): void
+    {
+        $em = Banco::marcas($registros);
+        $this->banco->executar(
+            "UPDATE pessoa_duplicata SET espera_decisao = NULL, espera_fica_id = NULL, espera_conta = NULL, espera_por = NULL, espera_em = NULL WHERE espera_conta IS NOT NULL AND (pessoa_a_id IN ($em) OR pessoa_b_id IN ($em))",
+            [...$registros, ...$registros]
+        );
     }
 
     /**

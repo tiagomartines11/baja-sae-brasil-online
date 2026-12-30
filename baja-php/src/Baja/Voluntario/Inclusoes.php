@@ -9,6 +9,7 @@ use Baja\Perfil\Entrada as Digitado;
 use Baja\Pessoa\AcessoPessoa;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\CofreCpf;
+use Baja\Pessoa\CorrecaoEmail;
 use Baja\Pessoa\CpfInformado;
 use Baja\Pessoa\FichaPessoa;
 use Baja\Pessoa\Links;
@@ -84,6 +85,7 @@ final class Inclusoes
         private Links $links,
         private Fila $fila,
         private MarcasInclusao $marcas,
+        private CorrecaoEmail $correcao,
         private Registro $registro,
     ) {
     }
@@ -175,14 +177,15 @@ final class Inclusoes
      *
      * Needs voluntario.manage, and voluntario.include_late or voluntario.approve.
      *
-     * @param string|null $email the address was typed wrong: write to this one instead. Only for a record that an inclusion made, and that nobody used yet
-     * @throws Recusado ESTADO: they did not enter this way, or completed it already, or one is on its way
+     * @param string|null $email the address was typed wrong: correct it, as on the person's page (CorrecaoEmail, with its rules), and write to this one
+     * @param string $motivo why the address changes. Required with $email
+     * @throws Recusado ESTADO: they did not enter this way, or completed it already, or one is on its way; and what CorrecaoEmail refuses
      * @throws RespostasInvalidas email
      */
-    public function reenviarLink(int $candidaturaId, User $autor, #[\SensitiveParameter] ?string $email = null): void
+    public function reenviarLink(int $candidaturaId, User $autor, #[\SensitiveParameter] ?string $email = null, string $motivo = ''): void
     {
         $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]);
-        $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $autor, $email): void {
+        $this->banco->transacao(function () use ($rodadaId, $candidaturaId, $autor, $email, $motivo): void {
             $r = AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true);
             if (!AcessoRodada::pode($r, $autor, Permission::VOLUNTARIO_INCLUDE_LATE) && !AcessoRodada::pode($r, $autor, Permission::VOLUNTARIO_APPROVE)) {
                 throw AcessoRodada::recusar();
@@ -197,7 +200,7 @@ final class Inclusoes
             $registros = $this->pessoas->travar((int) $c['pessoa_id']);
             $naFila = array_filter($registros, fn(int $id) => $this->fila->temPendente(Modelos::INCLUSAO, $id, (int) $r['campanha_id'])) !== [];
             if ($email !== null) {
-                $this->corrigirEmail($registros, $email, $autor);
+                $this->correcao->corrigir($registros[0], $email, $motivo, $autor, (string) $r['programa_id'], mandarLink: false);
             } elseif ($naFila) {
                 throw new Recusado(Recusado::ESTADO, 'O link já está na fila, e sai em instantes.');
             }
@@ -516,26 +519,6 @@ final class Inclusoes
     {
         $qual = 1 + (int) $this->banco->valor("SELECT COUNT(*) FROM voluntario_email WHERE candidatura_id = ? AND chave LIKE 'inclusao:%'", [$candidaturaId]);
         $this->fila->colocar("inclusao:$candidaturaId:$qual", Modelos::INCLUSAO, (string) $r['programa_id'], $pessoaId, ['campanha_id' => (int) $r['campanha_id'], 'candidatura_id' => $candidaturaId]);
-    }
-
-    /** @param int[] $registros @throws Recusado ESTADO: somebody may already be using that record */
-    private function corrigirEmail(array $registros, #[\SensitiveParameter] string $email, User $autor): void
-    {
-        $valor = Email::validar($email);
-        $email = $valor->guardado ?? throw Digitado::erro('email', (string) $valor->erro);
-        $soDaqui = count($registros) === 1 && $this->pessoas->contaForum($registros[0]) === null
-            && $this->banco->valor("SELECT 1 FROM pessoa p WHERE p.pessoa_id = ? AND p.origem = 'manual' AND NOT EXISTS (SELECT 1 FROM pessoa_email e WHERE e.pessoa_id = p.pessoa_id AND e.confirmado_em IS NOT NULL)
-                AND NOT EXISTS (SELECT 1 FROM pessoa_conta_mudanca m WHERE m.pessoa_id = p.pessoa_id)", $registros) !== null;
-        if (!$soDaqui) {
-            throw new Recusado(Recusado::ESTADO, 'O e-mail só pode ser corrigido aqui enquanto o cadastro é o que o RH acabou de criar. Agora, só a própria pessoa muda, no perfil dela.');
-        }
-        $this->registro->pessoa($registros[0], Quem::usuario($autor->getUserId()), function () use ($registros, $email): void {
-            $this->banco->executar('DELETE FROM pessoa_email WHERE pessoa_id = ? AND email <> ?', [$registros[0], $email]);
-            $this->pessoas->adicionarEmail($registros[0], $email);
-        });
-        foreach (array_diff($this->pessoas->porEmail($email), $registros) as $id) {
-            $this->pessoas->apontarDuplicata($registros[0], $id, ['email']);
-        }
     }
 
     /** Written before looking, and outside the transaction that an ensaio undoes. @throws Recusado ESTADO */

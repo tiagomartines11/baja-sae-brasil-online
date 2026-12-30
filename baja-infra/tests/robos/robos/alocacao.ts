@@ -97,12 +97,18 @@ export class Alocacao {
     this.#ninguemMais('escolher a atividade padrão de um dia', antes, await this.#quadro(), [])
   }
 
-  /** An invented WhatsApp group for each activity but one. Whoever has the link can enter, so only who works there may read it. */
+  /**
+   * An invented WhatsApp group for each main activity but one. The ones inside it have no
+   * group of their own, so their people read this one. Whoever has the link can enter, so
+   * nobody else may read it.
+   */
   async #grupos(): Promise<void> {
+    const { activities } = await this.#r.ler<Opcoes>('abrir a demanda', 'round/demand')
+    const dentro = (id: number): Opcoes['activities'] => activities.filter((a) => a.parent === id).flatMap((a) => [a, ...dentro(a.id)])
     for (const { id, name } of (await this.#principais()).slice(1)) {
       const whatsapp = `${GRUPO}${id}`
       await this.#r.mandar('escrever o grupo de uma atividade', 'round/guidance/save', { activity: id, whatsapp, note: 'Encontro no portão inventado.', seen: { whatsapp: null, note: null } })
-      this.#links.set(name, whatsapp)
+      for (const nome of [name, ...dentro(id).map((a) => a.name)]) this.#links.set(nome, whatsapp)
     }
   }
 

@@ -2,6 +2,8 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Configuracao\ConfigKind;
+use Baja\Configuracao\FormulaRules;
 use Baja\Repeat\RepeatedColumns;
 use Baja\Model\EventoQuery;
 use Baja\Model\LogQuery;
@@ -43,6 +45,10 @@ $errosConfig = [];
 // nothing is saved either, and the form is shown again the same way.
 $erroPosicoes = [];
 
+// Set when a formula cannot be read or a name is reserved
+// (Baja\Configuracao\FormulaRules): not saved either, one message per problem.
+$errosFormulas = [];
+
 if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
     $novo = true;
 
@@ -58,6 +64,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             if (!$colunas->valido()) {
                 $erroJson = $colunas->erro;
             } else if ($errosConfig = RepeatedColumns::errors($colunas->valor)) {
+                // Not saved; shown below.
+            } else if ($errosFormulas = FormulaRules::newErrors(ConfigKind::Resultado, $colunas->valor, null)) {
                 // Not saved; shown below.
             } else if (($erroPosicoes = PosicoesRules::errorsForResultado(EventGraph::load($currentEventId), $_POST['resultado_id'], $inputs, $colunas->valor)) !== []) {
                 // Not saved: the errors are shown with the form below.
@@ -129,6 +137,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             $erroJson = $colunas->erro;
         } else if ($errosConfig = RepeatedColumns::errors($colunas->valor)) {
             // Not saved; shown below.
+        } else if ($errosFormulas = FormulaRules::newErrors(ConfigKind::Resultado, $colunas->valor, $resultado->getColunas())) {
+            // Not saved; shown below.
         } else if (($erroPosicoes = PosicoesRules::errorsForResultado(EventGraph::load($currentEventId), $resultado->getResultadoId(), $inputs, $colunas->valor)) !== []) {
             // Not saved: the errors are shown with the form below.
         } else {
@@ -195,6 +205,13 @@ echo EndedEvent::hideButtons();
                     </ul></td>
                 </tr>
                 <?php } ?>
+                <?php if ($errosFormulas) { ?>
+                <tr>
+                    <td colspan="2" style="color: red; font-weight: bold;">Colunas não salvas: há problemas nas fórmulas. Corrija o texto abaixo e salve de novo.<ul>
+                        <?php foreach ($errosFormulas as $erro) { ?><li><?= Html::e($erro) ?></li><?php } ?>
+                    </ul></td>
+                </tr>
+                <?php } ?>
                 <?php if ($erroPosicoes !== []) { ?>
                 <tr>
                     <td colspan="2" style="color: red; font-weight: bold;">Resultado não salvo: provas usam a posição dele em <code>posicoes</code> (veja a <a href="ajuda_prova.php#posicoes" target="_blank">ajuda</a>). Corrija e salve de novo.<?php foreach ($erroPosicoes as $erro) { ?><br /><?= Html::e($erro) ?><?php } ?></td>
@@ -250,7 +267,7 @@ echo EndedEvent::hideButtons();
                 </tr>
                 <tr>
                 <td><textarea style="width:700px;min-height:600px;" name="colunas" id="colunas" <?= $novo?'':'oninput="resetStyles();"' ?>><?php
-                    if ($erroJson !== null || $errosConfig || $erroPosicoes !== []) {
+                    if ($erroJson !== null || $errosConfig || $errosFormulas || $erroPosicoes !== []) {
                         // Give back exactly what was typed, so the fix is one edit away
                         echo htmlspecialchars($_POST['colunas'] ?? '');
                     } else {

@@ -83,6 +83,69 @@ final class EventPagesTest extends RbacPageTestCase
         $this->con->exec("INSERT INTO contagem_arquivo (evento_id, prova_id, arquivado_em_ms, tabela, dados) VALUES ('$event', 'ZZA', 1, 'contagem_passagem', '{}')");
     }
 
+    // --- The menu ---------------------------------------------------------------------------
+
+    /**
+     * SITUATION: a link of the menu that is no web page ("javascript:"), in a
+     * new event and in one that exists.
+     * EXPECTED: nothing is saved. The form says which link, and shows the menu
+     * as it was typed. With web addresses and pages of the site it is saved.
+     */
+    public function testALinkOfTheMenuIsAWebPage(): void
+    {
+        $before = $this->event('96TT');
+        $menu = '[{"Bom": "https://exemplo.invalid/a?b=1"}, {"Ruim": "javascript:alert(1)"}, {"Área": {"Mapa": "mapa.php", "Pior": "mailto:php@exemplo.invalid"}}]';
+
+        $refused = $this->save('96TT', self::form(['menu' => $menu]));
+        $this->assertStringContainsString('Corrija: Ruim, Pior.', $refused['body']);
+        $this->assertStringContainsString(htmlspecialchars($menu, ENT_QUOTES), $refused['body']);
+        $this->assertSame($before, $this->event('96TT'));
+
+        $new = $this->submitAs('admin', '96BR', 'evento.php', ['novo' => 'true'], self::form(['act' => 'Salvar', 'evento_id' => self::COPY, 'menu' => $menu]));
+        $this->assertStringContainsString('Corrija: Ruim, Pior.', $new['body']);
+        $this->assertSame([], $this->event(self::COPY));
+
+        $right = '[{"Bom": "https://exemplo.invalid/a?b=1"}, {"Área": {"Mapa": "mapa.php", "Fila": "/96BR/fila.php?id=2"}}]';
+        $this->assertSame(302, $this->save('96TT', self::form(['menu' => $right]))['status']);
+        $this->assertEquals(json_decode($right), json_decode($this->event('96TT')['menu']));
+    }
+
+    // --- The awards -------------------------------------------------------------------------
+
+    /**
+     * SITUATION: the awards of an event with a team whose name, school and
+     * state have characters that mean something in HTML.
+     * EXPECTED: on the page and in the PDF they are shown as they were typed,
+     * in a category that takes the winner of a resultado and in one filled in
+     * by hand. What a formula of the resultado gives is HTML, as always.
+     */
+    public function testTheAwardsShowATeamsTextAsText(): void
+    {
+        $this->con->exec("INSERT INTO equipe (evento_id, equipe_id, escola, equipe, estado) VALUES ('96TT', 7, 'Escola <i>A</i> & B', 'Os \"<b>Bons</b>\"', 'S<')");
+        $this->con->exec("INSERT INTO input (evento_id, prova_id, equipe_id, dados, vars, pontos) VALUES ('96TT', 'ZZA', 7, '{}', '{}', '{\"PONTOS\": 12}')");
+        $columns = json_encode(['pos' => 'PONTOS', 'colunas' => [
+            ['header' => 'Equipe', 'val' => 'Equipe'],
+            ['header' => 'Nome', 'val' => 'Equipe'],
+            ['header' => 'Nota', 'val' => '"<em>12</em>"'],
+        ]]);
+        $this->con->prepare("INSERT INTO resultado (resultado_id, evento_id, nome, inputs, colunas) VALUES ('96TT_GER', '96TT', 'Geral', '| ZZA |', ?)")->execute([$columns]);
+        $categories = json_encode(['categorias' => [
+            ['id' => 'a', 'titulo' => 'Campeã', 'modo' => 'result_top', 'resultado_id' => '96TT_GER', 'positions' => [1], 'mostrar' => ['Equipe', 'Nome', 'Escola', 'UF', 'Nota']],
+            ['id' => 'b', 'titulo' => 'À mão', 'modo' => 'manual', 'manual_team_ids' => [7], 'mostrar' => ['#', 'Equipe', 'Escola', 'UF']],
+        ]]);
+        $this->con->prepare("INSERT INTO premiacao (premiacao_id, evento_id, nome, status, categorias) VALUES ('96TT_PRE', '96TT', 'Prêmios', 1, ?)")->execute([$categories]);
+
+        $page = $this->openAs('admin', '96TT', 'premiacao_view.php', ['id' => '96TT_PRE'])['body'];
+        $awards = \Baja\Model\PremiacaoQuery::create()->findPk('96TT_PRE');
+        $pdf = \Baja\Premiacao\Renderer::renderPdfDocument('Teste', $awards, \Baja\Premiacao\Resolver::resolve($awards));
+
+        [$team, $school, $state] = ['<td>Os &quot;&lt;b&gt;Bons&lt;/b&gt;&quot;</td>', '<td>Escola &lt;i&gt;A&lt;/i&gt; &amp; B</td>', '<td>S&lt;</td>'];
+        foreach (['the page' => $page, 'the PDF' => $pdf] as $where => $html) {
+            $this->assertStringContainsString("<tr>$team$team$school$state<td><em>12</em></td></tr>", $html, $where);
+            $this->assertStringContainsString("<tr><td>7</td>$team$school$state</tr>", $html, $where);
+        }
+    }
+
     // --- An event that ended ----------------------------------------------------------------
 
     public function testAnEndedEventSavesOnlyWhatStaysOpen(): void

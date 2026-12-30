@@ -172,9 +172,10 @@ final class InclusoesTest extends AlocacaoDbTestCase
         $this->enviarFila();
         $velho = $this->carteiro->segredo();
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->inclusoes->reenviarLink($c, $this->gerente));
-        $this->assertSame(['email'], array_keys($this->errosDe(fn() => $this->s->inclusoes->reenviarLink($c, $this->quem, 'duda.exemplo'))));
+        $this->assertSame(['email'], array_keys($this->errosDe(fn() => $this->s->inclusoes->reenviarLink($c, $this->rh, 'duda.exemplo', 'Digitado errado'))));
+        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->inclusoes->reenviarLink($c, $this->rh, 'duda@exemplo.invalid'), 'why?');
 
-        $this->s->inclusoes->reenviarLink($c, $this->quem, 'duda@exemplo.invalid');
+        $this->s->inclusoes->reenviarLink($c, $this->rh, 'duda@exemplo.invalid', 'Digitado errado');
         $this->recusa(Recusado::LINK_INVALIDO, fn() => $this->s->contas->usarLink($velho, self::conta(42, 'dudu'), 'ZZEXEMPLO'));
         $this->esvaziarFila();
         $this->s->inclusoes->reenviarLink($c, $this->rh);
@@ -187,7 +188,7 @@ final class InclusoesTest extends AlocacaoDbTestCase
         $this->enviarFila();
         $this->assertSame(['duda'], $this->para());
         $this->s->contas->usarLink($this->carteiro->segredo(), self::conta(41, 'duda'), 'ZZEXEMPLO');
-        $this->recusa(Recusado::ESTADO, fn() => $this->s->inclusoes->reenviarLink($c, $this->quem, 'outra@exemplo.invalid'));
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->inclusoes->reenviarLink($c, $this->rh, 'outra@exemplo.invalid', 'Outro'));
     }
 
     /** Bia is a volunteer already, approved, and did not sign up to this event. She gets the usual e-mail, and has nothing to complete. */
@@ -349,11 +350,14 @@ final class InclusoesTest extends AlocacaoDbTestCase
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->incluir($this->duda(), para: $fora));
     }
 
-    /** A team answer that keeps somebody out, on a record $quem may not see. */
+    /** A team answer that keeps somebody out, on a record that HR does not reach any more: so it is written straight into the table. */
     private function foraPorCausaDeEquipe(int $pessoaId): void
     {
         $this->s->relacoes->declarar($pessoaId, 'ZZEXEMPLO', true, 'Equipe Inventada');
-        $this->s->relacoes->naoElegivel($this->s->relacoes->ler($pessoaId, 'ZZEXEMPLO')['relacao_id'], 'Teste', $this->rh);
+        $this->s->banco->inserir('pessoa_relacao_avaliacao', [
+            'relacao_id' => $this->s->relacoes->ler($pessoaId, 'ZZEXEMPLO')['relacao_id'], 'resultado' => 'nao_elegivel',
+            'motivo' => 'Teste', 'autor_id' => $this->rh->getUserId(), 'criado_em' => '2099-01-01 00:00:00',
+        ]);
     }
 
     /**

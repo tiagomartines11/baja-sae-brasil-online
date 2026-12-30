@@ -142,14 +142,14 @@ final class FichaPessoa
     /**
      * The row that says so, without the reason, which has its own permission; null when there is none.
      *
-     * @return array{situacao_id: int, situacao: string, inicio: string, expira_em: ?string}|null
+     * @return array{situacao_id: int, programa_id: string, situacao: string, inicio: string, expira_em: ?string}|null
      */
     public function situacao(int $pessoaId, string $programaId, string $dia): ?array
     {
         $programas = $this->cadastros->programaEAcima($programaId);
         $registros = $this->pessoas->registros($pessoaId);
         return $this->banco->linha(
-            'SELECT situacao_id, situacao, inicio, expira_em FROM pessoa_situacao WHERE pessoa_id IN (' . Banco::marcas($registros) . ') AND inicio <= ? AND (expira_em IS NULL OR expira_em >= ?)
+            'SELECT situacao_id, programa_id, situacao, inicio, expira_em FROM pessoa_situacao WHERE pessoa_id IN (' . Banco::marcas($registros) . ') AND inicio <= ? AND (expira_em IS NULL OR expira_em >= ?)
              AND programa_id IN (' . Banco::marcas($programas) . ') ORDER BY inicio DESC, situacao_id DESC LIMIT 1',
             [...$registros, $dia, $dia, ...$programas]
         );

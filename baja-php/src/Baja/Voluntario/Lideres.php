@@ -79,35 +79,39 @@ final class Lideres
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
             $registros = $this->pessoas->travar($pessoaId);
-            $userId = $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $registros[0]], Quem::usuario($autor->getUserId()), function () use ($atividadeId, $registros): ?int {
+            return $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $registros[0]], Quem::usuario($autor->getUserId()), function () use ($atividadeId, $registros, $autor): bool {
                 if ($this->ondeLidera($atividadeId, $registros) === []) {
                     $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $atividadeId, 'pessoa_id' => $registros[0], 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
                 }
-                return $this->logins->garantir($registros);
+                $userId = $this->logins->garantir($registros);
+                if ($userId === null) {
+                    return false;
+                }
+                // The account may be another one since they were appointed: the role goes with the lead, and there is one.
+                $this->tirarPapeis(array_diff($this->papeis($atividadeId, $registros), $this->papeisDe($atividadeId, [$userId])), $autor);
+                $grantId = $this->papeisDe($atividadeId, [$userId])[0]
+                    ?? $this->pelasRegras(static fn(): int => Authorization::services()->granting->grant((int) $autor->getUserId(), $userId, self::PAPEL, ScopeNode::atividade($atividadeId)));
+                $this->banco->executar('UPDATE voluntario_atividade_lider SET grant_id = ? WHERE atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$grantId, $atividadeId, ...$registros]);
+                return true;
             });
-            if ($userId === null) {
-                return false;
-            }
-            if ($this->papeis($atividadeId, $userId) === []) {
-                $this->pelasRegras(static fn() => Authorization::services()->granting->grant((int) $autor->getUserId(), $userId, self::PAPEL, ScopeNode::atividade($atividadeId)));
-            }
-            return true;
         });
     }
 
-    /** Takes the lead and the access away. Their login stays. */
+    /**
+     * Takes the lead and the access away. Their login stays.
+     *
+     * The access that ends is the one the appointment gave, which the row of
+     * the leader remembers: also when the person has no account any more.
+     */
     public function tirar(int $atividadeId, int $pessoaId, User $autor): void
     {
         $rodadaId = $this->rodadaDa($atividadeId);
         $this->banco->transacao(function () use ($rodadaId, $atividadeId, $pessoaId, $autor): void {
             AcessoRodada::exigir($this->banco, $rodadaId, $autor, Permission::VOLUNTARIO_APPROVE, travar: true);
             $registros = $this->pessoas->travar($pessoaId);
+            $this->tirarPapeis($this->papeis($atividadeId, $registros), $autor); // Before the row that says which.
             foreach ($this->ondeLidera($atividadeId, $registros) as $registro) {
                 $this->registro->mudanca(Assunto::LIDER, [$atividadeId, $registro], Quem::usuario($autor->getUserId()), fn() => $this->banco->executar('DELETE FROM voluntario_atividade_lider WHERE atividade_id = ? AND pessoa_id = ?', [$atividadeId, $registro]));
-            }
-            $userId = $this->logins->de($registros);
-            foreach ($userId === null ? [] : $this->papeis($atividadeId, $userId) as $grantId) {
-                $this->pelasRegras(static fn() => Authorization::services()->granting->revoke((int) $autor->getUserId(), $grantId));
             }
         });
     }
@@ -123,18 +127,33 @@ final class Lideres
         return (int) $this->banco->valor('SELECT rodada_id FROM voluntario_atividade WHERE atividade_id = ?', [$atividadeId]);
     }
 
-    /** @return int[] the active grants of this role to this user on this activity */
-    private function papeis(int $atividadeId, int $userId): array
+    /** @return int[] the active grants of this role on this activity that are this person's: the one the appointment gave, and any other their logins have */
+    private function papeis(int $atividadeId, array $registros): array
+    {
+        $dados = $this->banco->coluna('SELECT grant_id FROM voluntario_atividade_lider WHERE grant_id IS NOT NULL AND atividade_id = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$atividadeId, ...$registros]);
+        return $this->papeisDe($atividadeId, $this->logins->todos($registros), array_map(intval(...), $dados));
+    }
+
+    /** @param int[] $userIds @param int[] $grantIds @return int[] the active grants of this role on this activity to these logins, or with these numbers */
+    private function papeisDe(int $atividadeId, array $userIds, array $grantIds = []): array
     {
         $rbac = Authorization::services();
         $dali = $rbac->grants->activeOnNode(ScopeNode::atividade($atividadeId), $this->relogio->now(), $rbac->roles->byCode(self::PAPEL)?->id);
-        return array_values(array_map(static fn($g) => $g->id, array_filter($dali, static fn($g) => $g->userId === $userId)));
+        return array_values(array_map(static fn($g) => $g->id, array_filter($dali, static fn($g) => in_array($g->userId, $userIds, true) || in_array($g->id, $grantIds, true))));
     }
 
-    private function pelasRegras(callable $acao): void
+    /** @param int[] $grantIds */
+    private function tirarPapeis(array $grantIds, User $autor): void
+    {
+        foreach ($grantIds as $grantId) {
+            $this->pelasRegras(static fn() => Authorization::services()->granting->revoke((int) $autor->getUserId(), $grantId));
+        }
+    }
+
+    private function pelasRegras(callable $acao): mixed
     {
         try {
-            $acao();
+            return $acao();
         } catch (GrantRefused) {
             throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não pode dar ou tirar o papel de líder nesta atividade.');
         }

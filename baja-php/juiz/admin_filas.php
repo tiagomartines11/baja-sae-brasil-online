@@ -9,6 +9,5 @@ use Baja\Url;
 // arrives at their settings, anybody else at the list, where their own are.
 // The app asks for the login and checks the permission itself.
 $pagina = Authorization::currentUserCan(Permission::FILA_MANAGE, Authorization::currentEvent()) ? '/filas/configurar' : '/filas';
-header('Cache-Control: private, no-store');
 header('Location: ' . Url::subdomain('app', $pagina . '?' . http_build_query(['evt' => Authorization::currentEventId()])), true, 302);
 exit;

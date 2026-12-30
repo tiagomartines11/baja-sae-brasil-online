@@ -34,7 +34,7 @@
 		{ id: 'car', label: 'Carro', width: 90, numeric: true, value: ({ car }: TeamCar) => car },
 		{ id: 'name', label: 'Nome no evento', width: 230, value: ({ name }: TeamCar) => name },
 		{ id: 'school', label: 'Escola no evento', width: 290, value: ({ school }: TeamCar) => school },
-		{ id: 'team', label: 'Equipe', width: 200 }
+		{ id: 'team', label: 'Equipe', width: 260 }
 	];
 
 	let choosing = $state.raw<TeamCar | null>(null);
@@ -73,10 +73,13 @@
 			{car.school}
 		{:else}
 			{@const changed = chosen.get(carKey(car))}
-			{#if changed}<a href={teamAddress(program, changed.id)}>{changed.name}</a>{:else if changed === null}<small>sem equipe</small>{/if}
-			<button type="button" class="choose" aria-label="Escolher a equipe do carro {car.car} de {car.event.id}" onclick={() => open(car)}>
-				{teamNow(car) === null ? 'Escolher' : 'Mudar'}
-			</button>
+			<!-- The button first, and at most two lines beside it: what was chosen moves neither the button nor the rows. -->
+			<div class="team">
+				<button type="button" class="choose" aria-label="Escolher a equipe do carro {car.car} de {car.event.id}" onclick={() => open(car)}>
+					{teamNow(car) === null ? 'Escolher' : 'Mudar'}
+				</button>
+				{#if changed}<a href={teamAddress(program, changed.id)} title={changed.name}>{changed.name}</a>{:else if changed === null}<small>sem equipe</small>{/if}
+			</div>
 		{/if}
 	{/snippet}
 </RegistryTable>
@@ -87,13 +90,28 @@
 {/if}
 
 <style>
+	.team {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+	.team a {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
 	.choose {
+		flex: none;
+		width: 72px;
 		min-height: 40px;
 		padding: 0;
 		border: 0;
 		background: none;
 		color: var(--link);
 		font: 600 16px/22px var(--font-data);
+		text-align: left;
 		text-decoration: underline;
 		cursor: pointer;
 	}

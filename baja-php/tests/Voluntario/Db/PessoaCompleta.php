@@ -60,6 +60,7 @@ trait PessoaCompleta
     {
         $quando = ['criado_em' => '2099-03-01 10:00:00'];
         $this->banco->inserir('pessoa_email_pendente', ['pessoa_id' => $id, 'email' => "outro$id@exemplo.invalid"] + $quando);
+        $this->banco->inserir('pessoa_email_correcao', ['pessoa_id' => $id, 'email_antigo' => "antigo$id@exemplo.invalid", 'motivo' => 'teste'] + $quando);
         $this->banco->inserir('pessoa_nome_mudanca', ['pessoa_id' => $id, 'nome_antes' => 'Nome Antigo', 'nome_depois' => 'Nome Novo'] + $quando);
         $this->banco->inserir('voluntario_historico_apontamento', ['historico_id' => $fato, 'texto' => 'Não fui eu'] + $quando);
         $this->banco->inserir('voluntario_campanha_excecao', ['campanha_id' => $campanha, 'pessoa_id' => $id, 'motivo' => 'teste'] + $quando);

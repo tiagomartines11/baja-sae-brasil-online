@@ -65,6 +65,18 @@ final class Programas
     }
 
     /**
+     * The programs whose registrations are the ones of $programaId: itself,
+     * and those under it that keep none of their own.
+     *
+     * @param string $programaId one that keeps registrations: doCadastro()
+     * @return non-empty-list<string> itself first
+     */
+    public function familia(string $programaId): array
+    {
+        return [$programaId, ...array_values(array_filter($this->cadastros->programasAbaixo($programaId), fn(string $abaixo): bool => $this->doCadastro($abaixo) === $programaId))];
+    }
+
+    /**
      * @return array{programa_id: string, privacidade_texto_id: int}
      * @throws Recusado ESTADO
      */

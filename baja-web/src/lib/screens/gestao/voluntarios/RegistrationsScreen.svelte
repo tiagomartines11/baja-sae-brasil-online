@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import CountsForAll from './components/CountsForAll.svelte';
 	import EvaluateDialog from './components/EvaluateDialog.svelte';
 	import FilterBar from './components/FilterBar.svelte';
 	import ListToolbar from './components/ListToolbar.svelte';
@@ -18,6 +19,8 @@
 	// svelte-ignore state_referenced_locally (another program makes another screen: ManagedPage)
 	const list = listOf(program.id);
 	let isApproving = $state(false);
+	/** HR of a regional confirms this too: it counts for more than their program. */
+	let isClearing = $state(false);
 	let evaluating = $state.raw<RegistrationItem | null>(null);
 	let heading = $state<HTMLElement>();
 
@@ -26,6 +29,9 @@
 
 	const states = Object.entries(STATE).filter(([state]) => state !== 'rascunho');
 	const marked = $derived(list.markedItems);
+	const above = $derived(program.registrations_of);
+	/** Whom a regional waits for is for HR above it. */
+	const attention = $derived(Object.entries(ATTENTION).filter(([value]) => above === null || value !== 'rank'));
 
 	/** The line that opened the dialog may be gone: the keyboard then goes on from the top, and the page does not scroll. */
 	async function closed() {
@@ -36,6 +42,7 @@
 </script>
 
 <h1 bind:this={heading} tabindex="-1">Cadastros de voluntários</h1>
+{#if above !== null}<p class="reach">Quem se inscreveu em um evento de {program.name}, ou já trabalhou em um. O cadastro é um só para toda a {above.name}.</p>{/if}
 
 <FilterBar text={list.filters.text} onsearch={(text) => list.filter({ text })}>
 	<label>
@@ -84,7 +91,7 @@
 		<span>Precisa de atenção</span>
 		<select class="input" value={list.filters.attention} onchange={(event) => list.filterAttention(event.currentTarget.value)}>
 			<option value="">Todos</option>
-			{#each Object.entries(ATTENTION) as [value, text] (value)}<option {value}>{text}</option>{/each}
+			{#each attention as [value, text] (value)}<option {value}>{text}</option>{/each}
 		</select>
 	</label>
 </FilterBar>
@@ -92,7 +99,7 @@
 <ListToolbar {list} nobody={list.filters.relation === 'aguarda' ? 'Nenhuma resposta por avaliar, com esses filtros.' : list.filters.state === 'em_analise' ? 'Ninguém está esperando, com esses filtros.' : 'Ninguém, com esses filtros.'}>
 	{#snippet button()}
 		{#if program.may_approve && list.isAboutRelations}
-			<button type="button" class="button primary approve" disabled={marked.length === 0 || list.isLoading} onclick={() => list.clearMarked()}>
+			<button type="button" class="button primary approve" disabled={marked.length === 0 || list.isLoading} onclick={() => (above === null ? list.clearMarked() : (isClearing = true))}>
 				{marked.length === 0 ? 'Sem impedimento' : `Sem impedimento: ${marked.length}`}
 			</button>
 		{:else if program.may_approve}
@@ -111,7 +118,7 @@
 {#if evaluating !== null}
 	{@const { name } = evaluating}
 	<EvaluateDialog
-		program={program.id}
+		{program}
 		item={evaluating}
 		ondone={async (result) => {
 			if (result !== null) list.outcome = `${name}: ${RELATION[result].text}.`;
@@ -129,7 +136,13 @@
 	>
 		<p>Cada pessoa fica com o cargo que já tem, ou com o sugerido:</p>
 		<ul>{#each ranksOf(marked) as line (line)}<li>{line}</li>{/each}</ul>
+		<CountsForAll {program} />
 		<p>Elas recebem um e-mail avisando que há novidade.</p>
+	</ConfirmDialog>
+{/if}
+{#if isClearing}
+	<ConfirmDialog title={marked.length === 1 ? `${marked[0].name}: sem impedimento?` : `Sem impedimento para ${marked.length} pessoas?`} confirmLabel="Sem impedimento" confirm={() => list.clearMarked()} onclose={() => (isClearing = false)}>
+		<CountsForAll {program} />
 	</ConfirmDialog>
 {/if}
 
@@ -140,6 +153,10 @@
 	}
 	h1:focus {
 		outline: none;
+	}
+	.reach {
+		margin-bottom: var(--space-4);
+		color: var(--ink-muted);
 	}
 	/* Wide enough for "Aprovar os 50 marcados": counting does not move it. */
 	.approve {

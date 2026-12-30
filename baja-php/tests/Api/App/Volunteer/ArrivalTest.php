@@ -145,7 +145,7 @@ final class ArrivalTest extends VolunteerApiTestCase
     {
         $secret = $this->linkFor($this->anaOnFile());
         $ana = $this->account('ana-nova', 'outro@exemplo.invalid');
-        $this->assertSame(['first_name' => 'Ana'], $this->post($ana, 'use-link', ['secret' => $secret])->body);
+        $this->assertSame(['first_name' => 'Ana', 'waits_for_hr' => false], $this->post($ana, 'use-link', ['secret' => $secret])->body);
         $this->assertSame('Ana', $this->get($ana)->body['me']['first_name']);
     }
 
@@ -161,7 +161,7 @@ final class ArrivalTest extends VolunteerApiTestCase
         $secret = $this->linkFor($this->anaOnFile());
         $bia = $this->account('bia');
         $answer = $this->post($bia, 'read-link', ['secret' => $secret]);
-        $this->assertSame(['first_name' => 'Ana', 'already_connected' => false, 'event_name' => 'Nacional 2099'], $answer->body);
+        $this->assertSame(['first_name' => 'Ana', 'already_connected' => false, 'has_record' => false, 'event_name' => 'Nacional 2099'], $answer->body);
         $this->assertNull($this->get($bia)->body['me'], 'Bia is still nobody\'s');
         $this->assertRefused(401, 'not_logged_in', $this->post(null, 'read-link', ['secret' => $secret]));
 
@@ -185,6 +185,28 @@ final class ArrivalTest extends VolunteerApiTestCase
         $old = $this->linkFor($this->anaOnFile('segunda@exemplo.invalid'), Links::CONTA);
         $this->clock->moveTo('2099-01-13 10:00:00'); // It lasts two days.
         $this->assertEquals($answer, $this->post($other, 'use-link', ['secret' => $old]));
+    }
+
+    /**
+     * Ana said "É minha primeira vez", and remembers only later that she was
+     * here before. She opens the link sent to her old address: "it is me" is
+     * kept, and HR decides. Until then her page has only what it had, and the
+     * name in the answer is the one of her own record.
+     */
+    public function testSomebodyWithARecordConfirmsAnotherOne(): void
+    {
+        $ana = $this->account('aninha', 'nova@exemplo.invalid');
+        $this->assertSame(200, $this->post($ana, 'start', ['name' => 'Aninha Teste'])->status);
+        $before = $this->get($ana)->body;
+        $secret = $this->linkFor($this->anaOnFile(), Links::CONTA);
+        $this->assertSame([false, true], array_values(array_intersect_key($this->post($ana, 'read-link', ['secret' => $secret])->body, ['already_connected' => 0, 'has_record' => 0])));
+        foreach (['once', 'and again'] as $_) {
+            $this->assertSame(['first_name' => 'Aninha', 'waits_for_hr' => true], $this->post($ana, 'use-link', ['secret' => $secret])->body);
+        }
+        $this->assertSame($before, $this->get($ana)->body);
+        $this->assertSame(0, $this->quantas('pessoa', 'unida_a_id IS NOT NULL'));
+        // Nobody else can use it any more.
+        $this->assertRefused(422, 'invalid_link', $this->post($this->account('bia'), 'use-link', ['secret' => $secret]));
     }
 
     /** "Parar de receber convites", pressed by somebody who is not logged in. */

@@ -64,6 +64,7 @@ Ajuda::secao('cuidados', 'Cuidados');
 ?>
 <tr><td>
     <ul>
+        <li>Um link começa com <code>https://</code> ou <code>http://</code>, ou é um endereço do próprio site (<code>mapa.php</code>, <code>/26BR/fila.php</code>). Com qualquer outro, nada é salvo.</li>
         <li>Dentro de um <strong>submenu</strong>, só é tratado como link o valor que contém <code>php</code>. Um link para PDF ou para outro site dentro de um submenu
             seria tratado como ID de resultado e ficaria quebrado &mdash; coloque esses links no primeiro nível (<code>{"Almanaque": "https://...pdf"}</code>).</li>
         <li>Em um submenu escrito como <strong>lista</strong>, um link aparece com o número da posição como texto (&quot;0&quot;, &quot;1&quot;&hellip;). Para links com texto, use a forma de objeto.</li>

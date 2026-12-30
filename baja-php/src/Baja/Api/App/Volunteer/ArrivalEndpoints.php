@@ -17,7 +17,9 @@ use Baja\Pessoa\Recusado;
  *     start      "É minha primeira vez"
  *     ask-link   "Já fui voluntário": e-mails a link to the address on file
  *     read-link  they opened a link we e-mailed: whom it was sent to
- *     use-link   "Sou eu": connects the account by that link
+ *     use-link   "Sou eu": connects the account by that link. Of somebody who
+ *                already has a record with this account, it is about joining
+ *                the two, and HR has its say too (Baja\Pessoa\Duplicatas)
  *     stop       "Parar de receber convites", from an e-mail, without login
  *
  * When we cannot tell who somebody is, the answer is the same whatever the
@@ -78,13 +80,15 @@ final class ArrivalEndpoints
         if ($link === null) {
             throw new ApiError(422, ApiError::INVALID_LINK, 'Este link não vale mais.');
         }
-        return ['first_name' => $link['primeiro_nome'], 'already_connected' => $link['ja_conectada'], 'event_name' => $link['campanha']['nome'] ?? null];
+        return ['first_name' => $link['primeiro_nome'], 'already_connected' => $link['ja_conectada'], 'has_record' => $link['tem_cadastro'], 'event_name' => $link['campanha']['nome'] ?? null];
     }
 
     private static function useLink(VolunteerArea $area, Request $request): array
     {
-        $personId = $area->services->contas->usarLink(self::secret($request), $area->account($request->caller()), $area->program);
-        return ['first_name' => $area->firstName($personId)];
+        $account = $area->account($request->caller());
+        $personId = $area->services->duplicatas->usarLink(self::secret($request), $account, $area->program);
+        // Not joined yet: their own record is all they have, as before.
+        return ['first_name' => $area->firstName($personId ?? (int) $area->services->pessoas->porConta($account->id)), 'waits_for_hr' => $personId === null];
     }
 
     private static function stop(VolunteerArea $area, Request $request): array

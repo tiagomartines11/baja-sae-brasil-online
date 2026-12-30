@@ -27,7 +27,7 @@ app (BAJAAPP-146).
 
 | Page | Why |
 |---|---|
-| `overlay.php`, `overlaydata.php`, `contagem_feed.php` | The broadcast uses these addresses. |
+| `contagem_feed.php` | The broadcast reads the lap counting there. |
 | `OneSignalSDKWorker.js` | Browsers still ask for it: [notificacoes.md](notificacoes.md#the-old-service-worker). |
 | `prova.php`, `index.php`, `index_juiz.php`, `prova_juiz.php` | Only for a judge who sees past the spoilers; see below. |
 

@@ -7,7 +7,7 @@ use Baja\Contagem\Service\PublicFeed;
 //   contagem_feed.php?evt={evento}&p={prova}&ritmo=historico   (the field pace through the race)
 //
 // For overlays and anyone else who wants live standings. Open to every
-// origin, like overlaydata.php, because overlays are pages on other hosts.
+// origin, because overlays are pages on other hosts.
 //
 // This script never recalculates anything: PublicFeed assembles the answer
 // from the snapshot the last recalculation left behind. nginx serves it

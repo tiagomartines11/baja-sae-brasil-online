@@ -23,6 +23,13 @@ server {
     add_header Access-Control-Allow-Origin $cors_origin always;
     add_header Vary Origin always;
 
+    # No page of another site may show a judge page inside its own. Both say
+    # the same thing: the second is for old browsers. A location with an
+    # add_header of its own does not get these (nginx's rule), which below is
+    # only the css, js and images.
+    add_header Content-Security-Policy "frame-ancestors 'self'" always;
+    add_header X-Frame-Options SAMEORIGIN always;
+
     # Shared css js and img folders
     location /css/ {
         alias /var/www/baja-app/default/css/;
@@ -54,11 +61,12 @@ server {
     location ~ "^/([0-9]{2}[A-Z0-9]{2})/(.*)$" {
         set $event_code $1;
         rewrite "^/[0-9]{2}[A-Z0-9]{2}/(.*)$" /$1 last;
-        try_files $uri $uri/ /index.php$is_args$args;
     }
 
+    # The start page is / (and /26BR/, rewritten to it above). An address that
+    # is no page and no file is a 404.
     location / {
-        try_files $uri $uri/ /index.php$is_args$args;
+        try_files $uri $uri/ =404;
     }
 
     # Lap counting uploads (count pages, pit log, automated sources).
@@ -85,13 +93,13 @@ server {
         fastcgi_param SKIP_AUTH 1;
     }
 
+    # Only a page that exists goes to PHP. No judge page reads anything after
+    # its name in the address (/prova.php/something), so that is a 404 too.
     location ~ \.php$ {
-        fastcgi_split_path_info ^(.+\.php)(/.*)$;
+        try_files $uri =404;
         fastcgi_pass $backend_baja_app;
-        fastcgi_index index.php;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME /var/www/html/juiz$fastcgi_script_name;
-        fastcgi_param PATH_INFO $fastcgi_path_info;
         # max_input_vars is raised from PHP's stock 1000 for the certificate
         # paste flow. Its review screen posts one resolution per row needing a
         # decision, and a sheet pasted twice makes every one of its rows a

@@ -101,6 +101,31 @@ final class FormulaSlot
         return $slots;
     }
 
+    /**
+     * The formulas that put the cars of a bracket in order, in the prova's
+     * "seeding" (juiz/torneio.php runs them): who takes part, then one per
+     * criterion. "random" is a draw, not a formula.
+     *
+     * @return list<self>
+     */
+    public static function ofSeeding(mixed $params): array
+    {
+        $seeding = is_object($params) ? ($params->seeding ?? null) : null;
+        if (!is_object($seeding)) {
+            return [];
+        }
+        $slots = [];
+        if (is_object($seeding->able ?? null) && isset($seeding->able->formula)) {
+            $slots[] = new self('seeding.able', ['seeding', 'able', 'formula'], $seeding->able->formula);
+        }
+        foreach ((array)($seeding->classification ?? null) as $index => $criterion) {
+            if (is_object($criterion) && isset($criterion->formula) && $criterion->formula !== 'random') {
+                $slots[] = new self("seeding.classification[$index]", ['seeding', 'classification', $index, 'formula'], $criterion->formula);
+            }
+        }
+        return $slots;
+    }
+
     /** 'column "Pontos"', or 'column 4 (no header)' (counting from 1). */
     public static function columnName(Column $column, int|string $index): string
     {
