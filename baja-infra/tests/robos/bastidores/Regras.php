@@ -111,6 +111,13 @@ final class Regras
              AND (p.cpf_situacao = 'em_conflito' OR NOT EXISTS (SELECT 1 FROM pessoa_cargo g WHERE g.pessoa_id = c.pessoa_id))",
             'foi aprovada sem cargo, ou com o CPF de outra pessoa',
         ],
+        'Um CPF que o RH conferiu ficou com uma pessoa só' => [
+            'SELECT COUNT(*) FROM registros JOIN pessoa_documento USING (pessoa_id) WHERE conferido = 1',
+            'SELECT r.robo FROM registros r JOIN pessoa p USING (pessoa_id) JOIN pessoa_documento d USING (pessoa_id)
+             JOIN pessoa_documento c ON c.cpf_indice = d.cpf_indice AND c.conferido = 1 AND c.pessoa_id <> d.pessoa_id JOIN pessoa dona ON dona.pessoa_id = c.pessoa_id
+             WHERE COALESCE(p.unida_a_id, p.pessoa_id) <> COALESCE(dona.unida_a_id, dona.pessoa_id)',
+            'ficou com um CPF que o RH conferiu com outra pessoa',
+        ],
         'O histórico de cada cadastro termina na situação de hoje' => [
             'SELECT COUNT(*) FROM cadastros',
             "SELECT c.robo FROM cadastros c WHERE c.estado <> COALESCE((SELECT m.para FROM voluntario_cadastro_mudanca m WHERE m.cadastro_id = c.cadastro_id ORDER BY m.mudanca_id DESC LIMIT 1), 'rascunho')",
