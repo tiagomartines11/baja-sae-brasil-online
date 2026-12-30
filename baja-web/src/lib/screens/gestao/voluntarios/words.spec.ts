@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseEvent, comparedLine, eventState, factLine, historyLine, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, type RegistrationItem } from './words.ts';
+import { chooseEvent, comparedLine, eventState, factLine, historyLine, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, toCheckLine, type RegistrationItem } from './words.ts';
 
 // The lines HR reads about a person. A wrong word here could decide against
 // somebody, so the unusual cases are the ones tested.
@@ -41,6 +41,14 @@ it('a tie to a team without an end is a tie today', () => {
 it('a standing says since when and until when', () => {
 	expect(standingLine({ state: 'regular', since: null, until: null, has_reason: false })).toBe('Regular');
 	expect(standingLine({ state: 'suspenso', since: '2026-05-01', until: '2027-05-01', has_reason: true })).toBe('Suspenso, desde 01/05/2026, até 01/05/2027');
+});
+
+it('without an education on file, HR chooses a rank, and HR of a regional asks the person', () => {
+	expect(toCheckLine('no_rank', { registrations_of: null })).toContain('Escolha um ao aprovar');
+	const regional = { registrations_of: { id: 'BAJA', name: 'Baja' } };
+	expect(toCheckLine('no_rank', regional)).toContain('Peça a ela antes de aprovar');
+	// What there is to check about anything else is the same for both.
+	expect(toCheckLine('name_changed', regional)).toBe(toCheckLine('name_changed', { registrations_of: null }));
 });
 
 it('before approving many, how many get each rank: the one they have, or else the one suggested', () => {

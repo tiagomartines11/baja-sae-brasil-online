@@ -457,6 +457,20 @@ foreach (['celular', 'computador'] as $device) {
     $fact = $s->historico->registrar($renamed, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->historicoProprio->apontarErro($renamed, $fact, 'Fui em outra atividade.');
     $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$renamed]);
+    // HR of a regional, and who worked at it in 2025: Selma, who worked at the national event too; Sofia, with no education on file;
+    // and Sara, for whom an old spreadsheet suggests a rank.
+    $staff($u('sul'), 'BAJA_SU', 'volunteer_hr');
+    foreach (['sul1' => 'Selma Sulista', 'sul2' => 'Sofia Sulista', 'sul3' => 'Sara Sulista'] as $who => $name) {
+        $southern = $waiting($who, $name);
+        foreach ($who === 'sul1' ? ['25SU', '25BR'] : ['25SU'] as $where) {
+            $s->historico->registrar($southern, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_id' => $where, 'ano' => 2025], null);
+        }
+        match ($who) {
+            'sul1' => null,
+            'sul2' => $db->executar('DELETE FROM pessoa_formacao WHERE pessoa_id = ?', [$southern]),
+            'sul3' => $db->executar('UPDATE voluntario_cadastro SET cargo_sugerido_id = ? WHERE pessoa_id = ?', [$s->cadastros->idDoCodigo('cargo', PROGRAM, 'juiz'), $southern]),
+        };
+    }
     // Two lines of ours for HR to correct, one that he wrote himself, and a seat in the committee.
     $wrongly = $waiting('historico', 'Heitor Historiado');
     foreach (['projeto', 'final'] as $activity) {

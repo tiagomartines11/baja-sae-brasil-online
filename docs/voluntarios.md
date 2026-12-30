@@ -122,7 +122,37 @@ only has a tie to BAJA. History also ties the person to the event where they
 worked. A rank, a seat or a credential is a tie to the program that owns the
 list it comes from: Juiz from BAJA's list is a tie to BAJA, not to BAJA_SU.
 A person with no tie at all is seen only by who holds
-the permission in every program.
+the permission in every program. One class answers this for every list, page and
+action, `AcessoPessoa`.
+
+A sign-up is a tie from the moment it is sent until it is withdrawn. A line of
+the history is one while it stands: not after it was annulled, or corrected to
+another event.
+
+### HR of a regional
+
+BAJA keeps one registration for each person, for the national event and the
+regionals. HR of a regional, for example of BAJA_SU, has the pages "Cadastros"
+and "Repetidos" too, about the people with a tie to that regional: they sent a
+sign-up to one of its events, or worked at one. When the tie ends, the regional
+no longer sees the person. What it decided stays in the record of changes.
+
+| HR of a regional | Only HR of BAJA |
+|---|---|
+| asks for information, approves and refuses a registration that waits. **It counts for all of Baja**, and the page says so before confirming | opens a decided registration again |
+| approves with the rank the education suggests, or the one the person already has | chooses a rank |
+| asks the person for the education when there is none on file ("Pedir a formação", with the text ready) | decides about whoever an [old spreadsheet](#registration-and-approval) suggests a rank for |
+| evaluates an answer about [teams](#relations-with-teams) | changes a standing, and reads why it was changed |
+| corrects the history of its own events, and reads the rest | corrects any line |
+| checks an identity or a new name, takes a photo away, corrects an old e-mail | |
+| sees two records that may be one person, and decides, when it reaches both | decides about the other pairs |
+
+Whoever an old spreadsheet suggests a rank for cannot be approved by a regional.
+HR of BAJA finds them in "Precisa de atenção", as "Espera o cargo, e um regional
+não pode decidir", once they sent their registration.
+
+Whoever only reads the volunteers of a regional sees the same people, and
+decides nothing.
 
 **E-mails and phones for a spreadsheet** need `voluntario.manage`, and who
 took them is written down in `pessoa_acesso_restrito`, one line for each person.
@@ -517,6 +547,7 @@ except the answer about [teams](#relations-with-teams).
 | the name changed after the identity was checked | compare the name before and after. The check stays until HR decides if it still holds |
 | a phone or an e-mail that does not work: none, one that cannot be right, or an address that refused our last message | ask the person for another one |
 | "this is wrong", about something in our history | correct it, or answer that it is right |
+| an old spreadsheet suggests a rank, and [a regional](#hr-of-a-regional) waits | choose the rank, and approve |
 
 **Never worked with us.** Before the first sign-up, a person adds an event they
 worked at, or ticks "Nunca participei". It is asked once.
@@ -2423,8 +2454,8 @@ or the round, and the user, and ask what that user may do.
 | `analiseCadastros->listar(...)` | + `nome_mudou` and `apontamentos` (a number) in each item; + filters `contato`: `telefone_errado` (none, or one that cannot be right) or `email_errado` (none, or our last message to it was refused); `nome`: `mudou`; `historico`: `apontado` |
 | `analiseInscricoes->listar(...)` | + `fora_do_publico` in each item, and as a filter (`sim`). `resumo()` has how many, and `campanhas()` has `publico` and `publico_rotulo` |
 | `historicoProprio->responder(...)` | answers "this is wrong". For "it is right as it is": correcting the line answers by itself |
-| `historicoRh->opcoes($programa, $user)` | what to choose from: `eventos`, `atividades`, `certezas`, `resultados` |
-| `historicoRh->corrigir($historicoId, $dados, $motivo, $user): int` | corrects a line of ours. `$dados` has only what changes: `evento`, or `evento_texto` and `ano`; `atividade`; `dia`; `certeza`; `resultado`. `RespostasInvalidas` by field, or `motivo` |
+| `historicoRh->opcoes($programa, $user)` | what to choose from: `eventos`, `outro_evento` (one that is not in the list may be typed), `atividades`, `certezas`, `resultados` |
+| `historicoRh->corrigir($historicoId, $dados, $motivo, $user): int` | corrects a line of ours. [HR of a regional](#hr-of-a-regional): only of its own events. `$dados` has only what changes: `evento`, or `evento_texto` and `ano`; `atividade`; `dia`; `certeza`; `resultado`. `RespostasInvalidas` by field, or `motivo` |
 | `historicoRh->anular($historicoId, $motivo, $user)` | it did not happen |
 
 A line the person wrote (`da_pessoa`) is refused with `ESTADO`: it is theirs. One

@@ -350,11 +350,14 @@ final class InclusoesTest extends AlocacaoDbTestCase
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->incluir($this->duda(), para: $fora));
     }
 
-    /** A team answer that keeps somebody out, on a record $quem may not see. */
+    /** A team answer that keeps somebody out, on a record that HR does not reach any more: so it is written straight into the table. */
     private function foraPorCausaDeEquipe(int $pessoaId): void
     {
         $this->s->relacoes->declarar($pessoaId, 'ZZEXEMPLO', true, 'Equipe Inventada');
-        $this->s->relacoes->naoElegivel($this->s->relacoes->ler($pessoaId, 'ZZEXEMPLO')['relacao_id'], 'Teste', $this->rh);
+        $this->s->banco->inserir('pessoa_relacao_avaliacao', [
+            'relacao_id' => $this->s->relacoes->ler($pessoaId, 'ZZEXEMPLO')['relacao_id'], 'resultado' => 'nao_elegivel',
+            'motivo' => 'Teste', 'autor_id' => $this->rh->getUserId(), 'criado_em' => '2099-01-01 00:00:00',
+        ]);
     }
 
     /**

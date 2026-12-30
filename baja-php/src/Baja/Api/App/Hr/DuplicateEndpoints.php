@@ -22,7 +22,8 @@ use Baja\Validacao\Telefone;
  *
  * A PAIR HAS NO PROGRAM: it is about people. ?prog= says where the user has
  * the permission, and then BOTH people must be ones this user may see (or
- * decide about). A pair with somebody else's person is only counted.
+ * decide about); for a regional, ones it reaches. A pair with somebody else's
+ * person is only counted.
  *
  * Joining moves nothing and can be undone, for now only with
  * scripts/pessoa-duplicatas.php --separar.
@@ -42,7 +43,7 @@ final class DuplicateEndpoints
 
     private static function list(HrArea $area, Request $request): array
     {
-        $waiting = $area->services->duplicatas->pendentes(HrArea::user($request));
+        $waiting = $area->services->duplicatas->pendentes(HrArea::user($request), null, $area->reach($request));
         return [
             'pairs' => array_map(static fn(array $p): array => ['id' => $p['par'], 'names' => array_map($area->services->pessoas->nome(...), $p['pessoas']), 'signs' => $p['sinais']], $waiting['pares']),
             'hidden' => $waiting['de_outros'],
@@ -66,10 +67,10 @@ final class DuplicateEndpoints
         }
         $people = array_map($area->services->pessoas->sobrevivente(...), [(int) $row['pessoa_a_id'], (int) $row['pessoa_b_id']]);
         foreach ($people as $person) {
-            $area->services->acesso->exigir(HrArea::user($request), $permission, $person);
+            $area->services->acesso->exigir(HrArea::user($request), $permission, $person, $area->reach($request));
         }
         sort($people);
-        foreach ($area->services->duplicatas->pendentes(HrArea::user($request), $people[0])['pares'] as $pair) {
+        foreach ($area->services->duplicatas->pendentes(HrArea::user($request), $people[0], $area->reach($request))['pares'] as $pair) {
             if ($pair['pessoas'] === $people) {
                 return ['id' => (int) $row['duplicata_id'], 'people' => $people, 'signs' => $pair['sinais']];
             }
@@ -87,10 +88,10 @@ final class DuplicateEndpoints
     {
         $pair = self::pair($area, $request, Permission::VOLUNTARIO_MANAGE);
         $registrations = $area->registrationsOf($pair['people'], $request);
-        $user = HrArea::user($request);
+        [$user, $reach] = [HrArea::user($request), $area->reach($request)];
         return [
             'id' => $pair['id'], 'signs' => $pair['signs'],
-            'may_decide' => array_filter($pair['people'], static fn(int $person): bool => !$area->services->acesso->pode($user, Permission::VOLUNTARIO_APPROVE, $person)) === [],
+            'may_decide' => array_filter($pair['people'], static fn(int $person): bool => !$area->services->acesso->pode($user, Permission::VOLUNTARIO_APPROVE, $person, $reach)) === [],
             'records' => array_map(static function (int $person) use ($area, $registrations): array {
                 $says = $area->services->duplicatas->comparar($person);
                 // "usuario do forum" is what a spreadsheet said. The account that is connected says more.

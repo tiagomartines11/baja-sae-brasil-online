@@ -4580,6 +4580,8 @@ export interface components {
         ManagedHistoryOptions: {
             events: components["schemas"]["HistoryOptions"]["events"];
             activities: components["schemas"]["HistoryOptions"]["activities"];
+            /** @description One that is not in "events" may be typed. False for HR of a regional, which corrects only the lines of its own events */
+            other_event: boolean;
             certainties: components["schemas"]["CodeAndLabel"][];
             results: components["schemas"]["CodeAndLabel"][];
         };
@@ -4787,6 +4789,11 @@ export interface components {
             ranks: components["schemas"]["Rank"][];
             /** @description False for a regional: its registrations are of the program above */
             keeps_registrations: boolean;
+            /** @description For a regional, the program above that keeps the registrations. Its HR sees who sent a sign-up to one of its events, or has history there; asks for information, approves and refuses, which counts for the whole program above; and decides no rank */
+            registrations_of: null | {
+                id: string;
+                name: string;
+            };
             /** @description False for who only reads (voluntario.read). Then the answers have less: no CPF, no reason or note that HR wrote for itself, no request of a head judge */
             may_prepare: boolean;
             /** @description Only to show the right buttons; every endpoint checks for itself */
@@ -6873,9 +6880,11 @@ export interface components {
                 result: components["schemas"]["RelationResult"] | null;
             };
             /** @description What to look at before approving. Empty, and it can be approved together with others */
-            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "name_changed" | "relation")[];
+            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "rank_elsewhere" | "name_changed" | "relation")[];
             /** @description How many times they said "this is wrong" about their history, and wait for an answer */
             mistakes: number;
+            /** @description An old spreadsheet suggests a rank for them, and a regional is waiting: only HR of this program decides it */
+            waits_for_rank: boolean;
         };
         Registration: {
             /** @description Null: the program asks for none */
@@ -6929,6 +6938,8 @@ export interface components {
                 activity_id: number;
                 /** @description They wrote it themselves */
                 is_own: boolean;
+                /** @description We recorded it, and this user may correct it, or say that it is right. HR of a regional: only the lines of its own events */
+                may_correct: boolean;
                 /** @description What they say is wrong in it, waiting for an answer */
                 mistake: null | {
                     id: number;
@@ -10808,10 +10819,10 @@ export interface operations {
                         /** @description Refused for who has only voluntario.read */
                         cpf?: components["schemas"]["CpfSituation"];
                         /**
-                         * @description phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong
+                         * @description phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong. rank: waits_for_rank
                          * @enum {unknown}
                          */
-                        attention?: "phone" | "email" | "name" | "history";
+                        attention?: "phone" | "email" | "name" | "history" | "rank";
                         /**
                          * @description What HR decided about their answer on teams. aguarda: nobody read it yet. sem_vinculo: they said no, and it needs nobody. nenhuma: they were never asked
                          * @enum {unknown}

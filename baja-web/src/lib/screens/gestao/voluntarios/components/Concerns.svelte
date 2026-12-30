@@ -43,11 +43,13 @@
 				<div class="concern">
 					<p>Diz que há um erro em: <strong>{historyLine(fact)}</strong></p>
 					<blockquote>{fact.mistake?.text}</blockquote>
-					{#if mayPrepare}
+					{#if fact.may_correct}
 						<div class="answers">
 							<button type="button" class="button" onclick={() => oncorrect(fact)}>Corrigir</button>
 							<button type="button" class="button" onclick={() => onright(fact)}>Está certo como está</button>
 						</div>
+					{:else if mayPrepare}
+						<p class="muted">Quem responde é o RH do programa principal: não é de um evento deste regional.</p>
 					{/if}
 				</div>
 			{/each}

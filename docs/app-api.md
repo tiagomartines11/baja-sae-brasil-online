@@ -265,8 +265,13 @@ account may call them; none needs a permission.
 | `POST duplicate/decide` | `approve` | the same person, or two people |
 
 - **The permission is not enough.** `HrArea::registration()` checks that the
-  registration is of that program, and `acesso->exigir()` that this user may see
-  the person. No, and "does not exist", are the same answer: 403 `forbidden`.
+  registration is of that program, or of the one above a regional, and
+  `acesso->exigir()` that this user may see the person. No, and "does not exist",
+  are the same answer: 403 `forbidden`.
+- **With a regional in the address** (`?prog=BAJA_SU`), a page is about the
+  people it reaches, whoever is asking: `HrArea::reach()`. `registrations_of`, in
+  `GET programs`, is the program above. What HR of a regional may decide is in
+  [voluntarios.md](voluntarios.md#hr-of-a-regional).
 - **A list is a `POST`,** because a name or an e-mail typed in the search would
   stay in the server's log if it were in the address.
 - **A decision sends what was on the screen** (`seen`). When a colleague, or the
@@ -275,7 +280,7 @@ account may call them; none needs a permission.
 - **What is missing or wrong in a profile** comes with each registration
   (`missing`, `wrong`), and `attention` in the list's filter finds them: `phone`,
   `email`, `name` (changed after the identity check), `history` (a mistake
-  pointed out). HR sees it; only the person corrects their profile.
+  pointed out), `rank` (a regional waits for it: `waits_for_rank`). HR sees it; only the person corrects their profile.
 - **Reading something restricted needs a `purpose`,** which is written down with
   who read it and when, and has a stricter limit.
 - **The spreadsheet has what the list shows,** and never a CPF or a diet. E-mail

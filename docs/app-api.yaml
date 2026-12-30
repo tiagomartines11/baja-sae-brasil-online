@@ -2374,7 +2374,7 @@ paths:
                     rank: { type: string, description: 'The code of a rank, or "sem"' }
                     identity: { enum: [conferida, nao_conferida] }
                     cpf: { $ref: '#/components/schemas/CpfSituation', description: 'Refused for who has only voluntario.read' }
-                    attention: { enum: [phone, email, name, history], description: 'phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong' }
+                    attention: { enum: [phone, email, name, history, rank], description: 'phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong. rank: waits_for_rank' }
                     relation: { enum: [aguarda, sem_impedimento, restrito, nao_elegivel, sem_vinculo, nenhuma], description: 'What HR decided about their answer on teams. aguarda: nobody read it yet. sem_vinculo: they said no, and it needs nobody. nenhuma: they were never asked' }
                 sort: { enum: [name, -name, sent, -sent, state, -state, rank, -rank, check, -check], description: 'The column to sort by, "-" for the other way round. check: how many things there are to look at, of those the answer shows. Without it: who has waited longest comes first; those only imported, last' }
                 page: { type: integer, minimum: 1 }
@@ -7226,10 +7226,11 @@ components:
     ManagedHistoryOptions:
       type: object
       additionalProperties: false
-      required: [events, activities, certainties, results]
+      required: [events, other_event, activities, certainties, results]
       properties:
         events: { $ref: '#/components/schemas/HistoryOptions/properties/events' }
         activities: { $ref: '#/components/schemas/HistoryOptions/properties/activities' }
+        other_event: { type: boolean, description: 'One that is not in "events" may be typed. False for HR of a regional, which corrects only the lines of its own events' }
         certainties: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
         results: { type: array, items: { $ref: '#/components/schemas/CodeAndLabel' } }
     HistoryAddition:
@@ -7496,12 +7497,15 @@ components:
     ManagedProgram:
       type: object
       additionalProperties: false
-      required: [id, name, ranks, keeps_registrations, may_prepare, may_approve, may_read_cpf, may_read_sensitive]
+      required: [id, name, ranks, keeps_registrations, registrations_of, may_prepare, may_approve, may_read_cpf, may_read_sensitive]
       properties:
         id: { type: string }
         name: { type: string }
         ranks: { type: array, items: { $ref: '#/components/schemas/Rank' }, description: The lowest first }
         keeps_registrations: { type: boolean, description: 'False for a regional: its registrations are of the program above' }
+        registrations_of:
+          description: 'For a regional, the program above that keeps the registrations. Its HR sees who sent a sign-up to one of its events, or has history there; asks for information, approves and refuses, which counts for the whole program above; and decides no rank'
+          oneOf: [{ type: 'null' }, { type: object, additionalProperties: false, required: [id, name], properties: { id: { type: string }, name: { type: string } } }]
         may_prepare: { type: boolean, description: 'False for who only reads (voluntario.read). Then the answers have less: no CPF, no reason or note that HR wrote for itself, no request of a head judge' }
         may_approve: { type: boolean, description: Only to show the right buttons; every endpoint checks for itself }
         may_read_cpf: { type: boolean }
@@ -9669,7 +9673,7 @@ components:
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
     RegistrationLine:
       type: object
-      required: [id, name, nickname, state, sent_at, cpf, identity_checked, graduated, rank, suggested_rank, relation, to_check, mistakes]
+      required: [id, name, nickname, state, sent_at, cpf, identity_checked, graduated, rank, suggested_rank, relation, to_check, mistakes, waits_for_rank]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -9708,8 +9712,9 @@ components:
         to_check:
           type: array
           description: What to look at before approving. Empty, and it can be approved together with others
-          items: { enum: [never_sent, cpf_in_conflict, no_cpf, duplicates, no_rank, name_changed, relation] }
+          items: { enum: [never_sent, cpf_in_conflict, no_cpf, duplicates, no_rank, rank_elsewhere, name_changed, relation] }
         mistakes: { type: integer, description: 'How many times they said "this is wrong" about their history, and wait for an answer' }
+        waits_for_rank: { type: boolean, description: 'An old spreadsheet suggests a rank for them, and a regional is waiting: only HR of this program decides it' }
     Registration:
       type: object
       unevaluatedProperties: false
@@ -9781,13 +9786,14 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, is_own, mistake, year, day, event, event_code, activity, detail, activity_id, certainty, result]
+            required: [id, is_own, may_correct, mistake, year, day, event, event_code, activity, detail, activity_id, certainty, result]
             properties:
               detail: { type: [string, 'null'], description: 'What it was, when the activity asks for it' }
               id: { type: integer }
               event_code: { type: [string, 'null'], description: 'Null: an event that is not in our list' }
               activity_id: { type: integer }
               is_own: { type: boolean, description: They wrote it themselves }
+              may_correct: { type: boolean, description: 'We recorded it, and this user may correct it, or say that it is right. HR of a regional: only the lines of its own events' }
               mistake:
                 description: What they say is wrong in it, waiting for an answer
                 oneOf:

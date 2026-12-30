@@ -51,16 +51,25 @@ export const TO_CHECK: Record<RegistrationItem['to_check'][number], { short: str
 	no_cpf: { short: 'Sem CPF', long: 'Não há CPF no cadastro. Peça à pessoa, ou confirme que ela não tem.' },
 	duplicates: { short: 'Talvez repetido', long: 'Pode haver outro cadastro da mesma pessoa.' },
 	no_rank: { short: 'Sem sugestão de cargo', long: 'A formação informada não basta para sugerir um cargo. Escolha um ao aprovar.' },
+	rank_elsewhere: { short: 'Cargo com o RH principal', long: 'Uma planilha antiga sugere um cargo para esta pessoa. Quem decide o cargo, e aprova o cadastro, é o RH do programa principal. Ela já aparece para ele entre quem precisa de atenção.' },
 	name_changed: { short: 'Nome mudou', long: 'O nome mudou depois que a identidade foi conferida.' },
 	relation: { short: 'Vínculo por avaliar', long: 'Ninguém avaliou ainda o que a pessoa respondeu sobre equipes.' }
 };
+
+/** What each means for the program asked about: HR of a regional chooses no rank, and asks the person for the education. */
+export const toCheckLine = (reason: keyof typeof TO_CHECK, { registrations_of }: Pick<ManagedProgram, 'registrations_of'>): string =>
+	reason === 'no_rank' && registrations_of !== null ? 'Falta a formação, que diz com qual cargo a pessoa começa. Peça a ela antes de aprovar.' : TO_CHECK[reason].long;
+
+/** Ready to send when HR of a regional cannot approve for want of it. They may change it. */
+export const ASK_EDUCATION = 'Para aprovar o seu cadastro, falta a sua formação: o nível, o curso, a escola e o ano de conclusão. Preencha a parte “Formação” do seu perfil e envie o cadastro de novo.';
 
 /** One choice of the list: people who need somebody to do something. */
 export const ATTENTION = {
 	phone: 'Telefone que não funciona, ou nenhum',
 	email: 'E-mail que não funciona, ou nenhum',
 	name: 'Nome mudou depois da conferência',
-	history: 'Apontou um erro no histórico'
+	history: 'Apontou um erro no histórico',
+	rank: 'Espera o cargo, e um regional não pode decidir'
 };
 
 /** Who an event is for. */

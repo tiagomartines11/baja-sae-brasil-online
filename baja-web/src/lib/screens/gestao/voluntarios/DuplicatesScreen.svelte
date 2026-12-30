@@ -22,7 +22,7 @@
 			</ul>
 		{/if}
 		{#if hidden > 0}
-			<p class="muted">{hidden === 1 ? 'Há mais um, com' : `Há mais ${hidden}, com`} alguém de um programa que não é seu. Quem cuida de todos os programas decide.</p>
+			<p class="muted">{hidden === 1 ? 'Há mais um, com' : `Há mais ${hidden}, com`} {program.registrations_of === null ? 'alguém de um programa que não é seu. Quem cuida de todos os programas decide.' : `alguém que não é deste regional. Quem decide é o RH da ${program.registrations_of.name}.`}</p>
 		{/if}
 	{/snippet}
 </LoadedPage>

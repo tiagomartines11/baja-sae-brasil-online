@@ -21,10 +21,11 @@ use Baja\Voluntario\Servicos;
  *   1. The Dispatcher: the permission in the program the address names
  *      (?prog=BAJA). voluntario.read to see, voluntario.manage to see and
  *      prepare, voluntario.approve to decide.
- *   2. registration(), here: the registration is of that program. One of
- *      another program answers exactly like one that does not exist, also to
- *      somebody who has the permission in both.
- *   3. The services, and AcessoPessoa for the person.
+ *   2. registration(), here: the registration is of that program, or of the
+ *      one above a regional, and the person is one the program in the address
+ *      reaches (AcessoPessoa). Anybody else's answers exactly like one that
+ *      does not exist, also to somebody who has the permission in both.
+ *   3. The services, which ask AcessoPessoa again.
  *
  * WHOEVER HAS ONLY voluntario.read gets less in the same answers: see Shown.
  *
@@ -87,6 +88,18 @@ final class HrArea
     }
 
     /**
+     * For a regional, the programs through which a person must have a tie to be on its pages: AcessoPessoa::pode() takes them.
+     * Null for a program that keeps its own registrations, where the user's permission says enough.
+     *
+     * @return non-empty-list<string>|null
+     */
+    public function reach(Request $request): ?array
+    {
+        $program = self::program($request);
+        return $this->services->programas->doCadastro($program) === $program ? null : [$program, ...$this->services->cadastros->programasAbaixo($program)];
+    }
+
+    /**
      * The registration the request is about, once it is certain that this
      * user may see it, in this program, and the person too.
      *
@@ -99,22 +112,20 @@ final class HrArea
         if ($row === null || $row['programa_id'] !== $this->services->programas->doCadastro(self::program($request))) {
             throw ApiError::forbidden();
         }
-        $this->services->acesso->exigir(self::user($request), $permission, (int) $row['pessoa_id']);
+        $this->services->acesso->exigir(self::user($request), $permission, (int) $row['pessoa_id'], $this->reach($request));
         return ['id' => (int) $row['cadastro_id'], 'person' => $this->services->pessoas->sobrevivente((int) $row['pessoa_id']), 'state' => $row['estado'], 'sent_at' => VolunteerArea::moment($row['enviado_em'])];
     }
 
     /**
-     * The registration of each person of a list, to link to it. Empty for a
-     * regional, whose registrations are of the program above it: a link with
-     * the regional in the address would open nothing.
+     * The registration of each person of a list, to link to it. For a
+     * regional, only of who it reaches: the page of anybody else would not open.
      *
      * @param int[] $people
      * @return array<int, int> person => registration
      */
     public function registrationsOf(array $people, Request $request): array
     {
-        $program = self::program($request);
-        return $this->services->programas->doCadastro($program) === $program ? $this->services->analiseCadastros->cadastrosDe($people, $program, self::user($request)) : [];
+        return $this->services->analiseCadastros->cadastrosDe($people, self::program($request), self::user($request));
     }
 
     /**

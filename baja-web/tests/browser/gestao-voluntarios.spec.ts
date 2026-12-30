@@ -304,6 +304,8 @@ test('a colleague settles what was to check meanwhile: nothing in the box jumps'
 test('correcting the address of somebody with no forum account', async ({ page }, info) => {
 	const device = info.project.name;
 	await openAs(page, accountOf('rh', info), LIST);
+	// The list opens on those waiting for an answer. His registration came approved, from the spreadsheet.
+	await page.getByLabel('Situação').selectOption('Aprovado');
 	await openRecord(page, `Otto Antigo de ${device}`);
 	await expect(page.getByText(`antigo-${device}@exemplo.invalid`)).toBeVisible();
 	await page.getByRole('button', { name: 'Corrigir o e-mail' }).click();

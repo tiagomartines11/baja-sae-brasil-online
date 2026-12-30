@@ -63,13 +63,15 @@ final class Duplicatas
      * One pair for every two people. Only those this user may see, both of
      * them: of the others, how many there are.
      *
-     * @param int|null $soDe only the pairs of this person
+     * @param int|null      $soDe      only the pairs of this person
+     * @param string[]|null $programas for a regional: only the people it reaches through these programs, as in AcessoPessoa::pode().
+     *                                 Then de_outros counts the pairs with one of them and somebody it does not reach
      * @return array{pares: list<array{par: int, sinais: string[], pessoas: array{0: int, 1: int}}>, de_outros: int}
      */
-    public function pendentes(?User $leitor, ?int $soDe = null): array
+    public function pendentes(?User $leitor, ?int $soDe = null, ?array $programas = null): array
     {
         $pares = [];
-        $veTudo = $leitor !== null && Authorization::canEverywhere($leitor, Permission::VOLUNTARIO_MANAGE);
+        $veTudo = $programas === null && $leitor !== null && Authorization::canEverywhere($leitor, Permission::VOLUNTARIO_MANAGE);
         $acima = array_column($this->banco->linhas('SELECT pessoa_id, unida_a_id FROM pessoa WHERE unida_a_id IS NOT NULL'), 'unida_a_id', 'pessoa_id');
         $sobrevivente = static function (int $id) use ($acima): int {
             while (isset($acima[$id])) {
@@ -85,7 +87,14 @@ final class Duplicatas
                 array_push($pares["$pessoas[0]-$pessoas[1]"]['sinais'], ...explode(',', $l['sinais']));
             }
         }
-        $visiveis = array_filter($pares, fn(array $p) => $veTudo || $this->pode($leitor, Permission::VOLUNTARIO_MANAGE, $p['pessoas']));
+        $alcanca = [];
+        $quantas = function (array $p) use (&$alcanca, $leitor, $programas): int {
+            return count(array_filter($p['pessoas'], function (int $id) use (&$alcanca, $leitor, $programas): bool {
+                return $alcanca[$id] ??= $this->acesso->pode($leitor, Permission::VOLUNTARIO_MANAGE, $id, $programas);
+            }));
+        };
+        $pares = $veTudo ? $pares : array_filter($pares, static fn(array $p): bool => $programas === null || $quantas($p) > 0);
+        $visiveis = $veTudo ? $pares : array_filter($pares, static fn(array $p): bool => $quantas($p) === 2);
         return [
             'pares' => array_values(array_map(static fn(array $p) => ['sinais' => array_values(array_unique($p['sinais']))] + $p, $visiveis)),
             'de_outros' => count($pares) - count($visiveis),

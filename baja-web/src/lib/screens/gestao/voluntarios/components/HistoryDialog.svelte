@@ -77,7 +77,7 @@
 			<select class="input" bind:value={now.event}>
 				{#if fact.event_code !== null && !isListed}<option value={fact.event_code}>{fact.event}</option>{/if}
 				{#each events as { code, name } (code)}<option value={code}>{name}</option>{/each}
-				<option value={OTHER}>Outro evento</option>
+				{#if before.event === OTHER || options?.other_event}<option value={OTHER}>Outro evento</option>{/if}
 			</select>
 		</label>
 		{#if now.event === OTHER}
