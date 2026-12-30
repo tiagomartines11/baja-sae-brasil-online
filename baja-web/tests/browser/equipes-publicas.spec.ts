@@ -128,6 +128,42 @@ test('the search and the filters, and "back" finds them as they were', async ({ 
 	await expect(page.getByText('Nenhuma equipe com esta busca.')).toBeVisible();
 });
 
+/*
+ * The list writes the search in the address a quarter of a second after the
+ * last key. On a slow connection a team tapped before that is still opening
+ * then, and the new address must not stop it (BAJAAPP-169).
+ */
+test('a team tapped right after typing opens on a slow connection, and "back" finds the search', async ({ page, site }) => {
+	await page.goto('/equipes');
+	const known = page.getByRole('link', { name: site.teams.known, exact: true });
+	await expect(known).toBeVisible();
+	// The situation: what the team's page still needs from the server takes more than a second.
+	let isSlow = 0;
+	await page.route('**/_app/**', async (route) => {
+		isSlow += 1;
+		await new Promise((done) => setTimeout(done, 1200));
+		await route.continue();
+	});
+	await page.getByLabel('Buscar').fill('publica');
+	await known.click();
+	await expect(page).toHaveURL(/\/equipe\?id=[0-9]+$/);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(site.teams.known);
+	expect(isSlow, 'the page was opened slowly').toBeGreaterThan(0);
+
+	await page.goBack();
+	await expect(page).toHaveURL('/equipes?busca=publica');
+	await expect(page.getByLabel('Buscar')).toHaveValue('publica');
+	await expect(rows(page)).toHaveCount(1);
+});
+
+test('an address that says the same in another way stays as it is', async ({ page }) => {
+	await page.goto('/equipes?busca=Escola%20Teste');
+	await expect(rows(page).first()).toBeVisible();
+	// Longer than the list waits before it writes the address.
+	await page.waitForTimeout(600);
+	expect(page.url()).toMatch(/\?busca=Escola%20Teste$/);
+});
+
 test('both tables sort by their headers', async ({ page, site }) => {
 	await page.goto(`/equipes?busca=${encodeURIComponent('Escola Teste')}`);
 	await expect(rows(page).first()).toBeVisible();

@@ -93,9 +93,9 @@ export function nextStep({ registration, signups }: Me, openEvents: OpenEvent[])
 	return null;
 }
 
-/** Said when there is nothing to do now. Null: the cards of the events say what there is. */
+/** Said when there is nothing to do now. Null: the page says already what there is, above or in the cards of the events. */
 export const nothingToDo = (me: Me, openEvents: OpenEvent[]): string | null =>
-	openEvents.some((event) => eventStep(event, me) !== null) ? null : openEvents.length === 0 && me.signups.length === 0 ? 'Nenhuma inscrição aberta agora. Quando abrir, ela aparece aqui.' : 'Tudo certo. Você não precisa fazer nada agora.';
+	me.cpf_asked_again || me.photo_removed !== null || openEvents.some((event) => eventStep(event, me) !== null) ? null : openEvents.length === 0 && me.signups.length === 0 ? 'Nenhuma inscrição aberta agora. Quando abrir, ela aparece aqui.' : 'Tudo certo. Você não precisa fazer nada agora.';
 
 /** The link to a sign-up. Closed, the answers cannot change, and leaving is still possible. */
 export function signupLinkText({ state, is_open }: Signup): string {

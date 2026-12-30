@@ -128,7 +128,7 @@ final class InclusoesTest extends AlocacaoDbTestCase
         $this->assertCount(1, $this->lugares($c));
         $this->assertSame(0, $this->quantas('voluntario_aceite', "pessoa_id = $id"), 'nothing was accepted in the name of Duda');
         $this->assertSame(0, $this->quantas('voluntario_disponibilidade', "candidatura_id = $c"), 'nor any day said');
-        $this->assertSame($id, $this->s->cpf->buscar($this->cpfDaDuda));
+        $this->assertSame([$id], $this->s->cpf->buscar($this->cpfDaDuda));
         $this->assertSame(1, $this->quantas('voluntario_registro', "acao = 'inclusao.incluir' AND pessoa_id = $id"));
 
         // Twice is refused: Duda has a place now.
@@ -332,10 +332,31 @@ final class InclusoesTest extends AlocacaoDbTestCase
         $this->assertSame(['eva'], $this->para());
     }
 
+    /**
+     * Somebody called Eva typed Duda's CPF, and nobody checked whose it is.
+     * That does not stop HR from including Duda: a new person is made, and HR
+     * sees the two together, to check it. When two records have the CPF and
+     * the name Duda, HR has to choose one.
+     */
+    public function testACpfNobodyCheckedStopsNobody(): void
+    {
+        $eva = $this->pessoa('Eva Teste');
+        $this->s->cpf->guardar($eva, $this->cpfDaDuda, 'manual');
+        $duda = $this->incluir($this->duda())['pessoas'][0]['pessoa_id'];
+        $this->assertNotSame($eva, $duda);
+        $this->assertSame([$eva, $duda], $this->s->cpf->buscar($this->cpfDaDuda));
+        $this->assertSame(1, $this->quantas('pessoa_duplicata', "pessoa_a_id = $eva AND pessoa_b_id = $duda AND sinais LIKE '%cpf%'"));
+
+        $outraDuda = $this->pessoa('Duda Teste');
+        $this->s->cpf->guardar($outraDuda, $this->cpfDaDuda, 'manual');
+        $this->s->registroCadastro->criar('ZZEXEMPLO', $outraDuda, EstadoCadastro::APROVADO, 'rh', 'Teste', null);
+        $this->assertStringContainsString('Mais de um', $this->recusa(Recusado::ESTADO, fn() => $this->ensaio($this->duda()))->getMessage());
+    }
+
     /** Another name, suspended, or anything else: one answer for all, so that it does not say which. The rehearsal and the real one say the same. */
     public function testWhyIsNotSaidAboutARecordTheUserMayNotSee(): void
     {
-        $this->deOutroPrograma('Eva Teste', $this->cpfDaDuda);
+        $this->s->cpf->conferirIdentidade($this->deOutroPrograma('Eva Teste', $this->cpfDaDuda), 'gov.br', $this->user('rh'));
         $outroNome = $this->recusa(Recusado::ESTADO, fn() => $this->ensaio($this->duda()))->getMessage();
 
         $cpf = self::cpf('111222333');

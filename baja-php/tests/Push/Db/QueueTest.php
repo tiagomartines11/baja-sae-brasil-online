@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Baja\Tests\Push\Db;
 
 use Baja\Push\Audience;
+use Baja\Push\Delivery;
+use Baja\Push\Encryptor;
 use Baja\Push\Health;
 use Baja\Push\Kind;
 use Baja\Push\Outbox;
@@ -218,6 +220,42 @@ final class QueueTest extends PushDbTestCase
         $this->ahead += 31 * self::SECOND;
         $this->work(worker: $worker);
         $this->assertGreaterThan($first, $this->phones->requests());
+    }
+
+    /**
+     * SITUATION: two phones of the same push service, at different hosts. One
+     * host does not answer, ten times in a row.
+     * EXPECTED: that host rests. The other one's messages go on being taken.
+     */
+    public function testAHostThatFailsHoldsUpNoOther(): void
+    {
+        // Nothing listens there, so each request fails at once.
+        PushWorld::env('PUSH_FAKE_SERVICE', 'http://127.0.0.1:1');
+        $delivery = new Delivery(Encryptor::with(PushWorld::settings()), 2, $this->now(...), function (string $line): void {
+            $this->log[] = $line;
+        });
+        $browser = $this->phones->browser();
+        $row = ['mensagem_id' => 1, 'aparelho_id' => 1, 'tentativas' => 0, 'tipo' => 'geral', 'titulo' => 'T', 'texto' => 'T', 'link' => '/', 'vale_ate' => $this->now() + self::MINUTE,
+            'endereco' => 'http://127.0.0.1:1/send/ok/1', 'p256dh' => $browser['p256dh'], 'auth' => $browser['auth'], 'servico' => 'apple'];
+        for ($i = 0; $i < 10; $i++) {
+            $this->assertSame([], $delivery->paused());
+            $delivery->send($row);
+            for ($over = [], $j = 0; $over === [] && $j < 200; $j++) {
+                $over = $delivery->tick();
+            }
+            $this->assertCount(1, $over);
+        }
+        $this->assertSame(['127.0.0.1:1'], $delivery->paused());
+
+        [$resting, $fine] = [$this->phones->phone($this->con, follows: [['96BR', 0]]), $this->phones->phone($this->con, follows: [['96BR', 0]])];
+        foreach ([$resting => 'zz-one', $fine => 'zz-two'] as $id => $host) {
+            $this->con->exec("UPDATE push_aparelho SET endereco = 'https://$host.push.apple.com/zz-teste-$id' WHERE id = $id");
+        }
+        $this->send(Audience::event('96BR'));
+        $outbox = new Outbox($this->con, PushWorld::settings(), $this->now(...));
+        $outbox->expand(Kind::GENERAL->priority());
+        $claimed = $outbox->claim(Kind::GENERAL->priority(), 10, ['zz-one.push.apple.com']);
+        $this->assertSame([$fine], array_map(intval(...), array_column($claimed, 'aparelho_id')));
     }
 
     /** A push service that takes 20 s is given 8, and holds up nobody else's message. */

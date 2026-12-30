@@ -25,7 +25,7 @@ final class Modelos
     public const CONVITE = 'convite';
     public const LINK_CONTA = 'link_conta';
     public const CONTA_LIGADA = 'conta_ligada';
-    /** HR decided, or asked for something. It says only that there is news: the text is on the person's page. */
+    /** HR decided, or asked for something, or the person is asked for their CPF again (AvisoCpf). It says only that there is news: the text is on the person's page. */
     public const CADASTRO = 'cadastro_novidade';
     public const INSCRICAO_RECEBIDA = 'inscricao_recebida';
     public const LEMBRETE = 'lembrete';
@@ -191,6 +191,17 @@ final class Modelos
             }
         }
         throw new Recusado(Recusado::NAO_EXISTE, "Falta o texto do e-mail $codigo no programa $programaId.");
+    }
+
+    /** Is there a text for it, in this program or one above? */
+    public function existe(string $programaId, string $codigo): bool
+    {
+        try {
+            $this->id($programaId, $codigo);
+            return true;
+        } catch (Recusado) {
+            return false;
+        }
     }
 
     /** @return array{nome: string, responder_a: string} who the program's e-mails come from */

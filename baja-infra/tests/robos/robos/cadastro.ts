@@ -54,7 +54,7 @@ export interface Parte {
 }
 interface Visao {
   open_events: { code: string }[]
-  me: { first_name: string; registration: Estado; photo_removed: string | null; signups: Inscricao[] } | null
+  me: { first_name: string; registration: Estado; photo_removed: string | null; cpf_asked_again: boolean; signups: Inscricao[] } | null
 }
 interface Pedido {
   status: Estado
@@ -244,6 +244,7 @@ export class Cadastro {
     const estado = (await this.visao()).me?.registration ?? null
     if (estado?.state !== 'falta_informacao' && estado?.state !== 'recusado') return
     diario.conferir('recado_do_rh', this.#pessoa.conta, 'ler o recado do RH', Boolean(estado.message), 'sem recado')
+    if (this.#pessoa.faz.usa_cpf_de !== null) await this.#insistirNoCpf()
     const tela = await this.#abrir()
     if (estado.state === 'recusado') {
       const r = await this.#pedir(tela, {}, [200, 409])
@@ -256,6 +257,16 @@ export class Cadastro {
     await this.#pedir(tela, { education: { items: this.#pessoa.formacoes }, ...(cpf === null ? {} : { identity: { cpf } }) }, [200])
     await this.#reler(false)
     diario.feito('cadastros corrigidos a pedido do RH')
+  }
+
+  /** Types the other person's CPF once more. HR has checked whose it is, and still the profile looks as with any other. */
+  async #insistirNoCpf(): Promise<void> {
+    this.#cena.diario.conferir('cpf_da_dona', this.#pessoa.conta, 'abrir a página de voluntários', (await this.visao()).me?.cpf_asked_again === true, 'a página que o e-mail abre não pediu o CPF')
+    const { cards, privacy } = await this.#perfil()
+    const cartao = cards.find((c) => c.code === 'identity')!
+    this.#cena.diario.conferir('cpf_da_dona', this.#pessoa.conta, 'reler o perfil', cartao.problems.cpf !== undefined, 'o perfil não pediu o CPF de novo')
+    await this.#salvar(cartao, privacy.id, { cpf: this.#pessoa.cpf })
+    await this.#reler(false)
   }
 
   /** The e-mail asks whether the old record is theirs too. Opening the link changes nothing: only the button does. */

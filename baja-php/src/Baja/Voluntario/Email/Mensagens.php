@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario\Email;
 
+use Baja\Pessoa\AvisoCpf;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\ConfirmacaoUniao;
+use Baja\Pessoa\CpfInformado;
 use Baja\Pessoa\EmailsPessoa;
 use Baja\Pessoa\Links;
 use Baja\Pessoa\Pessoas;
@@ -39,7 +41,7 @@ final class Mensagens
     public const PAGINA_INICIAL = '/voluntarios';
     public const PAGINA_EMAIL = '/perfil/email';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas, private ConfirmacaoUniao $confirmacao)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas, private ConfirmacaoUniao $confirmacao, private CpfInformado $cpf)
     {
     }
 
@@ -111,6 +113,11 @@ final class Mensagens
                 $link = $this->links->criar($pessoaId, (int) $email['email_id'], Links::CONTA, $linha['campanha_id'] === null ? null : (int) $linha['campanha_id']);
                 $linkId = $link['link_id'];
                 $valores = ['link' => self::comSegredo(self::PAGINA_ENTRAR, $link['segredo']), 'validade' => $link['expira_em']->format('d/m/Y H:i')];
+                break;
+            case Modelos::CADASTRO:
+                if (str_starts_with($linha['chave'], AvisoCpf::CHAVE) && !$this->cpf->pedidoDeNovo($pessoaId)) {
+                    return 'nada_pendente'; // They wrote it before this message went.
+                }
                 break;
             case Modelos::EMAIL_CORRIGIDO:
                 $valores = ['contato' => $remetente['responder_a']];

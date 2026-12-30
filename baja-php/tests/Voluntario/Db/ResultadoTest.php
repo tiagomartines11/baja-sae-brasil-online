@@ -357,13 +357,14 @@ final class ResultadoTest extends SelecaoDbTestCase
     /**
      * The rules hold for somebody the selection did look at, too. Bia was on
      * the waitlist and met every rule. Then the year she graduated was
-     * corrected. A CPF that is on another record, which
+     * corrected. A CPF that HR checked with somebody else, which
      * a selection stops at, asks for the same confirmation.
      */
     public function testWhoStoppedMeetingARule(): void
     {
         $cpf = self::cpf('123123123');
-        $this->aprovada('Ana Teste', [self::QUA], 'assessor', ['identificacao' => ['cpf' => $cpf]]);
+        $ana = $this->aprovada('Ana Teste', [self::QUA], 'assessor', ['identificacao' => ['cpf' => $cpf]]);
+        $this->s->cpf->conferirIdentidade($this->pessoaDe($ana), 'gov.br', $this->rh->getUserId());
         $bia = $this->aprovada('Bia Teste', [self::QUI]);
         $caio = $this->aprovada('Caio Teste', [self::QUI]);
         $this->preparar(10, ['elegibilidade' => [self::REGRA]]);
@@ -376,7 +377,7 @@ final class ResultadoTest extends SelecaoDbTestCase
         $chamar($bia, true)();
 
         $this->salvarCartao($this->pessoaDe($caio), 'identificacao', ['cpf' => $cpf]);
-        $this->assertStringContainsString('CPF em outro cadastro', $this->recusa(Recusado::CONFIRMAR, $chamar($caio))->getMessage());
+        $this->assertStringContainsString('CPF já conferido com outra pessoa', $this->recusa(Recusado::CONFIRMAR, $chamar($caio))->getMessage());
         $chamar($caio, true)();
         $this->assertSame([[$quinta], [$quinta]], [$this->lugares($bia), $this->lugares($caio)]);
     }

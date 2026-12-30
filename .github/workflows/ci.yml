@@ -217,7 +217,11 @@ jobs:
       # Its database tests (upload endpoint, score publishing, counter
       # links, review) need MySQL, Redis and the web server: they run in the
       # app-api job, "PHPUnit (lap counting, database)".
+      #
+      # CONTAGEM_PERF_LOG prints how long the engine took (PerformanceTest).
       - name: PHPUnit (lap counting engine)
+        env:
+          CONTAGEM_PERF_LOG: 1
         run: vendor/bin/phpunit --testsuite engine
 
       # Small helpers from the rest of the site, e.g. the judge pages. Also
@@ -363,12 +367,14 @@ jobs:
           mysql -uroot -proot < 24-voluntarios-consulta.sql
           mysql -uroot -proot < 25-voluntarios-contas.sql
           mysql -uroot -proot < 26-voluntarios-juntar.sql
+          mysql -uroot -proot < 27-voluntarios-cpf.sql
           mysql -uroot -proot < 30-filas.sql
           mysql -uroot -proot < 31-evento-link.sql
           mysql -uroot -proot < 32-notificacoes.sql
           mysql -uroot -proot < 33-equipes.sql
           mysql -uroot -proot < 34-user-conta-forum.sql
           mysql -uroot -proot < 35-evento-teste.sql
+          mysql -uroot -proot < 36-notificacoes-falhas.sql
           mysql -uroot -proot < 37-resultado-oficial.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 

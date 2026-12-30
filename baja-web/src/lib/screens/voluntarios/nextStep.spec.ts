@@ -14,6 +14,7 @@ type State = NonNullable<Me['registration']>['state'];
 const me = (state: State | null, sentAt: string | null = SENT_AT, signups: Me['signups'] = []): Me => ({
 	first_name: 'Ana',
 	photo_removed: null,
+	cpf_asked_again: false,
 	education: null,
 	registration: state === null ? null : { state, label: '', sent_at: sentAt, message: null },
 	signups
@@ -120,6 +121,11 @@ describe('after sign-up closed', () => {
 	it('does not tell who is signed up that there is nothing', () => {
 		expect(nothingToDo(me('aprovado'), [])).toMatch(/^Nenhuma inscrição aberta/);
 		expect(nothingToDo(me('aprovado', SENT_AT, signup('sent', false, false)), [])).toMatch(/^Tudo certo/);
+	});
+
+	it('does not say that there is nothing to do right under a notice that asks for something', () => {
+		expect(nothingToDo({ ...me('aprovado'), cpf_asked_again: true }, [])).toBeNull();
+		expect(nothingToDo({ ...me('aprovado'), photo_removed: 'Não dá para ver o rosto.' }, [])).toBeNull();
 	});
 
 	it('offers to leave, and not to change', () => {

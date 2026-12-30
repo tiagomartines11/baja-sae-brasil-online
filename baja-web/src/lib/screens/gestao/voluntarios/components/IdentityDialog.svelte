@@ -37,6 +37,9 @@
 		<input class="input" inputmode="numeric" autocomplete="off" bind:value={cpf} />
 	</label>
 	<p>Confira também o nome. Não guardamos cópia do documento.</p>
+	{#if record.cpf_typed_by_others}
+		<p><strong>Outra pessoa escreveu este mesmo CPF.</strong> Se você conferir aqui, ele fica com {record.name}, e pedimos à outra pessoa que escreva o dela de novo.</p>
+	{/if}
 </ConfirmDialog>
 
 <style>

@@ -205,6 +205,28 @@ Optional, in a table apart, encrypted. `Baja\Pessoa\CofreCpf` is the only code
 that touches it. Reading a full CPF needs the permission and a purpose, and
 is written down in `pessoa_acesso_restrito`. Searching by CPF shows nobody's.
 
+**A number that somebody typed proves nothing until HR checks it** with a
+document ("Conferir identidade", on the person's page). One wrong digit can be
+somebody else's number. So:
+
+| The number | Who has it | What it stops |
+|---|---|---|
+| nobody checked it | everybody who typed it. HR sees them together in "Repetidos", with "ninguém conferiu" | nothing: each of them can be approved, chosen and given a place |
+| HR checked it with one person | only that person. Everybody else who had it loses it, and their profile asks: "Confira o número no documento e escreva o seu CPF de novo." | whoever types it **after** that is not approved until they give their own |
+
+- The person is never told that somebody else has the number, before or after.
+- **Typing another number undoes the check**, whatever that number is, and
+  typing the first one again does not bring it back. Only HR checks it again.
+- A person can write their CPF 5 times in an hour. What HR or an import writes
+  does not count.
+- Whoever is asked again gets the e-mail `cadastro_novidade`, one for each time.
+  It says only that there is news, and its link opens "Voluntários", which says
+  "Falta o seu CPF" and leads to the profile. HR sees them in the list of
+  registrations as "Pedimos para escrever de novo".
+- No e-mail goes to somebody who never sent a registration or has no address on
+  file, nor to the people that the migration `1798775200` marks. Without that
+  text on the server, the check goes on and no e-mail goes.
+
 The keys come from `STORAGE_ENCRYPTION_KEY`. Without it, or with a different
 one, CPFs are unavailable and everything else works. **If that key is lost,
 the CPFs are lost**: people have to give them again.
@@ -271,6 +293,7 @@ the CPFs are lost**: people have to give them again.
    | `1798773002` | the limit of e-mails in a day | |
    | `1798775000` | the address on a record: who brought it, and its corrections | |
    | `1798775100` | two records that wait for the person to say they are one | |
+   | `1798775200` | which CPFs HR checked | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -578,10 +601,11 @@ later that they graduated, they go on the list of suggested promotions. Nobody
 is promoted by the system.
 
 **The CPF** is required. Somebody who has none (a foreigner) says so, and HR
-has to confirm it when approving. A CPF that is on **another record** stops the
-approval, and only HR sees it. Either it is
-[the same person twice](#two-records-of-one-person), or one of the numbers is
-wrong: ask the person for it, with `falta_informacao`.
+has to confirm it when approving. A CPF that **HR checked with somebody else**
+stops the approval, and only HR sees it. Either it is
+[the same person twice](#two-records-of-one-person), or the number is
+wrong: ask the person for it, with `falta_informacao`. A number that two people
+typed and [nobody checked](#cpfs) stops neither.
 
 **People from the old spreadsheets** get a registration from the import:
 approved if they have worked or have a rank, `em_analise` if they only applied.
@@ -856,8 +880,8 @@ says what did not fit: "As linhas da demanda pedem só Juiz, e a pessoa é Novat
 | `decidir` | **needs a decision** from a person. Nothing can be approved while there is one |
 
 These need a decision: a registration not approved yet, a fact that is missing, a
-rule without a public text, a year on the edge, and **a CPF that is also on
-another record**. The last one also happens to somebody already approved, who
+rule without a public text, a year on the edge, and **a CPF that HR checked
+with somebody else**. The last one also happens to somebody already approved, who
 typed the CPF later: they stay approved, and HR compares the two records before
 they get a place.
 
@@ -886,7 +910,7 @@ first.
 |---|---|---|
 | `relacao` | the answer about teams: nobody read it, or it keeps them out | HR evaluates the answer |
 | `cadastro` | the registration was not approved | the person's registration |
-| `cpf` | the CPF is also on another record | the two records are compared |
+| `cpf` | HR checked that CPF with somebody else | the two records are compared |
 | `formatura` | the rule about years since graduating is not met or not certain, or their education does not say enough | the education in their profile, or a decision |
 | `regra` | they do not meet another rule | a decision |
 | `dados` | another fact is missing, for a rule, a priority or a tie-break | the person's record, or a decision |
@@ -939,7 +963,7 @@ warns in `avisos` when somebody:
 
 - does not meet a rule, whether it has a public text or not;
 - has a fact missing, so we cannot tell;
-- has a CPF that is on another record.
+- typed a CPF that HR checked with somebody else.
 
 These people come with `confirmar => true`. `chamar` refuses them with the
 reason `Recusado::CONFIRMAR`, and the message says what is wrong. To call them
@@ -1065,10 +1089,11 @@ at `inclusoes->daRodada` before making it.
 one may not see a person of another. That person reads "não encontrada". If HR
 then types their CPF:
 
-- with the same name, their record is the one that enters, because a CPF never
-  gets a second one. Before saving, HR reads what they would read about somebody
-  new;
-- with another name, or when that person cannot be included, HR reads one
+- with the same name, their record is the one that enters. Before saving, HR
+  reads what they would read about somebody new;
+- with another name, and nobody [checked](#cpfs) the number, a new person is
+  made. The two are in "Repetidos";
+- with another name, and HR checked it, or when that person cannot be included, HR reads one
   sentence that does not say why.
 
 That sentence still says that something is there. So each search is written in
@@ -1417,7 +1442,7 @@ There are twelve, and their texts are in the JSON file:
 | `convite` | HR invites |
 | `link_conta` | somebody asks for the link that finds their old record, or HR says that [two records are one person](#the-person-confirms) |
 | `conta_ligada` | an account was connected to a record |
-| `cadastro_novidade` | HR answered a registration |
+| `cadastro_novidade` | HR answered a registration, or the person [is asked for their CPF again](#cpfs). It says only that there is news |
 | `inscricao_recebida` | they signed up |
 | `lembrete` | an item is due soon |
 | `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |
@@ -2025,7 +2050,7 @@ to that round. If empty has a meaning in your spreadsheet, say so in `valores`:
 
 By CPF, then e-mail, then forum username. Never by name. It stops and asks when
 the CPF and the e-mail point at different people, when the CPF belongs to
-someone with another name, when the e-mail belongs to
+someone with another name, when more than one person typed that CPF, when the e-mail belongs to
 someone with another name or another CPF, when only the username and the name
 agree and the e-mail does not, and when the row has only a name.
 Someone new with the name of somebody already there is created, and the pair
@@ -2124,7 +2149,7 @@ to confirm what would be refused.
 
 What a person can have only one of is settled when joining:
 
-- **CPF:** two CPFs mean two people, so it is refused.
+- **CPF:** two different CPFs mean two people, so it is refused.
 - **Forum account:** if both have one, the account of the record that stays is
   kept. Tell the person which.
 - **Round:** if both signed up to the same round, the one with a place counts,
@@ -2351,6 +2376,8 @@ and sends it **in the body** of a POST. Do not put it in an address.
 **The person's own page** is [the profile](#the-profile-for-every-person-bajaapp-135).
 What to say to somebody whose CPF is already on another record: nothing. The
 page shows it like any other CPF, and only HR sees that it is on two records.
+When HR [checks it](#cpfs) with the other person, the profile asks for the
+number again, and does not say why.
 
 `pedirLink` reads the address as the profile does, so a space in the middle does
 not matter. **Do not check it before**: what is not an address is refused with
@@ -2431,6 +2458,7 @@ field is required.
 - `medio` (Ensino médio) is a `nivel` only for whoever already has it.
 - A CPF that is on another record is saved like any other. Nothing in the
   answer tells the difference: not the mask, not a warning.
+- The 6th CPF in an hour is refused with `ESTADO`.
 - `guardadas` is empty until SAE sets how long the diet may be kept.
 
 Which cards and fields somebody sees comes from the parts of the platform they
@@ -2817,7 +2845,8 @@ envios->lerSigilosasDaInscricao($inscricaoId, $user, $finalidade): array   // ne
   sign-up is of the person on the page.
 - `tem_sigilosas`, in `analiseInscricoes->daPessoa()`, is true only when there is
   something that may be read. Without a place, reading is refused
-  (`SEM_PERMISSAO`), also with `lerSigilosas()`.
+  (`SEM_PERMISSAO`), also with `lerSigilosas()`. Tell it only to whoever has
+  `voluntario.read_sensitive`: it says that somebody has something to declare.
 
 #### The photo
 
@@ -2937,7 +2966,7 @@ needs `voluntario.read` ([who only reads](#who-only-reads)), preparing needs
 | the address on file is old, and there is no account | `correcaoEmail->corrigir($pessoaId, $email, $motivo, $user, $programa)`. No service connects an account for HR |
 | two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar`. When `decidir` gives `espera`, nothing was joined yet: `confirmacao($par)` says how it is going, and there are `reenviar`, `corrigirEmail` and `desistir` |
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
-| identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
+| identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)`. It answers how many others had typed the number and are asked for theirs |
 | the campaigns of a program | `analiseInscricoes->campanhas($programa, $user)` |
 | the campaign in numbers: invited, signed up, e-mails, the queue | `analiseInscricoes->resumo($campanhaId, $user)`. `fila.servico` says whether the e-mails are leaving |
 | who signed up: list and filters | `analiseInscricoes->listar($campanhaId, $filtros, $user, $pagina)` |
@@ -3120,7 +3149,7 @@ which keeps them from stopping each other. `BancoTest` and
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
-`17987500*`, `17987700*`, `1798771000`, `1798772000`, `17987730*` and `17987750*`, and `baja-infra/mysql/init/15-*.sql` to `26-*.sql`.
+`17987500*`, `17987700*`, `1798771000`, `1798772000`, `17987730*` and `17987750*`, and `baja-infra/mysql/init/15-*.sql` to `27-*.sql`.
 (`1798772100` and `24-*.sql` only add a role, and no table.)
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.

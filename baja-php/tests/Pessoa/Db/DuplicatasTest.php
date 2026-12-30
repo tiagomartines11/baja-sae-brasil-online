@@ -205,8 +205,23 @@ final class DuplicatasTest extends InscricaoDbTestCase
         $this->assertSame($errada, $this->s->pessoas->sobrevivente($errada));
 
         $this->assertTrue($this->decidir($certa, $errada, Duplicatas::MESMA_CPF_ERRADO)['feito']);
-        $this->assertSame($certa, $this->s->cpf->buscar(self::cpf('123123123')));
-        $this->assertNull($this->s->cpf->buscar(self::cpf('321321321')));
+        $this->assertSame([$certa], $this->s->cpf->buscar(self::cpf('123123123')));
+        $this->assertSame([], $this->s->cpf->buscar(self::cpf('321321321')));
+    }
+
+    /** Ana typed her number on both records. It is the same, so nothing is wrong with it, and it stays also when they are told apart. */
+    public function testTheSameCpfOnBothIsNoReasonToRefuse(): void
+    {
+        [$ana, $repetida] = [$this->antiga('Ana Teste'), $this->antiga('Ana Teste', 'b@exemplo.invalid')];
+        foreach ([$ana, $repetida] as $registro) {
+            $this->s->cpf->guardar($registro, self::cpf('321321321'), 'manual');
+        }
+        $this->assertStringContainsString('é o mesmo', $this->decidir($ana, $repetida, Duplicatas::MESMA_CPF_ERRADO)['texto']);
+        $this->assertTrue($this->decidir($ana, $repetida, Duplicatas::MESMA)['feito']);
+        $this->assertSame([$ana], $this->s->cpf->buscar(self::cpf('321321321')));
+        // HR checks her document: there is nobody else to ask.
+        $this->assertSame(0, $this->s->cpf->conferirIdentidade($repetida, 'gov.br', $this->user('rh')));
+        $this->assertTrue($this->s->cpf->identidadeConferida($ana));
     }
 
     /**
@@ -218,10 +233,10 @@ final class DuplicatasTest extends InscricaoDbTestCase
         [$ana, $repetida] = [$this->antiga('Ana Teste'), $this->antiga('Ana Teste', 'b@exemplo.invalid')];
         $this->s->cpf->guardar($repetida, self::cpf('321321321'), 'manual');
         $this->unir($ana, $repetida);
-        $this->assertSame($ana, $this->s->cpf->buscar(self::cpf('321321321')));
+        $this->assertSame([$ana], $this->s->cpf->buscar(self::cpf('321321321')));
 
         $this->s->cpf->guardar($ana, self::cpf('123123123'), 'inscricao');
-        $this->assertNull($this->s->cpf->buscar(self::cpf('321321321')));
+        $this->assertSame([], $this->s->cpf->buscar(self::cpf('321321321')));
         $this->assertSame(1, $this->quantas('pessoa_documento', "pessoa_id IN ($ana, $repetida)"));
     }
 
@@ -299,7 +314,7 @@ final class DuplicatasTest extends InscricaoDbTestCase
         // Refused means nothing happened, also what comes before the refusal: the CPF is still there.
         $this->s->cpf->guardar($biaDeNovo, self::cpf('321321321'), 'manual');
         $this->assertFalse($this->decidir($bia, $biaDeNovo, Duplicatas::MESMA_CPF_ERRADO)['feito']);
-        $this->assertSame($biaDeNovo, $this->s->cpf->buscar(self::cpf('321321321')));
+        $this->assertSame([$biaDeNovo], $this->s->cpf->buscar(self::cpf('321321321')));
     }
 
     /**

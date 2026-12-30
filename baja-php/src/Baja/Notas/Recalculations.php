@@ -404,7 +404,8 @@ final class Recalculations
     }
 
     /**
-     * Tells the team its new points. It is only put in the queue of phone
+     * Tells the team its new points, or only that they are there, while a
+     * table hides them (HiddenPoints). It is only put in the queue of phone
      * notifications. A failure here never undoes the recalculation.
      */
     private static function notify(Prova $prova, int $car): void
@@ -414,7 +415,7 @@ final class Recalculations
             if ($score === null) {
                 return;  // deleted meanwhile
             }
-            $points = array_values((array) $score->getPontos());
+            $points = HiddenPoints::of($prova) ? [] : array_values((array) $score->getPontos());
             Notifications::forRequest()->send(
                 Audience::teams((string) $prova->getEventoId(), [$car]),
                 'Pontuação Publicada',

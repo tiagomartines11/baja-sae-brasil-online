@@ -45,7 +45,10 @@ final class QueueView
             $waiting = [];
             $atDoor = [];
             $called = null;
-            foreach ($this->rows($queue, 'AND (s.status IN (0, 2) OR s.chamada_em = (SELECT MAX(chamada_em) FROM senha WHERE evento_id = s.evento_id AND fila_id = s.fila_id))') as $row) {
+            // Asked once, and answered by the index senha_chamada: how many
+            // numbers were already called makes no difference.
+            $lastCall = $this->select('SELECT MAX(chamada_em) AS at FROM senha WHERE evento_id = ? AND fila_id = ?', [$queue->eventoId, $queue->id])[0]['at'];
+            foreach ($this->rows($queue, 'AND (s.status IN (0, 2) OR s.chamada_em = ?)', [$lastCall]) as $row) {
                 $car = ['number' => (int) $row['senha'], 'car' => (int) $row['equipe_id'], 'team' => $row['equipe']];
                 $status = Status::from((int) $row['status']);
                 if ($status === Status::WAITING) {

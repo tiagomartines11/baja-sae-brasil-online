@@ -22,6 +22,7 @@ interface Linha {
   name: string
   state: string
   sent_at: string | null
+  /** 'de_novo': HR checked this number with somebody else, and the person was asked for theirs. */
   cpf: string
   suggested_rank: { id: number } | null
   relation: { id: number; is_waiting: boolean; result: string | null } | null
@@ -30,6 +31,7 @@ interface Linha {
 interface Ficha extends Linha {
   emails: string[]
   rank: unknown
+  cpf_typed_by_others: boolean
   photo: { photo: string | null } | null
   signups: { id: number; has_sensitive_answers: boolean }[]
   duplicates: { pairs: { id: number }[]; hidden: number }
@@ -100,6 +102,7 @@ export class Rh {
     this.#quemEspera(quem, esperam)
     await this.#avaliarEquipes(esperam)
     await this.#resolverDuplicatas(await this.#esperando(quem), confirmar)
+    await this.#conferirCpfs(quem)
     const casos = await this.#esperando(quem) // Read again: joining two records changes the lists.
     const juntos = casos.filter((c) => c.pessoa.rh.os_dois_juntos)
     await this.#aprovarEmLote(casos.filter((c) => c.pessoa.rh.decisao === 'aprovar' && !juntos.includes(c) && c.linha.to_check.length === 0))
@@ -148,7 +151,8 @@ export class Rh {
     if (!this.#cena.pede.comida) return
     // Twenty-five are enough, and far from the limit of reads per minute.
     await emFila((await this.#listar(quem, {})).slice(0, 25), 1, async (caso) => {
-      const ficha = await this.#abrir(this.#duas[1]!, caso)
+      // Only who may read the answers would be told that there are some.
+      const ficha = await this.#abrir(this.#leitor ?? this.#duas[1]!, caso)
       for (const inscricao of ficha?.signups ?? []) {
         this.#cena.diario.conferir('comida_fechada', caso.pessoa.conta, 'RH: abrir uma ficha', !inscricao.has_sensitive_answers, 'a ficha oferece ler a resposta')
         for (const s of this.#todas.slice(1)) {
@@ -259,6 +263,31 @@ export class Rh {
     })
   }
 
+  /**
+   * Two people typed the same CPF, and HR sees that in both records. HR checks
+   * the document of the one it belongs to. The other loses the number, and is
+   * asked for their own.
+   */
+  async #conferirCpfs(quem: readonly Pessoa[]): Promise<void> {
+    const s = this.#duas[0]!
+    for (const errada of quem.filter((p) => p.faz.usa_cpf_de !== null)) {
+      const dona = quem.find((p) => p.conta === errada.faz.usa_cpf_de)
+      if (dona === undefined) continue
+      const casos = await this.#listar([dona, errada], {})
+      const [daDona, daErrada] = [dona, errada].map((p) => casos.find((c) => c.pessoa === p))
+      if (daDona === undefined || daErrada === undefined) continue
+      const conferir = (caso: Caso, valeu: boolean, como: string): void => this.#cena.diario.conferir('cpf_da_dona', caso.pessoa.conta, 'RH: conferir um CPF que duas pessoas digitaram', valeu, como)
+      for (const caso of [daDona, daErrada]) conferir(caso, (await this.#abrir(s, caso))?.cpf_typed_by_others === true, 'a ficha não disse que mais alguém digitou este CPF')
+
+      const { dados } = await s.pedir<{ others_asked_again: number }>('RH: conferir a identidade', 'POST', this.#url('registration/check-identity'), { id: daDona.linha.id, means: 'presencial', cpf: dona.cpf })
+      conferir(daErrada, dados.others_asked_again === 1 && (await this.#abrir(s, daErrada))?.cpf === 'de_novo', 'continuou com o CPF da outra')
+      // Now it cannot be checked with the other one too.
+      const { status } = await s.pedir('RH: conferir a identidade', 'POST', this.#url('registration/check-identity'), { id: daErrada.linha.id, means: 'presencial', cpf: dona.cpf }, [200, 409, 422])
+      conferir(daErrada, status !== 200, 'o mesmo CPF foi conferido com duas pessoas')
+      this.#cena.diario.feito('CPFs digitados por duas pessoas, e conferidos com uma')
+    }
+  }
+
   // ---- Decisions -------------------------------------------------------------
 
   async #aprovarEmLote(casos: Caso[]): Promise<void> {
@@ -274,11 +303,6 @@ export class Rh {
     const ficha = await this.#abrir(s, caso)
     if (ficha === null) return
     const { id } = ficha
-    if (ficha.cpf === 'em_conflito') {
-      const r = await this.#aprovar(s, ficha, [200, 409, 422])
-      this.#cena.diario.conferir('cpf_de_outro', caso.pessoa.conta, 'RH: aprovar', r.status !== 200, 'foi aprovada')
-      if (r.status === 200) return
-    }
     if (decisao === 'recusar') {
       await s.pedir('RH: recusar', 'POST', this.#url('registration/refuse'), { id, seen: visto(ficha), message: 'Recado de teste: não foi possível aprovar.', note: `${NOTA_INTERNA}: recusa inventada` })
       this.#cena.diario.feito('recusados')
