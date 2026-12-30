@@ -87,7 +87,8 @@ two processes, so that nothing stands in front of a car's turn:
   it. A tap may be lost, so it also asks MySQL every **15 s**. With Redis down
   it asks every **2 s**: the queue does not depend on Redis.
 - **A failure.** No answer, 429 or 5xx: again after 10 s, 1 min and 5 min, then
-  given up. Ten failures in a row and that push service is left alone for 30 s.
+  given up. Ten failures in a row and that host is left alone for 30 s; each host
+  counts for itself.
 - **A crash.** What a process took is free for another one after a minute.
   Nothing is lost. What was sent but not yet written down is sent again, and on
   the phone the second takes the place of the first.
@@ -160,9 +161,14 @@ that icon its name and image.
   in no log (`Address::hide`).
 - Only `https` addresses of the four known push services are accepted, checked
   when stored and again when sending. No redirect is followed. A browser with
-  another push service is refused: `Address::HOSTS`.
-- 300 new devices in 10 minutes from one internet address. An event's visitors
-  share one.
+  another push service is refused: `Address::HOSTS`. Google and Mozilla have one
+  exact host each. For Apple and Microsoft any name under `push.apple.com` and
+  `notify.windows.com` is accepted, as
+  [Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)
+  and [Microsoft](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/push-notifications/request-create-save-notification-channel)
+  ask.
+- 300 new devices in 10 minutes, and 2,000 in a day, from one internet address.
+  An event's visitors share one.
 - The private key is in `.env` and in the `push-worker` container only.
 - A notification only opens our own sites, checked by the server and again by
   the browser.
@@ -172,6 +178,7 @@ that icon its name and image.
 | What | When |
 |---|---|
 | A device whose push service says 404 or 410 (the person turned it off) | at once |
+| A device that got none of the last 10 messages, over more than 2 days (`push_aparelho.falhas`) | daily |
 | A device that did not open the page for 24 months | daily |
 | What is followed of an event that is over | 30 days after it |
 | The history | after 180 days |

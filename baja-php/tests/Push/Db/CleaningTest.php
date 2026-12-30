@@ -5,6 +5,9 @@ namespace Baja\Tests\Push\Db;
 
 use Baja\Push\Audience;
 use Baja\Push\Cleanup;
+use Baja\Push\Kind;
+use Baja\Push\Outbox;
+use Baja\Tests\Push\Support\PushWorld;
 
 /** What is deleted, when, and what never is. */
 final class CleaningTest extends PushDbTestCase
@@ -112,6 +115,74 @@ final class CleaningTest extends PushDbTestCase
         (new Cleanup($this->con, $now))->run();
         $this->assertSame([false, true], [$this->exists($old), $this->exists($recent)]);
         $this->assertSame([$kept], array_map(intval(...), array_column($this->rows("SELECT id FROM push_mensagem WHERE evento_id = '96BR'"), 'id')));
+    }
+
+    /** One message to a phone that never answers: tried four times, and given up. */
+    private function oneThatFails(): void
+    {
+        $this->send(Audience::event('96BR'));
+        for ($i = 0; $i < 4; $i++) {
+            $this->work();
+            $this->ahead += 6 * self::MINUTE;
+        }
+    }
+
+    private function failures(int $phone): int
+    {
+        return (int) $this->rows('SELECT falhas FROM push_aparelho WHERE id = ?', [$phone])[0]['falhas'];
+    }
+
+    /**
+     * SITUATION: a phone's push service fails at every message.
+     * EXPECTED: ten messages in one day delete nobody: the service may be
+     * down. When it has been failing for more than two days, the phone goes.
+     */
+    public function testAPhoneThatAlwaysFailsIsDeleted(): void
+    {
+        $phone = $this->phones->phone($this->con, 'down', [['96BR', 0]]);
+        $clean = fn(): array => (new Cleanup($this->con, $this->now()))->run();
+        for ($i = 1; $i <= 10; $i++) {
+            $this->oneThatFails();
+            $this->assertSame($i, $this->failures($phone));
+        }
+        $clean();
+        $this->assertTrue($this->exists($phone), 'an afternoon is not enough');
+        $this->ahead += 2 * self::DAY;
+        $waiting = $this->send(Audience::event('96BR'));
+        $this->work();
+        $clean();
+        $this->assertTrue($this->exists($phone), 'a message is on its way');
+        $this->con->exec("DELETE FROM push_mensagem WHERE id = $waiting");
+        $clean();
+        $this->assertFalse($this->exists($phone));
+    }
+
+    /** One message that arrives, or a new address from its browser, and the count starts again. */
+    public function testAPhoneThatAnswersStartsAgain(): void
+    {
+        $phone = $this->phones->phone($this->con, 'down', [['96BR', 0]]);
+        $this->oneThatFails();
+        $this->assertSame(1, $this->failures($phone));
+        $this->con->exec("UPDATE push_aparelho SET endereco = REPLACE(endereco, '/down/', '/ok/'), falhas = 9 WHERE id = $phone");
+        $this->send(Audience::event('96BR'));
+        $this->work();
+        $this->assertSame([['falhas' => 0, 'falha_desde' => null]], $this->rows('SELECT falhas, falha_desde FROM push_aparelho WHERE id = ?', [$phone]));
+    }
+
+    /** What was tried and became late counts as well; what was never tried does not. */
+    public function testALateMessageCountsWhenItWasTried(): void
+    {
+        $tried = $this->phones->phone($this->con, 'down', [['96BR', 0]]);
+        $this->send(Audience::event('96BR'), lastsMs: 15 * self::SECOND);
+        $this->work();
+        $never = $this->phones->phone($this->con, 'down', [['96BR', 7]]);
+        $this->send(Audience::teams('96BR', [7]), lastsMs: 15 * self::SECOND);
+        $outbox = new Outbox($this->con, PushWorld::settings(), $this->now(...));
+        $outbox->expand(Kind::GENERAL->priority());
+        $this->ahead += self::MINUTE;
+        $outbox->sweep();
+        $this->assertSame([1, 0], [$this->failures($tried), $this->failures($never)]);
+        $this->assertSame([], $this->rows('SELECT * FROM push_envio WHERE aparelho_id IN (?, ?)', [$tried, $never]));
     }
 
     /** Pretending that it is 2100 would clean the whole database, not only this test's part. */

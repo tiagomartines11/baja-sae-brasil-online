@@ -32,6 +32,9 @@ final class Outbox
     /** After the first, second and third failure. After the fourth it is given up. */
     public const RETRY_AFTER_MS = [10_000, 60_000, 300_000];
 
+    /** Address::host(), in SQL. */
+    private const HOST = "SUBSTRING_INDEX(SUBSTRING_INDEX(a.endereco, '/', 3), '/', -1)";
+
     /** A result may still arrive just after the message's time is over. */
     private const SWEEP_GRACE_MS = 15_000;
 
@@ -88,24 +91,24 @@ final class Outbox
     /**
      * The next rows to send, this process's for LEASE_MS.
      *
-     * @param list<string> $pausedServices push services that are not answering
+     * @param list<string> $pausedHosts hosts of push services that are not answering (Delivery::paused())
      * @param int $olderThanMs leaves the ones that have waited less to another process
      * @return list<array<string, mixed>> with the message and the device
      */
-    public function claim(int $priority, int $limit, array $pausedServices = [], int $olderThanMs = 0): array
+    public function claim(int $priority, int $limit, array $pausedHosts = [], int $olderThanMs = 0): array
     {
         if (!$this->settings->canSend()) {
             return [];
         }
-        return Transaction::run($this->con, function () use ($priority, $limit, $pausedServices, $olderThanMs): array {
+        return Transaction::run($this->con, function () use ($priority, $limit, $pausedHosts, $olderThanMs): array {
             $now = ($this->nowMs)();
             $rows = $this->rows(
                 "SELECT v.mensagem_id, v.aparelho_id, v.tentativas, m.tipo, m.titulo, m.texto, m.link, m.vale_ate, a.endereco, a.p256dh, a.auth, a.servico
                    FROM push_envio v JOIN push_mensagem m ON m.id = v.mensagem_id JOIN push_aparelho a ON a.id = v.aparelho_id
-                  WHERE v.prioridade = ? AND v.proxima_em <= ?" . str_repeat(' AND v.servico <> ?', count($pausedServices)) . "
+                  WHERE v.prioridade = ? AND v.proxima_em <= ?" . str_repeat(' AND ' . self::HOST . ' <> ?', count($pausedHosts)) . "
                     AND m.estado = 'enviando' AND m.vale_ate > ? AND a.par = ?" . ($this->settings->isReal() ? '' : ' AND a.de_verdade = 1') . "
                   ORDER BY v.proxima_em LIMIT $limit FOR UPDATE OF v SKIP LOCKED",
-                [$priority, $now - $olderThanMs, ...$pausedServices, $now, $this->settings->pair()]
+                [$priority, $now - $olderThanMs, ...$pausedHosts, $now, $this->settings->pair()]
             );
             if ($rows !== []) {
                 $keys = array_merge(...array_map(static fn(array $row): array => [$row['mensagem_id'], $row['aparelho_id']], $rows));
@@ -126,7 +129,7 @@ final class Outbox
         }
         Transaction::run($this->con, function () use ($results): void {
             $now = ($this->nowMs)();
-            $counts = [];
+            $counts = $arrived = $failed = [];
             foreach ($results as $result) {
                 $column = $result->outcome->column();
                 if ($result->outcome === Outcome::TRY_AGAIN) {
@@ -144,10 +147,16 @@ final class Outbox
                     $this->execute('DELETE FROM push_aparelho WHERE id = ?', [$result->deviceId]);
                     continue;
                 }
+                if ($result->outcome === Outcome::DELIVERED) {
+                    $arrived[] = $result->deviceId;
+                } elseif ($result->outcome === Outcome::TRY_AGAIN) {
+                    $failed[] = $result->deviceId;
+                }
                 // 0 when somebody else already finished it: then it is counted already.
                 $counts[$result->messageId][$column] = ($counts[$result->messageId][$column] ?? 0)
                     + $this->execute('DELETE FROM push_envio WHERE mensagem_id = ? AND aparelho_id = ?', [$result->messageId, $result->deviceId]);
             }
+            $this->remember($arrived, $failed, $now);
             ksort($counts);
             foreach ($counts as $messageId => $columns) {
                 $set = implode(', ', array_map(static fn(string $column): string => "$column = $column + ?", array_keys($columns)));
@@ -155,6 +164,27 @@ final class Outbox
                 $this->closeIfDone((int) $messageId);
             }
         });
+    }
+
+    /**
+     * How many messages in a row did not reach each device, and since when.
+     * One that arrives starts it again. Cleanup removes who fails for long.
+     *
+     * @param list<int> $arrived devices
+     * @param list<int> $failed devices whose message was given up
+     */
+    private function remember(array $arrived, array $failed, int $now): void
+    {
+        $in = static fn(array $ids): string => implode(',', array_fill(0, count($ids), '?'));
+        // In order, so that two workers never wait for each other.
+        sort($arrived);
+        sort($failed);
+        if ($arrived !== []) {
+            $this->execute("UPDATE push_aparelho SET falhas = 0, falha_desde = NULL WHERE falhas > 0 AND id IN ({$in($arrived)}) ORDER BY id", $arrived);
+        }
+        if ($failed !== []) {
+            $this->execute("UPDATE push_aparelho SET falhas = LEAST(falhas + 1, 1000), falha_desde = COALESCE(falha_desde, ?) WHERE id IN ({$in($failed)}) ORDER BY id", [$now, ...$failed]);
+        }
     }
 
     /** Drops what is not worth sending any more. */
@@ -167,6 +197,8 @@ final class Outbox
         );
         foreach ($over as ['id' => $id]) {
             Transaction::run($this->con, function () use ($id, $now): void {
+                // What was tried and never arrived is a failure of its device.
+                $this->remember([], array_map(intval(...), array_column($this->rows('SELECT aparelho_id FROM push_envio WHERE mensagem_id = ? AND tentativas > 0', [$id]), 'aparelho_id')), $now);
                 $dropped = $this->execute('DELETE FROM push_envio WHERE mensagem_id = ?', [$id]);
                 $this->execute(
                     "UPDATE push_mensagem SET estado = IF(estado = 'cancelada', estado, 'terminada'), terminada_em = ?, descartados = descartados + ? WHERE id = ?",

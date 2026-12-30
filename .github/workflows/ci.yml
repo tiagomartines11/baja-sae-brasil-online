@@ -333,6 +333,7 @@ jobs:
           mysql -uroot -proot < 33-equipes.sql
           mysql -uroot -proot < 34-user-conta-forum.sql
           mysql -uroot -proot < 35-evento-teste.sql
+          mysql -uroot -proot < 36-notificacoes-falhas.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition

@@ -31,6 +31,8 @@ final class NotificationEndpoints
      */
     private const NEW_DEVICES = 300;
     private const NEW_DEVICES_SECONDS = 600;
+    /** And in a whole day: more than one address of a venue needs. */
+    private const NEW_DEVICES_A_DAY = 2000;
 
     /**
      * Of each request, a minute, from one internet address: a venue where
@@ -83,7 +85,11 @@ final class NotificationEndpoints
             self::text($request, 'auth'),
             $previous,
             $event,
-            static fn() => self::limit('push-new:' . RateLimiter::clientIdentifier($_SERVER), self::NEW_DEVICES, self::NEW_DEVICES_SECONDS),
+            static function (): void {
+                $from = RateLimiter::clientIdentifier($_SERVER);
+                self::limit("push-new:$from", self::NEW_DEVICES, self::NEW_DEVICES_SECONDS);
+                self::limit("push-new-day:$from", self::NEW_DEVICES_A_DAY, 86_400);
+            },
         ));
     }
 

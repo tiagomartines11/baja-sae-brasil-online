@@ -181,6 +181,19 @@ final class ApiTest extends PushDbTestCase
         $this->assertSame([200, 200, 200, 429], $statuses);
     }
 
+    /** And two thousand in a day, however slowly. */
+    public function testTheLimitOfADay(): void
+    {
+        if (!RateLimiter::isAvailable()) {
+            $this->markTestSkipped('needs Redis');
+        }
+        for ($i = 0; $i < 1999; $i++) {
+            RateLimiter::hit('push-new-day:' . RateLimiter::clientIdentifier($_SERVER), 2000, 86_400);
+        }
+        $statuses = array_map(fn(): int => $this->call(null, 'POST', self::DEVICE . 'save', self::subscription($this->phones->browser()))->status, range(1, 2));
+        $this->assertSame([200, 429], $statuses);
+    }
+
     /** Writing, counting, sending, seeing the history, marking a test phone: only who may notify in THIS event. */
     public function testWhoMaySend(): void
     {
