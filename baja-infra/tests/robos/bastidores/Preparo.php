@@ -173,7 +173,7 @@ final class Preparo
     /** The CPFs are invented, but an invented number may be somebody's. @param string[] $cpfs */
     private function conferirCpfs(array $cpfs): void
     {
-        $deAlguem = count(array_filter(array_unique($cpfs), fn(string $cpf): bool => $this->s->cpf->buscar($cpf) !== null));
+        $deAlguem = count(array_filter(array_unique($cpfs), fn(string $cpf): bool => $this->s->cpf->buscar($cpf) !== []));
         if ($deAlguem > 0) {
             throw new RuntimeException("$deAlguem CPF(s) inventado(s) já são de alguém daqui. Use outra --semente.");
         }

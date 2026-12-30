@@ -35,7 +35,7 @@ final class RegistroCompletoTest extends TestCase
         'voluntario_atividade' => ['evento_id', 'parent_id'], // From the round, and from the catalogue (Cadastros::arrumarRodada).
         // Where the person came from never changes; the account has its own history; "unida_a" is the action pessoa.unir.
         'pessoa' => ['codigo', 'forum_user_id', 'user_id', 'unida_a_id', 'origem', 'chave_importacao'],
-        'pessoa_documento' => ['cpf_cifrado', 'origem'], // The CPF is compared by its fingerprint.
+        'pessoa_documento' => ['cpf_cifrado', 'origem', 'conferido'], // The CPF is compared by its fingerprint, and whether HR checked it by pessoa.identidade_*.
         'pessoa_email' => ['trazido_por_conta'], // Which account it came with. The address itself is compared.
         'voluntario_atividade_lider' => ['grant_id'], // user_role has who gave the role, and when.
         'pessoa_vinculo' => ['origem'],

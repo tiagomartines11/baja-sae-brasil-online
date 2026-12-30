@@ -3,7 +3,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { PublicTeamInList } from '#lib/api/types.ts';
-import { ABROAD, carRows, countText, filterChoices, filterTeams, filtersIn, listAddress, schoolOf, shownLinks, teamIdIn } from './publicTeams';
+import { ABROAD, carRows, countText, filterChoices, filterTeams, filtersIn, isListAt, listAddress, schoolOf, shownLinks, teamIdIn } from './publicTeams';
 
 const team = (id: number, name: string, changes: Partial<PublicTeamInList> = {}): PublicTeamInList => ({
 	id, name, short_name: null, active: true, school: 'Escola da Serra', school_short: null, school_initials: 'ESS', campus: null,
@@ -42,6 +42,15 @@ describe('the list', () => {
 		expect(filtersIn(new URL(listAddress(filters), 'https://example.org').searchParams)).toEqual(filters);
 		expect(listAddress(NONE)).toBe('/equipes');
 		expect(listAddress({ ...NONE, typed: '  ' })).toBe('/equipes');
+	});
+
+	test('an address written in another way has the same filters', () => {
+		const filters = { ...NONE, typed: 'Escola Teste', state: 'SP' };
+		for (const search of ['?busca=Escola+Teste&estado=SP', '?busca=Escola%20Teste&estado=SP', '?estado=SP&busca=Escola%20Teste&escola=']) {
+			expect(isListAt({ pathname: '/equipes', search }, filters), search).toBe(true);
+		}
+		expect(isListAt({ pathname: '/equipes', search: '?busca=Escola&estado=SP' }, filters)).toBe(false);
+		expect(isListAt({ pathname: '/equipe', search: '' }, NONE), 'the page of a team').toBe(false);
 	});
 
 	test('how many are shown', () => {

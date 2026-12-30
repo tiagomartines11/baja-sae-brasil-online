@@ -33,11 +33,12 @@ final class PersonRecordTest extends HrApiTestCase
         $this->assertSame('(11) 91111-1111', $record['phone']);
     }
 
-    /** She typed a CPF that is on somebody else's record. HR sees it, with whom, and she does not. */
+    /** She typed a CPF that HR checked with somebody else. HR sees it, with whom, and she does not. */
     public function testACpfInConflict(): void
     {
         $other = $this->pessoa('Alguém Antiga');
         $this->s->cpf->guardar($other, self::cpf('123123123'), 'importacao');
+        $this->s->cpf->conferirIdentidade($other, 'gov.br', $this->user('rh'));
         $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $other, 'programa_id' => self::PROGRAM, 'estado' => 'aprovado', 'origem' => 'importacao', 'criado_em' => '2099-01-01 00:00:00']);
         $id = $this->waiting('Ana Teste');
         $hr = $this->hr();
@@ -129,7 +130,9 @@ final class PersonRecordTest extends HrApiTestCase
         [$hr, $reader] = [$this->hr(), $this->sensitiveReader()];
         $read = function (Caller $volunteer) use ($hr, $reader): Answer {
             $id = $this->registrationOf($volunteer);
-            [$signup] = $this->record($hr, $id)->body['signups'];
+            // Who may not read the answers is not even told that there are some: whoever has no restriction has none.
+            $this->assertFalse($this->record($hr, $id)->body['signups'][0]['has_sensitive_answers']);
+            [$signup] = $this->record($reader, $id)->body['signups'];
             $answer = $this->manage($reader, 'registration/read-answers', ['id' => $id, 'signup' => $signup['id'], 'purpose' => 'Cozinha']);
             $this->assertSame($signup['has_sensitive_answers'], $answer->status === 200, 'The page shows the button only when there is something to read.');
             return $answer;
@@ -170,6 +173,30 @@ final class PersonRecordTest extends HrApiTestCase
         $identity = $this->record($manager, $ana)->body['identity'];
         $this->assertSame(['presencial', '2099-01-10T10:00:00-03:00', $manager->username], [$identity['means'], $identity['at'], $identity['by']]);
         $this->assertNull($this->record($manager, $bia)->body['identity']);
+    }
+
+    /**
+     * Ana and Bia typed the same CPF. Bia is approved all the same: that does
+     * not wait. The page tells HR, in both records, that somebody else typed
+     * it. Then Ana shows her document: the number is hers, Bia's record has
+     * none, and Bia's profile asks for hers again.
+     */
+    public function testTheSameCpfTypedByTwo(): void
+    {
+        [$ana, $bia] = [$this->waiting('Ana Teste', '111222333'), $this->waiting('Bia Teste', '111222333')];
+        $hr = $this->hr();
+        foreach ([$ana, $bia] as $id) {
+            $record = $this->record($hr, $id)->body;
+            $this->assertSame(['informado', true], [$record['cpf'], $record['cpf_typed_by_others']]);
+        }
+        $this->assertSame(200, $this->manage($hr, 'registration/approve', ['id' => $bia, 'seen' => $this->seen($hr, $bia), 'rank_id' => $this->rank('assessor'), 'without_cpf' => false])->status);
+
+        $checked = $this->manage($hr, 'registration/check-identity', ['id' => $ana, 'means' => 'gov.br', 'cpf' => self::cpf('111222333')]);
+        $this->assertSame(1, $checked->body['others_asked_again']);
+        $after = $this->record($hr, $ana)->body;
+        $this->assertSame(['informado', false, 'gov.br'], [$after['cpf'], $after['cpf_typed_by_others'], $after['identity']['means']]);
+        $after = $this->record($hr, $bia)->body;
+        $this->assertSame(['de_novo', null, 'aprovado'], [$after['cpf'], $after['cpf_masked'], $after['state']]);
     }
 
     /**

@@ -111,6 +111,13 @@
 		</div>
 	{/if}
 
+	{#if me.cpf_asked_again}
+		<div class="next">
+			<Notice kind="warn" title="Falta o seu CPF">Confira o número no documento e escreva o seu CPF de novo, em “Identificação”.</Notice>
+			<a class="button" href={PROFILE_PATH}>Abrir o meu perfil</a>
+		</div>
+	{/if}
+
 	{#if education !== null && askedEducation !== null}
 		<section class="next">
 			<p>Há inscrições diferentes para quem já é formado e para quem ainda não é. Conte a sua formação, e mostramos a sua.</p>

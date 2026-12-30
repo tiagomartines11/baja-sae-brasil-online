@@ -273,6 +273,9 @@ written in different ways, with and without dots, dashes, spaces and +55. The li
 in [robos/errados.ts](robos/errados.ts). None of the wrong e-mails has a domain
 that could exist, so `gmial.com` is not there.
 
+A few type the CPF of another robot, which is a valid number. HR checks it
+with the one it belongs to, and the other is asked for their own.
+
 ## Where to start reading
 
 Good places: [robos/pessoas.ts](robos/pessoas.ts) (who the

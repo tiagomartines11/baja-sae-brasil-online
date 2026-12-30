@@ -37,17 +37,32 @@ final class CofreCpfTest extends VoluntarioDbTestCase
         $this->assertNotSame(hash('sha256', $cpf), $linha['cpf_indice'], 'A plain hash could be undone by trying every CPF.');
 
         $comPontos = preg_replace('/(...)(...)(...)(..)/', '$1.$2.$3-$4', $cpf);
-        $this->assertSame($ana, $this->s->cpf->buscar($comPontos));
+        $this->assertSame([$ana], $this->s->cpf->buscar($comPontos));
         $this->assertStringEndsWith(substr($cpf, -3), (string) $this->s->cpf->mascarado($ana));
         $this->assertStringNotContainsString(substr($cpf, 0, 8), (string) $this->s->cpf->mascarado($ana));
     }
 
-    /** The same CPF on two people is refused, and the message does not say whose it is, nor show it. An invalid one is refused too. */
-    public function testOneCpfOnePerson(): void
+    /**
+     * Ana and Bia have the same number: one of them typed it wrong, and nobody
+     * knows which. Both keep it. Then HR sees Ana's document, and the number is
+     * only hers: Bia has none, and nobody else may write it. The refusal does
+     * not say whose it is, nor show it. An invalid one is refused too.
+     */
+    public function testTypedByTwoAndCheckedWithOne(): void
     {
         $cpf = self::cpf('123123123');
-        $this->s->cpf->guardar($this->pessoa('Ana Teste'), $cpf, 'manual');
-        $bia = $this->pessoa('Bia Teste');
+        [$ana, $bia] = [$this->pessoa('Ana Teste'), $this->pessoa('Bia Teste')];
+        foreach ([$ana, $bia] as $pessoa) {
+            $this->assertSame(CofreCpf::GRAVADO, $this->s->cpf->guardar($pessoa, $cpf, 'manual'));
+        }
+        $this->assertSame([$ana, $bia], $this->s->cpf->buscar($cpf));
+        $this->assertSame([[$bia], [$ana]], [$this->s->cpf->quemMais($ana), $this->s->cpf->quemMais($bia)]);
+        $this->assertFalse($this->s->cpf->diferentes($ana, $bia));
+
+        $this->assertSame(1, $this->s->cpf->conferirIdentidade($ana, 'gov.br', $this->user('rh')), 'one other person is asked again');
+        $this->assertSame([$ana], $this->s->cpf->buscar($cpf));
+        $this->assertSame([true, false], [$this->s->cpf->tem($ana), $this->s->cpf->tem($bia)]);
+        $this->assertSame(1, $this->quantas('pessoa_duplicata', "pessoa_a_id = $ana AND pessoa_b_id = $bia AND sinais = 'cpf'"), 'HR sees the two together.');
         $recusa = $this->recusa(Recusado::EM_USO, fn() => $this->s->cpf->guardar($bia, $cpf, 'manual'));
         $this->assertStringNotContainsString($cpf, (string) $recusa, 'Neither in the message nor in the stack trace.');
         $this->assertStringNotContainsString('Ana', $recusa->getMessage());
@@ -113,7 +128,7 @@ final class CofreCpfTest extends VoluntarioDbTestCase
         }
         self::usarChave('a');
         $this->novaRequisicao();
-        $this->assertSame($ana, $this->s->cpf->buscar($cpf));
+        $this->assertSame([$ana], $this->s->cpf->buscar($cpf));
     }
 
     /** Someone with access to the database copies Ana's encrypted CPF over Bia's. It does not open as Bia's. */
@@ -137,6 +152,26 @@ final class CofreCpfTest extends VoluntarioDbTestCase
         $this->assertTrue($this->s->cpf->identidadeConferida($ana));
         $this->s->cpf->guardar($ana, self::cpf('321321321'), 'manual');
         $this->assertFalse($this->s->cpf->identidadeConferida($ana));
+        // She writes the first number again. Only HR can say that it is hers: the check does not come back.
+        $this->s->cpf->guardar($ana, self::cpf('123123123'), 'manual');
+        $this->assertFalse($this->s->cpf->identidadeConferida($ana));
+    }
+
+    /**
+     * HR checked the number with Ana: checking it with Bia is refused. And if
+     * two people of HR did both at the same moment, the database itself keeps
+     * one: its key refuses a second checked row with the same number.
+     */
+    public function testTheDatabaseKeepsACheckedNumberOnOnePerson(): void
+    {
+        [$ana, $bia] = [$this->pessoa('Ana Teste'), $this->pessoa('Bia Teste')];
+        foreach ([$ana, $bia] as $pessoa) {
+            $this->s->cpf->guardar($pessoa, self::cpf('123123123'), 'manual');
+        }
+        $this->banco->executar('UPDATE pessoa_documento SET conferido = 1 WHERE pessoa_id = ?', [$ana]);
+        $this->recusa(Recusado::EM_USO, fn() => $this->s->cpf->conferirIdentidade($bia, 'gov.br', $this->user('rh')));
+        $this->expectExceptionMessage('SQLSTATE 23000');
+        $this->banco->executar('UPDATE pessoa_documento SET conferido = 1 WHERE pessoa_id = ?', [$bia]);
     }
 
     /**
@@ -201,7 +236,7 @@ final class CofreCpfTest extends VoluntarioDbTestCase
         [$certa, $repetida] = [$this->pessoa('Bia Teste'), $this->pessoa('Bia Teste')];
         $this->s->cpf->guardar($repetida, self::cpf('321321321'), 'manual');
         $this->banco->executar('UPDATE pessoa SET unida_a_id = ? WHERE pessoa_id = ?', [$certa, $repetida]);
-        $this->assertSame($certa, $this->s->cpf->buscar(self::cpf('321321321')));
+        $this->assertSame([$certa], $this->s->cpf->buscar(self::cpf('321321321')));
         $this->assertTrue($this->s->cpf->tem($certa));
         $this->assertNotNull($this->s->cpf->mascarado($certa));
         $this->assertSame(CofreCpf::IGUAL, $this->s->cpf->guardar($certa, self::cpf('321321321'), 'manual'));

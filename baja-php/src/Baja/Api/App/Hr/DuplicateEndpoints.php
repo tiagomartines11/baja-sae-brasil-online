@@ -109,6 +109,8 @@ final class DuplicateEndpoints
             'id' => $pair['id'], 'signs' => $pair['signs'],
             // The number was typed by one of them, and nobody checked that it is theirs.
             'cpf_not_checked' => in_array('cpf', $pair['signs'], true) && array_filter($pair['people'], static fn(int $person): bool => !$area->services->cpf->identidadeConferida($person)) !== [],
+            // Two numbers: they are two people, or one of the numbers is wrong.
+            'cpfs_differ' => $area->services->cpf->diferentes(...$pair['people']),
             'waiting' => $waiting === null ? null : [
                 'since' => VolunteerArea::moment($waiting['desde']), 'by' => $waiting['por'], 'stays' => $area->services->duplicatas->comparar($waiting['fica'])['codigo'],
                 'email' => $waiting['email'], 'state' => self::STATES[$waiting['estado']], 'valid_until' => VolunteerArea::moment($waiting['vale_ate']), 'both_have_accounts' => $waiting['duas_contas'],
@@ -153,7 +155,7 @@ final class DuplicateEndpoints
             $area->services->pessoas->travar((int) $row['pessoa_a_id']);
             $area->services->pessoas->travar((int) $row['pessoa_b_id']);
             $pair = self::pair($area, $request, Permission::VOLUNTARIO_APPROVE);
-            if ($decision === Duplicatas::MESMA && array_filter($pair['people'], static fn(int $person): bool => !$area->services->cpf->tem($person)) === []) {
+            if ($decision === Duplicatas::MESMA && $area->services->cpf->diferentes(...$pair['people'])) {
                 throw ApiError::invalidFields(['decision' => 'Os dois cadastros têm CPF, e os números são diferentes. Se é a mesma pessoa, diga qual número está errado.']);
             }
             [$result] = $area->services->duplicatas->decidir([['par' => $pair['id'], 'decisao' => $decision, 'fica' => (string) $stays]], HrArea::user($request), true);

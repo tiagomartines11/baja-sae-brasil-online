@@ -109,7 +109,7 @@ final class Inclusoes
         };
         $valor = $valor->guardado ?? throw Digitado::erro($tipo, (string) $valor->erro);
         $this->contarBusca($r, $tipo, $autor);
-        $achadas = match ($tipo) { 'cpf' => array_filter([$this->cofre->buscar($valor)]), 'email' => $this->pessoas->porEmail($valor), 'telefone' => $this->porTelefone($valor) };
+        $achadas = match ($tipo) { 'cpf' => $this->cofre->buscar($valor), 'email' => $this->pessoas->porEmail($valor), 'telefone' => $this->porTelefone($valor) };
         return array_map(fn(int $id) => $this->item($r, $id), $this->queVe($achadas, $autor));
     }
 
@@ -256,10 +256,17 @@ final class Inclusoes
         if ($dados === null) {
             $this->acesso->exigir($autor, Permission::VOLUNTARIO_MANAGE, $pessoaId);
         } elseif ($dados['cpf'] !== null && !$simular) {
-            $pessoaId = $this->cofre->buscar($dados['cpf']);
+            $comCpf = $this->cofre->buscar($dados['cpf']);
+            $comNome = array_values(array_filter($comCpf, fn(int $id) => array_filter($this->pessoas->nomes($id), static fn(string $n) => Nome::matches($dados['nome'], $n)) !== []));
+            // Nobody checked it, and the names are others: whoever typed it before may have made a mistake, and it stops nobody.
+            $conferida = $comCpf !== [] && $this->cofre->identidadeConferida($comCpf[0]);
+            $pessoaId = $conferida ? $comCpf[0] : $comNome[0] ?? null;
             $escondida = $pessoaId !== null && !$this->acesso->pode($autor, Permission::VOLUNTARIO_MANAGE, $pessoaId);
-            if ($pessoaId !== null && array_filter($this->pessoas->nomes($pessoaId), static fn(string $n) => Nome::matches($dados['nome'], $n)) === []) {
+            if ($conferida && $comNome === []) {
                 throw new Recusado(Recusado::ESTADO, $escondida ? self::NAO_DA : 'Este CPF já está em um cadastro, com outro nome. Procure a pessoa pelo CPF.');
+            }
+            if (count($comNome) > 1) {
+                throw new Recusado(Recusado::ESTADO, count($this->queVe($comNome, $autor)) < count($comNome) ? self::NAO_DA : 'Mais de um cadastro tem este CPF e este nome. Procure a pessoa pelo CPF.');
             }
         }
         $voltar = null;
@@ -285,7 +292,7 @@ final class Inclusoes
         $minhas = array_values(array_filter([
             $this->limite($r), ...$this->publico($r, $pessoaId),
             $visiveis === [] ? null : 'Já há cadastro com o mesmo ' . implode(' e o mesmo ', array_map(static fn(string $s) => ['email' => 'e-mail', 'telefone' => 'telefone'][$s], array_values(array_unique(array_merge(...array_values($visiveis)))))) . ': veja se é a mesma pessoa.',
-            $this->cpf->situacao($pessoaId) === CpfInformado::EM_CONFLITO ? 'O CPF que a pessoa informou está em outro cadastro.' : null,
+            $this->cpf->situacao($pessoaId) === CpfInformado::EM_CONFLITO ? 'O CPF que a pessoa informou já foi conferido com outra.' : null,
             $this->pessoas->emailPrincipal($pessoaId) === null ? 'Não temos o e-mail desta pessoa: ela não recebe ' . ($falta ? 'o link para completar o cadastro.' : 'o aviso.') : null,
         ]));
 

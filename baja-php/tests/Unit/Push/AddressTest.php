@@ -63,6 +63,9 @@ final class AddressTest extends TestCase
             'https://fcm.googleapis.com.stranger.invalid/a',      // only begins like it
             'https://evil-push.apple.com.stranger.invalid/a',
             'https://xpush.apple.com/a',                          // only ends like it
+            'https://other.fcm.googleapis.com/a',                 // Google has one host
+            'https://other.push.services.mozilla.com/a',          // and Mozilla too
+            'https://push.services.mozilla.com/a',
             'https://user@fcm.googleapis.com/a',
             'https://fcm.googleapis.com@stranger.invalid/a',
             'https://stranger.invalid/#fcm.googleapis.com',
@@ -83,6 +86,21 @@ final class AddressTest extends TestCase
     public function testEverythingElse(string $address): void
     {
         $this->assertNull(Address::service($address));
+    }
+
+    /** Apple and Microsoft ask us to accept any name under theirs. */
+    public function testAnyMachineOfAppleAndMicrosoft(): void
+    {
+        $this->assertSame('apple', Address::service('https://another-1.push.apple.com/Qa'));
+        $this->assertSame('microsoft', Address::service('https://db5.other.notify.windows.com/w/?token=a'));
+    }
+
+    /** Each machine is counted by itself when it fails (Delivery). */
+    public function testTheHost(): void
+    {
+        $this->assertSame('web.push.apple.com', Address::host('https://web.push.apple.com/Qa/b'));
+        $this->assertSame('push-teste:8099', Address::host('http://push-teste:8099/send/ok/1'));
+        $this->assertSame('', Address::host('nothing'));
     }
 
     /** The tests' push service is accepted in development only, and only itself. */

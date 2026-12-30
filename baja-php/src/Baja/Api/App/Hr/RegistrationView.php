@@ -59,7 +59,7 @@ final class RegistrationView
             // Only an old spreadsheet put them here: they confirmed nothing.
             'never_sent' => $item['enviado_em'] === null,
             'cpf_in_conflict' => $item['cpf'] === 'em_conflito',
-            'no_cpf' => !in_array($item['cpf'], ['informado', 'em_conflito'], true),
+            'no_cpf' => !in_array($item['cpf'], ['informado', 'em_conflito', 'de_novo'], true),
             'duplicates' => $duplicates > 0,
             // HR of the program above decides, and approves too.
             'rank_elsewhere' => $isRegional && $item['cargo_da_planilha'],
@@ -115,6 +115,8 @@ final class RegistrationView
             'photo' => self::photo($area, $person, $program),
             'name_change' => $record['nome_mudou'] === null ? null : ['before' => $record['nome_mudou']['antes'], 'after' => $record['nome_mudou']['depois'], 'at' => VolunteerArea::moment($record['nome_mudou']['quando'])],
             'cpf_masked' => $shown->cpf ? $record['cpf_mascarado'] : null,
+            // Somebody else typed the same number. When HR checks it with this person, the others are asked again.
+            'cpf_typed_by_others' => $shown->cpf && $services->cpf->quemMais($person) !== [],
             'phone' => $data['telefone'] === null ? null : Telefone::mostrar($data['telefone']), 'company' => $data['empresa'], 'company_city' => $data['empresa_cidade'],
             'sae_member' => $data['sae_associado'] === null ? null : (bool) $data['sae_associado'],
             'emails' => $record['emails'],
@@ -131,11 +133,11 @@ final class RegistrationView
             'account' => self::account($area, $person),
             'standing' => [
                 'state' => $standing['situacao'] ?? FichaPessoa::SITUACAO_PADRAO,
-                'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $standing !== null && Shown::to($request, $standing['programa_id'])->sensitive,
+                'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $standing !== null && Shown::to($request, $standing['programa_id'])->standingReason,
             ],
             // The states are the INTERNAL ones: only for HR.
             'signups' => array_map(static fn(array $i): array => [
-                'id' => $i['inscricao_id'], 'event_name' => $i['nome'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']), 'has_sensitive_answers' => $shown->sensitive && $i['tem_sigilosas'],
+                'id' => $i['inscricao_id'], 'event_name' => $i['nome'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']), 'has_sensitive_answers' => $shown->answers && $i['tem_sigilosas'],
                 'parts' => array_map(static fn(array $r): array => ['name' => $r['nome'], 'state' => $r['estado'], 'is_unpublished' => $r['falta_publicar']], $i['rodadas']),
             ], $services->analiseInscricoes->daPessoa($person, $program, $user)),
             'relation_record' => $record['relacao'] === null ? null : [

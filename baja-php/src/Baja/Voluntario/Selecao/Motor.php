@@ -47,7 +47,7 @@ final class Motor
     /** Change it when the same input may give another result: old runs then say that they cannot be done again. */
     public const VERSAO = 1;
 
-    private const CPF_EM_CONFLITO = 'O CPF que a pessoa informou está em outro cadastro.';
+    private const CPF_EM_CONFLITO = 'O CPF que a pessoa informou já foi conferido com outra.';
 
     private Condicoes $condicoes;
     /** @var array<int, array<string, mixed>> the demand lines, by id */
@@ -234,7 +234,7 @@ final class Motor
     {
         $motor = new self($configuracao, [], '', []);
         return array_map(static function (array $p) use ($motor): array {
-            $lista = $p['cpf_em_conflito'] ? [['resumo' => 'CPF em outro cadastro', 'aviso' => self::CPF_EM_CONFLITO]] : [];
+            $lista = $p['cpf_em_conflito'] ? [['resumo' => 'CPF já conferido com outra pessoa', 'aviso' => self::CPF_EM_CONFLITO]] : [];
             foreach ($motor->naoAtendidas($p['fatos']) as [$regra, $duvida]) {
                 $nome = '"' . DefinicaoRegras::nome($regra) . '"';
                 $lista[] = $duvida === null ? ['resumo' => "não atende à regra $nome", 'aviso' => "Não atende à regra $nome."] : ['resumo' => "sem dados para a regra $nome", 'aviso' => $duvida];

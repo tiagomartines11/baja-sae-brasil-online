@@ -449,6 +449,10 @@ foreach (['celular', 'computador'] as $device) {
     $told[$device]['record'] = $registration($known);
     $s->historico->registrar($known, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->ficha->mudarSituacao($known, PROGRAM, 'observacao', $day('-30 days'), 'Motivo que poucos podem ler', null);
+    // Two people with one CPF. HR checks it with Cora, and Caio is asked for his: the one kept in "novo".
+    $waiting('cpf1', 'Cora Conferida');
+    $register($newcomer($u('cpf2'), "Caio Confundido de $device"), ['cpf' => $told[$device]['cpf']['cpf1']]);
+    $told[$device]['cpf']['novo'] = $fakeCpf();
     // HR checked her identity, and then she changed her name. She also says that something we recorded is wrong, and her phone never was right.
     $renamed = $waiting('mudou', 'Nara Nomeada');
     $s->cpf->conferirIdentidade($renamed, 'gov.br', $hr->getUserId());

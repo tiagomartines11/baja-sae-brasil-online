@@ -1886,12 +1886,15 @@ Rules that make this safe:
   `Cache-Control: public, s-maxage=2`; see the deploy notes below for the
   Cloudflare rule that makes that count.
 
-Measured for the engine alone (see `PerformanceTest`, budgets enforced, best
-of five runs): recounting one car in a full-size race takes well under a
-millisecond (budget 10 ms); a full run of a real-size race (64 cars × 70
-laps × 3 counters) is budgeted at 100 ms and a stress race of 39 000 entries
-at 300 ms. With a timing sensor (64 cars, four hours, "??" on 2 % of the
-crossings) a full run takes about 85 ms, against about 30 ms for the same
+For the engine alone, the most we accept on a race day, on a normal machine,
+is 10 ms to recount one car in a full-size race (it takes well under one),
+100 ms for a full run of a real-size race (64 cars × 70 laps × 3 counters) and
+300 ms for a stress race of 39 000 entries. `PerformanceTest` enforces this
+without depending on how fast the machine is: it measures the engine beside a
+fixed piece of work in plain PHP and limits how many times longer the engine
+takes. The limits are such that code twice as slow as today's fails.
+
+With a timing sensor (64 cars, four hours, "??" on 2 % of the crossings) a full run takes about 85 ms, against about 30 ms for the same
 race without the sensor and 65 ms when trains were not yet decided one by
 one: matching some 3 500 marks, train by train, is most of it.
 

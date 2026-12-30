@@ -260,7 +260,7 @@ account may call them; none needs a permission.
 | `GET programs` | none | which programs, and what this user may do in each |
 | `POST registrations`, `GET registration?id=` | `manage` | the list, and one with its person |
 | `POST registration/ask`, `approve`, `refuse`, `reopen`; `POST registrations/approve` | `approve` | the decision |
-| `POST registration/check-identity` | `manage` | a document was compared with the record |
+| `POST registration/check-identity` | `manage` | a document was compared with the record. `others_asked_again`: how many had typed the same number, and lost it |
 | `POST registration/check-name` | `approve` | the name changed after the identity check: does the check still hold? |
 | `POST registration/mistake-is-right` | `manage` | the person says a line of the history is wrong, and it is right |
 | `POST registration/correct-email` | `approve` | the address on file is old: the new one gets the link that connects the person's forum account. HR itself connects no account |
