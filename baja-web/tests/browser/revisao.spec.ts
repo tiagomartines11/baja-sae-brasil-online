@@ -446,7 +446,8 @@ test('the sum of each counter gives the official passes', async ({ page }, info)
 	const detail = page.locator('#conta-aberta');
 	await cell(5, 3).click();
 	await expect(detail).toContainText(new RegExp(`Contagem 3, carro 5: viu ${before.five} de ${before.five + 1} passagens`));
-	await expect(detail).toContainText(/1 perdida: volta \d+ \(0:\d\d:\d\d\)/);
+	// (Any hour: late in a long run of the tests the race is over an hour old.)
+	await expect(detail).toContainText(/1 perdida: volta \d+ \(\d:\d\d:\d\d\)/);
 	await expect(row(5)).not.toHaveClass(/selecionado/);
 	await race.pass([1]);
 	await expect.poll(() => passesOf(1), { timeout: 20000 }).toBeGreaterThan(before.five);
