@@ -13,50 +13,16 @@
  * The configs are read from the file that fills the database
  * (baja-infra/mysql/init/05-seed-baja-resultados.sql).
  */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { readJson, type JsonDocument, type Path } from './jsonEdit.ts';
+import { readJson, type JsonDocument } from './jsonEdit.ts';
 import { addFormula, canBeDrawn, canMove, duplicate, fieldItems, formulaItems, insertAfter, moveItem, newField, newGroup, rename, setFormula, setSetting } from './provaModel.ts';
+import { listed, otherThan, sameBeside, seedLine, unescaped, VALUE } from './seedForTests.ts';
 
 const SEED = new URL('../../../../../baja-infra/mysql/init/05-seed-baja-resultados.sql', import.meta.url);
-const VALUE = String.raw`(?:NULL|-?\d+|'((?:[^'\\]|\\.)*)')`;
 const ROW = new RegExp(String.raw`\('(\w{4})','(\w{1,3})',${VALUE},${VALUE},${VALUE},${VALUE},${VALUE},${VALUE},${VALUE}\)`, 'g');
 
-const line = readFileSync(SEED, 'utf8')
-	.split('\n')
-	.find((one) => one.startsWith('INSERT INTO `prova` '))!;
-/** What MySQL makes of the backslashes inside a text. */
-const unescaped = (text: string) => text.replace(/\\(.)/g, (_all, letter: string) => ({ n: '\n', r: '\r', t: '\t', 0: '\0' })[letter] ?? letter);
-const provas = [...line.matchAll(ROW)].map((row) => ({ id: `${row[1]}_${row[2]}`, text: row[7] === undefined ? '' : unescaped(row[7]) }));
+const provas = [...seedLine(SEED, 'prova').matchAll(ROW)].map((row) => ({ id: `${row[1]}_${row[2]}`, text: row[7] === undefined ? '' : unescaped(row[7]) }));
 const written = provas.filter(({ text }) => text !== '').map(({ id, text }) => ({ id, json: readJson(text) }));
-
-/**
- * Compares two versions of a text. On the way to `path` anything may differ;
- * everything beside it must be the same, letter by letter and in the same order.
- */
-function sameBeside(before: JsonDocument, after: JsonDocument, path: Path, at: Path = []): boolean {
-	if (path.length === at.length) return true;
-	const keys = (json: JsonDocument) => {
-		const list = json.slice(at)!.startsWith('[');
-		if (!list) return json.names(at);
-		const indexes: number[] = [];
-		while (json.has([...at, indexes.length])) indexes.push(indexes.length);
-		return indexes;
-	};
-	const next = String(path[at.length]);
-	const [old, now] = [keys(before), keys(after)];
-	const beside = (list: (string | number)[]) => list.filter((key) => String(key) !== next);
-	if (JSON.stringify(beside(old)) !== JSON.stringify(beside(now))) return false;
-	if (beside(old).some((key) => before.slice([...at, key]) !== after.slice([...at, key]))) return false;
-	return !before.has([...at, path[at.length]]) || !after.has([...at, path[at.length]]) || sameBeside(before, after, path, [...at, path[at.length]]);
-}
-/** The items of a list as they are written. */
-function listed(json: JsonDocument, list: Path): string[] {
-	const all: string[] = [];
-	while (json.has([...list, all.length])) all.push(json.slice([...list, all.length])!);
-	return all;
-}
-const otherThan = (list: string[], index: number) => list.filter((_one, place) => place !== index);
 
 /** Runs a check on every prova and gives the ones that fail, with what was being changed. */
 function failing(check: (json: JsonDocument, fail: (what: string) => void) => void): string[] {

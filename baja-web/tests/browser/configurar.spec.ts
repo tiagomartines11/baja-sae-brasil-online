@@ -7,8 +7,8 @@
  * 100, 50, 33.33 and 25 points.
  *
  * What is the same for the three kinds of config is here, with the text itself:
- * of a prova, that is the view "JSON". Its "Campos" and "Fórmulas" are tested in
- * configurar-prova.spec.ts.
+ * that is the view "JSON". A prova's "Campos" and "Fórmulas" are tested in
+ * configurar-prova.spec.ts, a resultado's columns in configurar-resultado.spec.ts.
  *
  * What is an error, and what a save does to the points, is tested with the
  * database (baja-php/tests/Prova/Db/Config*Test.php). fixtures.ts makes
@@ -261,12 +261,14 @@ test('a copy of a prova, and a new resultado that reads it', async ({ page }, in
 	await page.goto(`/configurar?evt=${EVENT}&tipo=resultado&novo=1`);
 	await page.getByLabel('Código').fill(own);
 	await page.getByLabel('Nome', { exact: true }).fill('Página nova');
+	await page.getByText('Provas que ele lê: nenhuma').click();
 	await page.getByRole('checkbox', { name: `Prova copiada ${own}` }).check();
+	await showText(page);
 	await text(page).fill(`{"colunas": [{"header": "Pontos", "val": "$PTS_${prova}"}]}`);
 	await page.getByRole('button', { name: 'Conferir e criar' }).click();
 	await dialog(page).getByRole('button', { name: 'Criar' }).click();
 	await expect(page.getByRole('heading', { name: `Resultado ${EVENT}_${own}` })).toBeVisible();
-	await expect(page.getByRole('checkbox', { name: `Prova copiada ${own}` })).toBeChecked();
+	await expect(page.getByText(`Provas que ele lê: ${own}`)).toBeVisible();
 });
 
 test('leaving with something typed asks first', async ({ page }, info) => {
