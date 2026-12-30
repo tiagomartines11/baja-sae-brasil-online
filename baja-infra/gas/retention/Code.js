@@ -13,8 +13,10 @@
  *                            monthly/ below 6. A rule that would breach a
  *                            floor aborts the WHOLE run — a bug that
  *                            deletes too much must not be able to finish.
- *   HARD CAP PER RUN         At most MAX_FILES_PER_RUN files. A runaway is
- *                            a bug; this makes it a small one.
+ *   LIMIT PER RUN            At most MAX_FILES_PER_RUN files, the oldest
+ *                            run folders first. The rest waits for the next
+ *                            day. A runaway is a bug; this makes it a slow
+ *                            one, and after a week of it Kuma alerts.
  *   DRY RUN BY DEFAULT       Real deletion requires the DRY_RUN script
  *                            property to be exactly the string "false".
  *                            Anything else, including it being unset,
@@ -42,13 +44,21 @@
  * Retention tiers:
  *
  *                        daily/     monthly/    yearly/
+ *   baja_resultados      35 days    not written not written
  *   baja_resultados      35 days    24 months   indefinite
+ *     -reduced
  *   phpbb_baja/_formula  35 days     6 months   not written
  *     and their -files   35 days     6 months   not written
  *   baja-app-sons,       35 days    24 months   not written
  *     erasure-log
+ *   baja-arquivos        35 days    not written not written
  *
- * baja_resultados keeps the long tail because certificates are generated
+ * baja_resultados-reduced is the same database with the tables about people
+ * left empty (scripts/backup-tables.sh). Monthly and yearly folders from
+ * before it existed hold baja_resultados instead. Rule 2 removes forum files
+ * by name, so it leaves both alone.
+ *
+ * The database keeps the long tail because certificates are generated
  * on demand — the database IS the certificate archive — and a scoring
  * correction discovered years later is a real scenario. That
  * justification does not extend to forum history, and holding personal
@@ -69,7 +79,15 @@ var MONTHLY_MAX_AGE_MONTHS = 24;
 var DAILY_FLOOR_RUNS = 7;
 var MONTHLY_FLOOR_RUNS = 6;
 
-var MAX_FILES_PER_RUN = 30;
+// About ten backups of 19 files. An event makes many in one day, before and
+// after each scoring session, and they all reach 35 days together.
+var MAX_FILES_PER_RUN = 200;
+
+// On this day in a row with more than the limit, Kuma gets no heartbeat: the
+// pruner is not catching up, and somebody must look.
+var DAYS_OVER_LIMIT_TO_ALERT = 7;
+// Script property, written by the pruner itself: the first of those days.
+var OVER_LIMIT_SINCE = 'OVER_LIMIT_SINCE';
 
 var LOG_FOLDER_NAME = 'retention-log';
 // Above this, the month's log is left alone and a new one is started
@@ -87,7 +105,8 @@ function pruneBackups() {
   var ctx = {
     now: new Date(),
     dryRun: isDryRun(),
-    plan: [],          // {file|folder, name, path, rule, ageText, fileCount}
+    plan: [],          // {file|folder, name, path, run, date, rule, ageText, fileCount}
+    left: [],          // the part of the plan that waits for the next day
     lines: [],         // log lines
     aborted: null,
     logged: false
@@ -112,12 +131,26 @@ function pruneBackups() {
       throw new Error(ctx.aborted);
     }
 
+    keepToLimit(ctx);
+    var daysOver = countDaysOverLimit(ctx);
+    var alert = daysOver >= DAYS_OVER_LIMIT_TO_ALERT;
     execute(ctx);
+    if (daysOver > 0) {
+      ctx.lines.push('left for the next day: ' + countFilesIn(ctx.left) +
+                     ' file(s), day ' + daysOver + ' in a row over the limit of ' +
+                     MAX_FILES_PER_RUN);
+    }
+    if (alert) {
+      ctx.lines.push('NO HEARTBEAT: the pruner is not catching up, somebody must look');
+    }
     writeLog(ctx);
 
     if (!ctx.dryRun) {
-      pushKuma('pruned ' + countPlannedFiles(ctx) + ' file(s) in ' +
-               ctx.plan.length + ' action(s)');
+      if (!alert) {
+        pushKuma('pruned ' + countFilesIn(ctx.plan) + ' file(s) in ' +
+                 ctx.plan.length + ' action(s), ' + countFilesIn(ctx.left) +
+                 ' left for the next day');
+      }
     } else {
       ctx.lines.push('DRY RUN — nothing was trashed. Set the DRY_RUN ' +
                      'script property to "false" to enable deletion.');
@@ -153,6 +186,8 @@ function planDaily(root, ctx) {
         folder: runs[i].folder,
         name: runs[i].name,
         path: 'daily/' + runs[i].name,
+        run: 'daily/' + runs[i].name,
+        date: runs[i].date,
         rule: 'R1 daily older than ' + DAILY_MAX_AGE_DAYS + 'd',
         ageText: age + 'd',
         fileCount: countFiles(runs[i].folder)
@@ -182,6 +217,8 @@ function planMonthly(root, ctx) {
         folder: run.folder,
         name: run.name,
         path: 'monthly/' + run.name,
+        run: 'monthly/' + run.name,
+        date: run.date,
         rule: 'R3 monthly older than ' + MONTHLY_MAX_AGE_MONTHS + 'mo',
         ageText: months + 'mo',
         fileCount: countFiles(run.folder)
@@ -189,7 +226,7 @@ function planMonthly(root, ctx) {
       continue;
     }
 
-    // Rule 2: drop the forum artifacts, keep baja_resultados and the
+    // Rule 2: drop the forum artifacts, keep the baja_resultados copy and the
     // manifest. The manifest stays even though it now describes files
     // that are gone — it is the record of what the run contained, and a
     // folder without one cannot be interpreted.
@@ -200,6 +237,8 @@ function planMonthly(root, ctx) {
           file: victims[j],
           name: victims[j].getName(),
           path: 'monthly/' + run.name + '/' + victims[j].getName(),
+          run: 'monthly/' + run.name,
+          date: run.date,
           rule: 'R2 phpbb artifact older than ' + MONTHLY_PHPBB_MAX_AGE_MONTHS + 'mo',
           ageText: months + 'mo',
           fileCount: 1
@@ -230,6 +269,7 @@ function phpbbArtifactsIn(folder) {
   var it = folder.getFiles();
   while (it.hasNext()) {
     var file = it.next();
+    if (file.isTrashed()) { continue; }
     var name = file.getName();
     if (name === MANIFEST_NAME) { continue; }   // never, except with its folder
     for (var i = 0; i < PHPBB_DATABASES.length; i++) {
@@ -270,16 +310,77 @@ function enforceGuardrails(ctx) {
     return;
   }
 
-  // Hard cap. Counted in FILES, including the contents of folders that
-  // would be trashed, because that is what is actually at risk.
-  var files = countPlannedFiles(ctx);
-  if (files > MAX_FILES_PER_RUN) {
-    ctx.aborted = 'refusing to run: the plan touches ' + files +
-                  ' files, cap is ' + MAX_FILES_PER_RUN +
-                  '. A backlog this large is not something to clear ' +
-                  'automatically — review the log and prune by hand.';
-    return;
+  // A backup has about 19 files. A folder that is over the limit by itself is
+  // something else, and would hold back every folder after it for good.
+  var runs = groupByRun(ctx.plan);
+  for (var i = 0; i < runs.length; i++) {
+    var files = countFilesIn(runs[i].actions);
+    if (files > MAX_FILES_PER_RUN) {
+      ctx.aborted = 'refusing to run: ' + runs[i].run + ' alone has ' + files +
+                    ' files to remove, the limit is ' + MAX_FILES_PER_RUN +
+                    '. That is not a backup of ours: look at it by hand.';
+      return;
+    }
   }
+}
+
+/**
+ * Keeps the oldest run folders of the plan, up to the limit, and moves the
+ * others to ctx.left. Counted in FILES, including the contents of folders that
+ * would be trashed, because that is what is actually at risk. A run folder
+ * goes whole or not at all, also when rule 2 takes only its forum files.
+ *
+ * Called after the guardrails, which look at the whole plan: a plan that
+ * would breach a floor must not pass because its first part would not.
+ */
+function keepToLimit(ctx) {
+  var runs = groupByRun(ctx.plan);
+  var kept = [];
+  var left = [];
+  for (var i = 0; i < runs.length; i++) {
+    // Once one does not fit, nothing newer passes in front of it.
+    var fits = left.length === 0 &&
+               countFilesIn(kept.concat(runs[i].actions)) <= MAX_FILES_PER_RUN;
+    if (fits) { kept = kept.concat(runs[i].actions); }
+    else { left = left.concat(runs[i].actions); }
+  }
+  ctx.plan = kept;
+  ctx.left = left;
+}
+
+/** The plan's actions by run folder: {run, date, actions}, oldest first. */
+function groupByRun(plan) {
+  var byRun = {};
+  var out = [];
+  for (var i = 0; i < plan.length; i++) {
+    var action = plan[i];
+    if (!byRun[action.run]) {
+      byRun[action.run] = { run: action.run, date: action.date, actions: [] };
+      out.push(byRun[action.run]);
+    }
+    byRun[action.run].actions.push(action);
+  }
+  out.sort(function (a, b) { return a.date - b.date; });
+  return out;
+}
+
+/**
+ * 0 when the whole plan fits in the limit; else 1 on the first day it does
+ * not, 2 on the second, and so on. It keeps the first day's date, not a
+ * count, so that running twice on one day does not count twice. A dry run
+ * changes nothing, here too.
+ */
+function countDaysOverLimit(ctx) {
+  var props = PropertiesService.getScriptProperties();
+  if (ctx.left.length === 0) {
+    if (!ctx.dryRun) { props.deleteProperty(OVER_LIMIT_SINCE); }
+    return 0;
+  }
+  var today = Utilities.formatDate(ctx.now, 'UTC', 'yyyy-MM-dd');
+  var since = props.getProperty(OVER_LIMIT_SINCE);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since || '') || since > today) { since = today; }
+  if (!ctx.dryRun) { props.setProperty(OVER_LIMIT_SINCE, since); }
+  return daysBetween(new Date(since + 'T00:00:00Z'), new Date(today + 'T00:00:00Z')) + 1;
 }
 
 function countFolderRemovals(ctx, pathPrefix) {
@@ -290,9 +391,9 @@ function countFolderRemovals(ctx, pathPrefix) {
   return n;
 }
 
-function countPlannedFiles(ctx) {
+function countFilesIn(actions) {
   var n = 0;
-  for (var i = 0; i < ctx.plan.length; i++) { n += ctx.plan[i].fileCount; }
+  for (var i = 0; i < actions.length; i++) { n += actions[i].fileCount; }
   return n;
 }
 
@@ -324,7 +425,7 @@ function execute(ctx) {
   }
 
   ctx.lines.push('total: ' + ctx.plan.length + ' action(s), ' +
-                 countPlannedFiles(ctx) + ' file(s)');
+                 countFilesIn(ctx.plan) + ' file(s)');
 }
 
 // ---------------------------------------------------------------------
@@ -351,12 +452,16 @@ function getChildFolder(parent, name) {
  * Run folders, oldest first, keyed on the RUN ID rather than on Drive's
  * created date. The run id is what the artifact means; Drive's timestamp
  * is when the upload happened, and a re-upload or a copy would reset it.
+ *
+ * Drive can go on listing what is in the trash. Counted, those folders would
+ * hide that a floor is near, and use up the limit again every day.
  */
 function listRunFolders(tier, ctx) {
   var out = [];
   var it = tier.getFolders();
   while (it.hasNext()) {
     var folder = it.next();
+    if (folder.isTrashed()) { continue; }
     var name = folder.getName();
     var date = parseRunId(name);
     if (!date) {
@@ -374,7 +479,7 @@ function listRunFolders(tier, ctx) {
 function countFiles(folder) {
   var n = 0;
   var it = folder.getFiles();
-  while (it.hasNext()) { it.next(); n++; }
+  while (it.hasNext()) { if (!it.next().isTrashed()) { n++; } }
   return n;
 }
 

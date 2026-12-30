@@ -27,7 +27,10 @@
 #   4. Import         decrypts, gunzip -t, checks mysqldump's trailer,
 #                     imports.
 #   5. Fidelity       per-table COUNT(*), routine/trigger/event counts and
-#                     the charset canary, each against the manifest.
+#                     the charset canary, each against the manifest. The
+#                     reduced copy of baja_resultados (what monthly/ and
+#                     yearly/ keep) is restored and compared like the others,
+#                     and its "daily only" tables must be there and empty.
 #   6. Floors         absolute minimums that do not come from the
 #                     manifest — see the comment on check_floors.
 #   7. Functional     the real certificate-lookup query returns a row with
@@ -226,6 +229,15 @@ phase_fetch() {
     fi
 }
 
+# The dumps the downloaded run has. The reduced copy arrived with schema 5.
+dumps_of_this_run() {
+    if (( MANIFEST_SCHEMA >= 5 )); then
+        printf '%s\n' "${BACKUP_DUMPS[@]}"
+    else
+        printf '%s\n' "${BACKUP_DATABASES[@]}"
+    fi
+}
+
 # ----- Phase: precheck -----
 #
 # Everything here happens WITHOUT decrypting anything, which is why the
@@ -264,8 +276,11 @@ phase_precheck() {
     fi
 
     # 2. Completeness, and 3. integrity, per artifact.
+    if (( MANIFEST_SCHEMA < 5 )); then
+        warn "precheck: manifest schema ${MANIFEST_SCHEMA} predates the reduced copy of baja_resultados — only the complete one can be checked"
+    fi
     local db file expected_sha actual_sha sidecar_sha
-    for db in "${BACKUP_DATABASES[@]}"; do
+    for db in $(dumps_of_this_run); do
         file="$(jq -r --arg d "$db" '.artifacts[$d].file // empty' "$manifest")"
         if [[ -z "$file" ]]; then
             fail_hard "${db}: manifest does not describe this database at all"
@@ -346,30 +361,35 @@ precheck_artifact() {
     log "precheck: ${label} — present, sha256 matches manifest and sidecar" >&2
 }
 
-# ----- Per-database verification -----
+# ----- Per-dump verification -----
+#
+# baja_resultados-reduced is imported right after baja_resultados, into the
+# same database: the dump drops it first, so what is checked is the reduced
+# copy by itself, exactly what a restore from monthly/ or yearly/ gives.
 #
 # Never `die` in here. A corrupt phpbb_formula must not stop
 # baja_resultados from being verified and reported on.
 verify_one() {
-    local db="$1"
+    local name="$1" db
+    db="$(backup_dump_database "$name")"
     local manifest="${WORK_DIR}/manifest.json"
 
     # Skipped if precheck already failed it.
-    [[ -z "${DB_RESULT[$db]:-}" ]] || { log "${db}: skipped (${DB_RESULT[$db]})"; return 0; }
+    [[ -z "${DB_RESULT[$name]:-}" ]] || { log "${name}: skipped (${DB_RESULT[$name]})"; return 0; }
 
-    local artifact="${WORK_DIR}/${db}.sql.gz.age"
-    local gz="${WORK_DIR}/${db}.sql.gz"
-    local sql="${WORK_DIR}/${db}.sql"
+    local artifact="${WORK_DIR}/${name}.sql.gz.age"
+    local gz="${WORK_DIR}/${name}.sql.gz"
+    local sql="${WORK_DIR}/${name}.sql"
 
-    log "${db}: decrypting"
-    if ! age -d -i "$AGE_IDENTITY_VERIFIER" -o "$gz" "$artifact" 2>"${WORK_DIR}/${db}.age.err"; then
-        fail_hard "${db}: age decryption failed ($(tail -1 "${WORK_DIR}/${db}.age.err")) — wrong verifier key, or the artifact is damaged"
-        DB_RESULT["$db"]="DECRYPT FAILED"
+    log "${name}: decrypting"
+    if ! age -d -i "$AGE_IDENTITY_VERIFIER" -o "$gz" "$artifact" 2>"${WORK_DIR}/${name}.age.err"; then
+        fail_hard "${name}: age decryption failed ($(tail -1 "${WORK_DIR}/${name}.age.err")) — wrong verifier key, or the artifact is damaged"
+        DB_RESULT["$name"]="DECRYPT FAILED"
         return 0
     fi
     if ! gzip -t "$gz" 2>/dev/null; then
-        fail_hard "${db}: gzip integrity test failed"
-        DB_RESULT["$db"]="GUNZIP FAILED"
+        fail_hard "${name}: gzip integrity test failed"
+        DB_RESULT["$name"]="GUNZIP FAILED"
         return 0
     fi
     gzip -dc "$gz" > "$sql"
@@ -380,17 +400,17 @@ verify_one() {
     # that stops halfway through a table: the SQL that did arrive is
     # valid, so mysql exits 0 having restored part of the data.
     if ! tail -c 4096 "$sql" | grep -q '^-- Dump completed'; then
-        fail_hard "${db}: dump has no '-- Dump completed' trailer — TRUNCATED"
-        DB_RESULT["$db"]="TRUNCATED"
+        fail_hard "${name}: dump has no '-- Dump completed' trailer — TRUNCATED"
+        DB_RESULT["$name"]="TRUNCATED"
         return 0
     fi
 
-    log "${db}: importing $(human_bytes "$(stat -c %s "$sql")") into the scratch server"
+    log "${name}: importing $(human_bytes "$(stat -c %s "$sql")") into the scratch server"
     local start_epoch end_epoch
     start_epoch="$(date +%s)"
-    if ! mysql --defaults-file="$MYSQL_DEFAULTS_FILE" < "$sql" 2>"${WORK_DIR}/${db}.import.err"; then
-        fail_hard "${db}: import failed — $(tail -1 "${WORK_DIR}/${db}.import.err")"
-        DB_RESULT["$db"]="IMPORT FAILED"
+    if ! mysql --defaults-file="$MYSQL_DEFAULTS_FILE" < "$sql" 2>"${WORK_DIR}/${name}.import.err"; then
+        fail_hard "${name}: import failed — $(tail -1 "${WORK_DIR}/${name}.import.err")"
+        DB_RESULT["$name"]="IMPORT FAILED"
         return 0
     fi
     end_epoch="$(date +%s)"
@@ -399,42 +419,43 @@ verify_one() {
     # wrong one.
     local elapsed=$(( end_epoch - start_epoch ))
     if (( elapsed < 0 )); then elapsed=0; fi
-    DB_RESTORE_SECONDS["$db"]=$elapsed
+    DB_RESTORE_SECONDS["$name"]=$elapsed
     rm -f -- "$sql"
 
     local failures_before=${#HARD_FAILURES[@]}
-    check_fidelity "$db" "$manifest"
-    check_floors "$db"
+    check_fidelity "$name" "$manifest"
+    check_floors "$name"
     if [[ "$db" == "baja_resultados" ]]; then
-        check_certificate_lookup "$db"
+        check_certificate_lookup "$name"
     fi
-    record_soft_observations "$db"
+    record_soft_observations "$name"
 
     if (( ${#HARD_FAILURES[@]} > failures_before )); then
-        DB_RESULT["$db"]="FAILED"
+        DB_RESULT["$name"]="FAILED"
     else
-        DB_RESULT["$db"]="OK (restored in ${DB_RESTORE_SECONDS[$db]}s)"
+        DB_RESULT["$name"]="OK (restored in ${DB_RESTORE_SECONDS[$name]}s)"
     fi
 }
 
 # Diff the restored database against the manifest. This is a check of
 # TRANSIT fidelity — that what arrived is what was dumped.
 check_fidelity() {
-    local db="$1" manifest="$2"
+    local name="$1" manifest="$2" db
+    db="$(backup_dump_database "$name")"
 
     # Row counts, recomputed the same way the backup computed them,
     # because both sides call the same function in backup-lib.sh.
     local restored expected diff
     restored="$(backup_table_counts "$db" \
         | jq -Rn '[inputs | select(length > 0) | split("\t") | {(.[0]): (.[1] | tonumber)}] | add // {}')"
-    expected="$(jq -c --arg d "$db" '.artifacts[$d].table_counts' "$manifest")"
+    expected="$(jq -c --arg d "$name" '.artifacts[$d].table_counts' "$manifest")"
 
     diff="$(jq -n --argjson a "$expected" --argjson b "$restored" '
         [ ((($a | keys) + ($b | keys)) | unique)[] as $k
           | { table: $k, manifest: ($a[$k] // null), restored: ($b[$k] // null) }
           | select(.manifest != .restored) ]')"
     if [[ "$(jq 'length' <<<"$diff")" != "0" ]]; then
-        fail_hard "${db}: row counts differ from the manifest: $(jq -c '.' <<<"$diff")"
+        fail_hard "${name}: row counts differ from the manifest: $(jq -c '.' <<<"$diff")"
     fi
 
     # Routine/trigger/event counts. Catches someone quietly dropping
@@ -444,13 +465,13 @@ check_fidelity() {
     objects="$(backup_object_counts "$db")"
     IFS=$'\t' read -r procedures functions triggers events <<<"$objects"
     local exp_proc exp_func exp_trig exp_evt
-    exp_proc="$(jq -r --arg d "$db" '.artifacts[$d].routine_counts.procedures' "$manifest")"
-    exp_func="$(jq -r --arg d "$db" '.artifacts[$d].routine_counts.functions' "$manifest")"
-    exp_trig="$(jq -r --arg d "$db" '.artifacts[$d].trigger_count' "$manifest")"
-    exp_evt="$(jq -r --arg d "$db" '.artifacts[$d].event_count' "$manifest")"
+    exp_proc="$(jq -r --arg d "$name" '.artifacts[$d].routine_counts.procedures' "$manifest")"
+    exp_func="$(jq -r --arg d "$name" '.artifacts[$d].routine_counts.functions' "$manifest")"
+    exp_trig="$(jq -r --arg d "$name" '.artifacts[$d].trigger_count' "$manifest")"
+    exp_evt="$(jq -r --arg d "$name" '.artifacts[$d].event_count' "$manifest")"
     if [[ "$procedures" != "$exp_proc" || "$functions" != "$exp_func" \
        || "$triggers" != "$exp_trig" || "$events" != "$exp_evt" ]]; then
-        fail_hard "${db}: schema object counts differ — manifest says ${exp_proc}p/${exp_func}f/${exp_trig}t/${exp_evt}e, restored has ${procedures}p/${functions}f/${triggers}t/${events}e"
+        fail_hard "${name}: schema object counts differ — manifest says ${exp_proc}p/${exp_func}f/${exp_trig}t/${exp_evt}e, restored has ${procedures}p/${functions}f/${triggers}t/${events}e"
     fi
 
     # The charset canary. Accent mangling imports without a single error;
@@ -458,11 +479,11 @@ check_fidelity() {
     # on a certificate someone is about to submit to an employer.
     local canary expected_canary
     canary="$(backup_canary_hash "$db")"
-    expected_canary="$(jq -r --arg d "$db" '.artifacts[$d].charset_canary_sha256' "$manifest")"
+    expected_canary="$(jq -r --arg d "$name" '.artifacts[$d].charset_canary_sha256' "$manifest")"
     if [[ "$canary" != "$expected_canary" ]]; then
-        fail_hard "${db}: CHARSET CANARY MISMATCH — accented characters did not survive the round trip"
+        fail_hard "${name}: CHARSET CANARY MISMATCH — accented characters did not survive the round trip"
     else
-        log "${db}: fidelity OK (counts, objects, charset canary)"
+        log "${name}: fidelity OK (counts, objects, charset canary)"
     fi
 }
 
@@ -479,22 +500,37 @@ check_fidelity() {
 # production), so no floor there could tell a real dump from an empty one
 # and the default failed every real run.
 check_floors() {
-    local db="$1"
+    local name="$1" db
+    db="$(backup_dump_database "$name")"
 
     local tables min_tables
     tables="$(db_query_nodb "SELECT COUNT(*) FROM information_schema.TABLES
               WHERE TABLE_SCHEMA='${db}' AND TABLE_TYPE='BASE TABLE'")"
     min_tables="$(backup_min_tables "$db")"
     if (( tables < min_tables )); then
-        fail_hard "${db}: only ${tables} tables restored, expected at least ${min_tables} — tables are missing from the backup itself, not from transit"
+        fail_hard "${name}: only ${tables} tables restored, expected at least ${min_tables} — tables are missing from the backup itself, not from transit"
     fi
 
     if [[ "$db" == "baja_resultados" ]]; then
         local participantes
         participantes="$(db_query "$db" "SELECT COUNT(*) FROM participantes")"
         if (( participantes < VERIFY_MIN_ROWS_PARTICIPANTES )); then
-            fail_hard "baja_resultados.participantes has ${participantes} rows, floor is ${VERIFY_MIN_ROWS_PARTICIPANTES} — the dump is not of the database we think it is"
+            fail_hard "${name}.participantes has ${participantes} rows, floor is ${VERIFY_MIN_ROWS_PARTICIPANTES} — the dump is not of the database we think it is"
         fi
+    fi
+
+    # The copy that goes to monthly/ and yearly/: its "daily only" tables must
+    # be there and empty, whatever the manifest says.
+    if backup_is_reduced_dump "$name"; then
+        local t rows
+        for t in $(backup_daily_only_tables); do
+            [[ "$(db_query_nodb "SELECT COUNT(*) FROM information_schema.TABLES
+                   WHERE TABLE_SCHEMA='${db}' AND TABLE_NAME='${t}'")" == 1 ]] || continue
+            rows="$(db_query "$db" "SELECT COUNT(*) FROM \`${t}\`")"
+            if (( rows > 0 )); then
+                fail_hard "${name}: ${t} has ${rows} rows and must be empty — this copy is kept for years"
+            fi
+        done
     fi
 }
 
@@ -516,7 +552,8 @@ check_floors() {
 # because Baja\Certificado\Certificado::fromToken() skips them: a voided
 # certificate produces no PDF, so it proves nothing about one.
 check_certificate_lookup() {
-    local db="$1"
+    local name="$1" db
+    db="$(backup_dump_database "$name")"
 
     # The emptiness test is done in SQL and returns the NAMES of the bad
     # fields, not the values. Two reasons: nothing personal is ever pulled
@@ -548,26 +585,26 @@ check_certificate_lookup() {
           AND p.anulado_em IS NULL
         ORDER BY p.token ASC
         LIMIT 1")"; then
-        fail_hard "${db}: the certificate lookup query failed — the schema no longer matches what certificado.php reads"
+        fail_hard "${name}: the certificate lookup query failed — the schema no longer matches what certificado.php reads"
         return 0
     fi
 
     if [[ -z "$row" ]]; then
-        fail_hard "${db}: the certificate lookup returned no rows — no participant is attached to any certificate-issuing event"
+        fail_hard "${name}: the certificate lookup returned no rows — no participant is attached to any certificate-issuing event"
         return 0
     fi
 
     missing="${row%%$'\t'*}"
     found="${row##*$'\t'}"
     if [[ "$found" != "found" ]]; then
-        fail_hard "${db}: certificate lookup returned an unreadable row"
+        fail_hard "${name}: certificate lookup returned an unreadable row"
         return 0
     fi
     if [[ -n "$missing" ]]; then
-        fail_hard "${db}: certificate lookup is missing ${missing} — a PDF generated from this restore would be malformed"
+        fail_hard "${name}: certificate lookup is missing ${missing} — a PDF generated from this restore would be malformed"
         return 0
     fi
-    log "${db}: certificate lookup OK — all seven PDF fields present"
+    log "${name}: certificate lookup OK — all seven PDF fields present"
 }
 
 # Record, do not assert.
@@ -576,7 +613,8 @@ check_certificate_lookup() {
 # made directly in MySQL before, so this is a free drift detector, and
 # failing on it would mean every legitimate migration pages someone.
 record_soft_observations() {
-    local db="$1"
+    local name="$1" db
+    db="$(backup_dump_database "$name")"
     local state_file="${VERIFY_STATE_DIR}/previous.json"
 
     local schema_hash total_rows
@@ -587,11 +625,11 @@ record_soft_observations() {
 
     if [[ -f "$state_file" ]]; then
         local prev_hash prev_rows
-        prev_hash="$(jq -r --arg d "$db" '.[$d].schema_sha256 // empty' "$state_file")"
-        prev_rows="$(jq -r --arg d "$db" '.[$d].total_rows // empty' "$state_file")"
+        prev_hash="$(jq -r --arg d "$name" '.[$d].schema_sha256 // empty' "$state_file")"
+        prev_rows="$(jq -r --arg d "$name" '.[$d].total_rows // empty' "$state_file")"
 
         if [[ -n "$prev_hash" && "$prev_hash" != "$schema_hash" ]]; then
-            note_soft "${db}: schema changed since the previous verification run"
+            note_soft "${name}: schema changed since the previous verification run"
         fi
         # A large swing in either direction is worth a human glance: a
         # collapse suggests data loss, a spike suggests something is
@@ -599,25 +637,25 @@ record_soft_observations() {
         if [[ -n "$prev_rows" && "$prev_rows" -gt 0 ]]; then
             local delta_pct=$(( (total_rows - prev_rows) * 100 / prev_rows ))
             if (( delta_pct > 20 || delta_pct < -20 )); then
-                note_soft "${db}: total row count moved ${delta_pct}% since the previous run (${prev_rows} -> ${total_rows})"
+                note_soft "${name}: total row count moved ${delta_pct}% since the previous run (${prev_rows} -> ${total_rows})"
             fi
         fi
     fi
 
     # This is the RTO, measured weekly rather than discovered during an
     # outage.
-    log "${db}: restore took ${DB_RESTORE_SECONDS[$db]}s (this is the measured RTO for this database)"
+    log "${name}: restore took ${DB_RESTORE_SECONDS[$name]}s (this is the measured RTO for this database)"
 
-    jq -n --arg d "$db" --arg h "$schema_hash" --argjson r "$total_rows" \
+    jq -n --arg d "$name" --arg h "$schema_hash" --argjson r "$total_rows" \
         '{($d): {schema_sha256: $h, total_rows: $r}}' \
-        > "${WORK_DIR}/state.${db}.json"
+        > "${WORK_DIR}/state.${name}.json"
 }
 
 persist_state() {
     [[ -d "$VERIFY_STATE_DIR" ]] || { note_soft "state directory ${VERIFY_STATE_DIR} is not mounted — schema drift cannot be detected next run"; return 0; }
     local -a files=()
     local db
-    for db in "${BACKUP_DATABASES[@]}"; do
+    for db in "${BACKUP_DUMPS[@]}"; do
         if [[ -f "${WORK_DIR}/state.${db}.json" ]]; then
             files+=("${WORK_DIR}/state.${db}.json")
         fi
@@ -839,7 +877,7 @@ verify_event_folder() {
 phase_report() {
     local db
     log "----- results -----"
-    for db in "${BACKUP_DATABASES[@]}"; do
+    for db in $(dumps_of_this_run); do
         log "  ${db}: ${DB_RESULT[$db]:-NOT REACHED}"
     done
     if (( MANIFEST_SCHEMA >= 3 )); then
@@ -901,7 +939,7 @@ main() {
         phase_precheck
         if [[ "$MANIFEST_OK" == "yes" ]]; then
             local db
-            for db in "${BACKUP_DATABASES[@]}"; do
+            for db in $(dumps_of_this_run); do
                 verify_one "$db"
             done
             persist_state

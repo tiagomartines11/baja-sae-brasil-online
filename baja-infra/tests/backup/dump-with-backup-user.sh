@@ -28,6 +28,9 @@
 #      made-up answer, written before the dump. The forum's session tables,
 #      also left out, come back empty too.
 #
+# The two copies of baja_resultados, and which tables are in each, have a test
+# of their own: daily-only-tables.sh.
+#
 # Needs a MySQL whose databases were made by mysql/init/01 to 04 and whose
 # users were made by 02 (CI does this), and the mysql and mysqldump
 # clients. Point it at the server with:
@@ -122,12 +125,12 @@ as_root baja_resultados -e "SET FOREIGN_KEY_CHECKS = 0;
     INSERT INTO voluntario_resposta_sigilosa (envio_id, pergunta_id, valor_cifrado, criado_em) VALUES (999999, 999999, '${marca}', '2099-01-01');
     INSERT INTO voluntario_cozinha_nome (envio_id, pergunta_id, nomes_cifrados, criado_em) VALUES (999999, 999999, '${marca}', '2099-01-01');
     INSERT INTO voluntario_sigilosa_guardada (pessoa_id, programa_id, pergunta_codigo, texto_id, valor_cifrado, criado_em) VALUES (999999, 'BAJA', 'teste', 999999, '${marca}', '2099-01-01')"
-for db in "${BACKUP_DATABASES[@]}"; do
+for db in "${BACKUP_DUMPS[@]}"; do
     dump_one "$db" > /dev/null
     [[ -s "${RUN_DIR}/${db}.sql" ]] || fail "no dump of ${db}"
     jq -e '.table_counts | length > 0' "${RUN_DIR}/dbmeta.${db}.json" >/dev/null || fail "no table counts for ${db}"
 done
-ok "dump_one dumps all three databases, with counts, as the backup user"
+ok "dump_one dumps all three databases, and the reduced copy, with counts, as the backup user"
 
 # 5. Restoring replaces; it never merges.
 for db in "${BACKUP_DATABASES[@]}"; do
@@ -148,9 +151,11 @@ fi
 ok "restoring a dump replaces the database: a row added after the dump is gone"
 
 # 6. Left out of the dump, and back as an empty table.
-if grep -q "$marca" "${RUN_DIR}/baja_resultados.sql"; then
-    fail "a sensitive answer is in the dump"
-fi
+for name in baja_resultados baja_resultados-reduced; do
+    if grep -q "$marca" "${RUN_DIR}/${name}.sql"; then
+        fail "a sensitive answer is in the dump ${name}"
+    fi
+done
 for t in voluntario_resposta_sigilosa voluntario_sigilosa_guardada voluntario_cozinha_nome; do
     [[ "$(as_root -e "SELECT COUNT(*) FROM baja_resultados.${t}")" == "0" ]] || fail "after the restore, ${t} is missing or not empty"
     jq -e --arg t "$t" '(.excluded_tables | index($t) != null) and (.table_counts | has($t) | not)' \
