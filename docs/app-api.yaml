@@ -9988,7 +9988,7 @@ components:
               event_name: { type: string }
               state: { enum: [enviada, cancelada] }
               sent_at: { type: [string, 'null'] }
-              has_sensitive_answers: { type: boolean, description: 'Always false for who has only voluntario.read' }
+              has_sensitive_answers: { type: boolean, description: 'There is something that may be read. Always false for whoever may not read it (voluntario.read_sensitive)' }
               parts:
                 type: array
                 items:

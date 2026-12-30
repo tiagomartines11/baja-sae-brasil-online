@@ -27,8 +27,10 @@ final class Shown
         public readonly bool $toHr,
         /** Whether there is a CPF, its state and its last digits. The whole number needs voluntario.read_cpf, and is another request. */
         public readonly bool $cpf,
-        /** That there are sensitive answers, or a reason for a standing. What they say needs voluntario.read_sensitive, and is another request. */
-        public readonly bool $sensitive,
+        /** That a sign-up has sensitive answers. That alone says something: whoever has nothing to declare has none. So it needs voluntario.read_sensitive, as reading them does. */
+        public readonly bool $answers,
+        /** That there is a reason for a standing. What it says needs voluntario.read_sensitive, and is another request. */
+        public readonly bool $standingReason,
     ) {
     }
 
@@ -37,6 +39,6 @@ final class Shown
     {
         $may = static fn(Permission $p): bool => Authorization::can(HrArea::user($request), $p, ScopeNode::programa($program ?? HrArea::program($request)));
         $isHr = $may(Permission::VOLUNTARIO_MANAGE);
-        return new self($isHr, $isHr || $may(Permission::VOLUNTARIO_READ_CPF), $isHr || $may(Permission::VOLUNTARIO_READ_SENSITIVE));
+        return new self($isHr, $isHr || $may(Permission::VOLUNTARIO_READ_CPF), $may(Permission::VOLUNTARIO_READ_SENSITIVE), $isHr || $may(Permission::VOLUNTARIO_READ_SENSITIVE));
     }
 }

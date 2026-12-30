@@ -151,7 +151,8 @@ export class Rh {
     if (!this.#cena.pede.comida) return
     // Twenty-five are enough, and far from the limit of reads per minute.
     await emFila((await this.#listar(quem, {})).slice(0, 25), 1, async (caso) => {
-      const ficha = await this.#abrir(this.#duas[1]!, caso)
+      // Only who may read the answers would be told that there are some.
+      const ficha = await this.#abrir(this.#leitor ?? this.#duas[1]!, caso)
       for (const inscricao of ficha?.signups ?? []) {
         this.#cena.diario.conferir('comida_fechada', caso.pessoa.conta, 'RH: abrir uma ficha', !inscricao.has_sensitive_answers, 'a ficha oferece ler a resposta')
         for (const s of this.#todas.slice(1)) {

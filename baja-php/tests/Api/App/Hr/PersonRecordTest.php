@@ -130,7 +130,9 @@ final class PersonRecordTest extends HrApiTestCase
         [$hr, $reader] = [$this->hr(), $this->sensitiveReader()];
         $read = function (Caller $volunteer) use ($hr, $reader): Answer {
             $id = $this->registrationOf($volunteer);
-            [$signup] = $this->record($hr, $id)->body['signups'];
+            // Who may not read the answers is not even told that there are some: whoever has no restriction has none.
+            $this->assertFalse($this->record($hr, $id)->body['signups'][0]['has_sensitive_answers']);
+            [$signup] = $this->record($reader, $id)->body['signups'];
             $answer = $this->manage($reader, 'registration/read-answers', ['id' => $id, 'signup' => $signup['id'], 'purpose' => 'Cozinha']);
             $this->assertSame($signup['has_sensitive_answers'], $answer->status === 200, 'The page shows the button only when there is something to read.');
             return $answer;

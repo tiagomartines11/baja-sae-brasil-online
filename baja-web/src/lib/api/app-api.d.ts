@@ -7066,7 +7066,7 @@ export interface components {
                 /** @enum {unknown} */
                 state: "enviada" | "cancelada";
                 sent_at: string | null;
-                /** @description Always false for who has only voluntario.read */
+                /** @description There is something that may be read. Always false for whoever may not read it (voluntario.read_sensitive) */
                 has_sensitive_answers: boolean;
                 parts: {
                     name: string;

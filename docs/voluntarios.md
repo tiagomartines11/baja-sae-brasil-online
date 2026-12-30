@@ -2836,7 +2836,8 @@ envios->lerSigilosasDaInscricao($inscricaoId, $user, $finalidade): array   // ne
   sign-up is of the person on the page.
 - `tem_sigilosas`, in `analiseInscricoes->daPessoa()`, is true only when there is
   something that may be read. Without a place, reading is refused
-  (`SEM_PERMISSAO`), also with `lerSigilosas()`.
+  (`SEM_PERMISSAO`), also with `lerSigilosas()`. Tell it only to whoever has
+  `voluntario.read_sensitive`: it says that somebody has something to declare.
 
 #### The photo
 
