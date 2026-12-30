@@ -5,6 +5,7 @@
  * The person here is robot 950 (inclusao.ts). HR corrects the address as many
  * times as it may in one day, and the last one is right.
  */
+import { recadoPara } from './alocacao.ts'
 import { NOTA_INTERNA, esperar } from './cena.ts'
 import type { Pessoa } from './pessoas.ts'
 import { PODE_RECUSAR, type Rodada } from './rodada.ts'
@@ -22,6 +23,8 @@ export async function corrigirEndereco(r: Rodada, quem: Pessoa): Promise<string>
   const [primeiro, ...outros] = enderecosErrados(quem)
   const certo = quem.email_no_cadastro!
   const velho = (await correio.segredo(primeiro, LINK)) ?? r.uma.parar(`RH: ${PASSO}`, 'o link não chegou ao endereço errado em 2 minutos')
+  // The inclusion sends two: the link, and HR's note about the activities. After both, what comes is about the correction.
+  if (!(await correio.esperarTexto(primeiro, recadoPara(quem.conta)))) r.uma.parar(`RH: ${PASSO}`, 'o recado não chegou ao endereço errado em 2 minutos')
   const recebidas = (await correio.textos(primeiro)).length
 
   const { dados } = await r.uma.pedir<{ items: { id: number; name: string }[] }>('RH: ver a lista', 'POST', `manage/volunteers/registrations?prog=${programa}`, { filters: { text: primeiro } })
