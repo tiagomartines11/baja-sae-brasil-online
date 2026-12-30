@@ -514,6 +514,11 @@ once. The person leaving then presses **Encerrar meu turno**.
   | perdida | it was counting, it has uploaded, and it has nothing |
   | não oficial | apart from the sum: its entries for the car that are in no official pass (a wrong number, a lone entry, a held pass) |
 
+  **No column changes its width with what is in it**: "14" becomes
+  "12 + 1 perdida = 13" in the middle of a race, and the words go on in the
+  next line of the cell. The widths are in `contagem-revisao.css`; a new
+  column needs one there.
+
   ![The car table on a computer, with a pass only the reviewer has, and a sum opened on a phone](img/contagem-revisao-somas.jpg)
 
   So a wrong number is "não oficial" on the car typed and "perdida" on the

@@ -26,10 +26,12 @@ import {
 import { linhasDoSensor, resumoDoSensor, textoDosIlegiveis } from './revisao-ilegivel.js';
 
 // One column header: a button that sorts by it (see proximaOrdem), with
-// aria-sort and an arrow on the column in use.
+// aria-sort and an arrow on the column in use. The class "coluna-…" is where
+// the stylesheet gives the column its width; the sources share "fonte".
 function cabecalhoOrdenavel(coluna, rotulo, ordem, aoOrdenar, atributos = {}) {
   const { ariaSort, seta } = indicadorDaOrdem(ordem, coluna);
-  return el('th', { ...atributos, 'aria-sort': ariaSort },
+  const classe = [`coluna-${coluna}`, atributos.class].filter(Boolean).join(' ');
+  return el('th', { ...atributos, class: classe, 'aria-sort': ariaSort },
     el('button', {
       type: 'button',
       class: 'ordenar',

@@ -115,6 +115,25 @@ const placeOnScreen = (thing: Locator) =>
 	});
 
 /**
+ * Watches the columns of the car table from now on, frame by frame. The
+ * function it returns says every set of widths there was: one, if no column
+ * moved. (Behind another tab the table has no width, and that is no move.)
+ */
+async function watchColumns(page: Page) {
+	await page.evaluate(() => {
+		const seen = new Set<string>();
+		const look = () => {
+			const widths = [...document.querySelectorAll('#tabela-carros thead th')].map((column) => column.getBoundingClientRect().width.toFixed(1));
+			if (widths.some((width) => width !== '0.0')) seen.add(widths.join(' '));
+			requestAnimationFrame(look);
+		};
+		(window as unknown as { __columns: Set<string> }).__columns = seen;
+		look();
+	});
+	return () => page.evaluate(() => [...(window as unknown as { __columns: Set<string> }).__columns]);
+}
+
+/**
  * Lets `meanwhile` happen and says every place where `thing` was, frame by
  * frame. A page that jumps and comes back is caught too.
  */
@@ -396,7 +415,8 @@ test('the car table while cars pass', async ({ page }, info) => {
 /*
  * What each counter saw of a car is a sum that gives the car's official
  * passes, and a click on it says which laps are missing. A third counter who
- * types a pass a few seconds late saw it: no miss, and no flag.
+ * types a pass a few seconds late saw it: no miss, and no flag. The words in
+ * the cells come and go during the race, and no column moves with them.
  */
 test('the sum of each counter gives the official passes', async ({ page }, info) => {
 	const race = new Race(page, sumsRace(info));
@@ -406,6 +426,7 @@ test('the sum of each counter gives the official passes', async ({ page }, info)
 	const cell = (car: number, counter: number) => row(car).locator('button.conta').nth(counter - 1);
 	const passesOf = async (car: number) => Number((await row(car).locator('.passagens').textContent())?.match(/^(\d+) passagens = \d+ voltas \+ a passagem zero$/)?.[1]);
 	const flagsBefore = await openFlags(page, info);
+	const columns = await watchColumns(page);
 
 	// Counter 3 misses car 5, and types car 13 six seconds after the others.
 	// The two are more than 20 s apart: closer, the 13 might be that 5 typed
@@ -454,6 +475,14 @@ test('the sum of each counter gives the official passes', async ({ page }, info)
 	await expect(cell(7, 1)).toContainText('+ 1 só do revisor =');
 	await row(7).locator('.sem-contador').scrollIntoViewIfNeeded();
 	await picture(page, info, 'soma-do-revisor');
+
+	// "14" became "13 + 1 perdida = 14", a row opened and closed, and a long
+	// warning came: a column is as wide as before, whatever is in it.
+	expect(await columns(), 'the widths of the columns, every one there was').toHaveLength(1);
+	// And with more words than a race ever puts in a cell, in every column.
+	await row(5).locator('td').evaluateAll((cells) => cells.forEach((cell) => (cell.textContent = '52 + 12 perdidas + 11 aguardando envio '.repeat(3))));
+	await page.evaluate(() => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))));
+	expect(await columns(), 'the widths of the columns with long words').toHaveLength(1);
 });
 
 /*
