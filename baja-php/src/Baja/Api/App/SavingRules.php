@@ -58,6 +58,22 @@ final class SavingRules
         }
     }
 
+    /**
+     * For every request, before it is counted against whoever is logged in.
+     * A page of another site can make the browser send requests here, with the
+     * person's cookie; they must not use up the person's own limit. "none" is
+     * an address the person opened. An old browser does not send the header.
+     *
+     * @param array<string, mixed> $server $_SERVER
+     * @throws ApiError
+     */
+    public static function checkSite(array $server): void
+    {
+        if (!in_array($server['HTTP_SEC_FETCH_SITE'] ?? 'none', ['same-origin', 'none'], true)) {
+            throw new ApiError(403, ApiError::FOREIGN_ORIGIN, 'O pedido veio de outro site.');
+        }
+    }
+
     /** An ordinary HTML form cannot send JSON. */
     private static function checkJson(array $server): void
     {
@@ -73,12 +89,14 @@ final class SavingRules
      * @return array<string, mixed>
      * @throws ApiError
      */
-    public static function body(string $raw): array
+    public static function body(#[\SensitiveParameter] string $raw): array
     {
-        $body = json_decode($raw, false, 32);
-        if (!$body instanceof \stdClass) {
+        // Read once. An object and a list both become an array in PHP, so the
+        // first character tells them apart.
+        $body = str_starts_with(ltrim($raw, " \t\r\n"), '{') ? json_decode($raw, true, 32) : null;
+        if (!is_array($body)) {
             throw new ApiError(400, ApiError::INVALID_JSON, 'Nada foi salvo: o conteúdo enviado não é um objeto JSON.');
         }
-        return json_decode($raw, true, 32);
+        return $body;
     }
 }

@@ -36,8 +36,8 @@ class PhpbbSessionShim
      * hour (the dev seed's, and phpBB's default) at least 55 minutes from
      * expiring for a judge who is using the judge area, while costing at most
      * one forum request per judge per 5 minutes of activity. A cached session
-     * entry can carry a session_time up to SESSION_CACHE_TTL_SECONDS (10
-     * minutes) old, which only makes the request come sooner, never later.
+     * entry can carry a session_time up to a minute (SessionStore's copy)
+     * old, which only makes the request come sooner, never later.
      */
     public const KEEPALIVE_AFTER_SECONDS = 300;
 
@@ -212,6 +212,12 @@ class PhpbbSessionShim
             'tem_chave'         => $k !== '',
             'usuario_no_cookie' => $userKind,
         ];
+    }
+
+    /** Whether this request says it has a session. It may be over, or made up: only session_begin() knows. */
+    public static function hasSessionCookie(): bool
+    {
+        return ($_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] ?? '') !== '';
     }
 
     /** One of phpBB's cookies; '' when absent or not a string (name[]=x). */
