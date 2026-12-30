@@ -127,6 +127,20 @@ final class ConfigApiTest extends ConfigWorldTestCase
         $this->assertSame($answer['problems'], $this->press('check', $page, ['text' => $text])['problems'], '"Conferir" says the same');
     }
 
+    /** The menu's links open web pages. Any other is refused, with its place; one inside a submenu too. */
+    public function testALinkOfTheMenuIsAWebPage(): void
+    {
+        $page = $this->open('menu', '');
+        $answer = $this->press('save', $page, ['text' => '[{"Bom": "https://exemplo.invalid"}, {"Ruim": "javascript:alert(1)"}, {"Área": {"Mapa": "mapa.php", "Pior": "data:text/html,php"}}]']);
+
+        $this->assertSame('refused', $answer['result']);
+        $blocking = array_values(array_filter($answer['problems'], static fn(array $problem): bool => $problem['blocks']));
+        $this->assertSame(['menu', 'menu'], array_column($blocking, 'code'));
+        $this->assertStringContainsString('Ruim', $blocking[0]['where']);
+        $this->assertStringContainsString('Pior', $blocking[1]['where']);
+        $this->assertSame($page['text'], $this->open('menu', '')['text']);
+    }
+
     /** The stored config already has a wrong formula. The admin changes a name: saved, and the old error is still shown. */
     public function testAnOldErrorDoesNotStopASave(): void
     {

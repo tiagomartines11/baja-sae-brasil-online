@@ -4,6 +4,7 @@ namespace Baja\Premiacao;
 
 use Baja\Evento\TestMark;
 use Baja\Model\Premiacao;
+use Baja\Site\Html;
 
 class Renderer
 {
@@ -231,6 +232,9 @@ class Renderer
 
     private static function renderValue($value)
     {
+        if ($value instanceof PlainText) {
+            return Html::e((string)$value);
+        }
         if (!is_scalar($value)) {
             return '';
         }

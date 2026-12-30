@@ -186,13 +186,13 @@ class Resolver
         $legacy = array(
             '__TEAM_ID'     => $row->team->teamId,
             '__TEAM_NUM'    => $row->team->number,
-            '__TEAM_NAME'   => $row->team->name,
-            '__TEAM_SCHOOL' => $row->team->school,
-            '__TEAM_STATE'  => $row->team->state,
+            '__TEAM_NAME'   => self::text($row->team->name),
+            '__TEAM_SCHOOL' => self::text($row->team->school),
+            '__TEAM_STATE'  => self::text($row->team->state),
             '__POS'         => $row->position,
         );
         foreach ($row->cells() as $header => $cell) {
-            $legacy[$header] = $cell->display;
+            $legacy[$header] = $cell->kind === Column::KIND_TEAM ? self::text($cell->display) : $cell->display;
         }
         return $legacy;
     }
@@ -321,12 +321,12 @@ class Resolver
                 '__POS'         => $position,
                 '__TEAM_ID'     => (int)$team->getEquipeId(),
                 '__TEAM_NUM'    => (int)$team->getEquipeId(),
-                '__TEAM_NAME'   => $team->getEquipe(),
-                '__TEAM_SCHOOL' => $team->getEscola(),
-                '__TEAM_STATE'  => $team->getEstado(),
+                '__TEAM_NAME'   => self::text($team->getEquipe()),
+                '__TEAM_SCHOOL' => self::text($team->getEscola()),
+                '__TEAM_STATE'  => self::text($team->getEstado()),
                 '#'             => (int)$team->getEquipeId(),
-                'Equipe'        => $team->getEquipe(),
-                'UF'            => $team->getEstado(),
+                'Equipe'        => self::text($team->getEquipe()),
+                'UF'            => self::text($team->getEstado()),
             );
         }
 
@@ -334,6 +334,12 @@ class Resolver
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
+
+    /** What a team registered: Renderer escapes it. Anything but a text stays as it is. */
+    private static function text($value)
+    {
+        return is_string($value) ? new PlainText($value) : $value;
+    }
 
     private static function resolveHeaders(array $availableHeaders, array $categoria)
     {

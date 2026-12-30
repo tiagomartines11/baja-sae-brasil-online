@@ -18,6 +18,7 @@ use Baja\ResultsCheck\Finding;
 use Baja\ResultsCheck\FormulaSlot;
 use Baja\ResultsCheck\ProvaCheck;
 use Baja\ResultsCheck\ResultadoCheck;
+use Baja\Site\MenuLink;
 
 /**
  * Says what is wrong with a config: the one validator of the new editors.
@@ -337,7 +338,8 @@ final class ConfigValidator
             foreach ((array) $item as $label => $target) {
                 $path = [$index, (string) $label];
                 if (is_string($target)) {
-                    continue;  // a link
+                    $this->menuLink($target, $path);
+                    continue;
                 }
                 if (!is_array($target) && !is_object($target)) {
                     $this->error('menu', $path, 'Depois do nome deve vir um link entre aspas, ou a lista do submenu.');
@@ -346,7 +348,8 @@ final class ConfigValidator
                 foreach ((array) $target as $key => $value) {
                     $inner = [...$path, $key];
                     if (is_string($value) && str_contains($value, 'php')) {
-                        continue;  // a link, as the site decides it
+                        $this->menuLink($value, $inner);  // a link, as the site decides it
+                        continue;
                     }
                     if (is_string($value) && preg_match('#^(https?:)?/|\.\w+$#', $value) === 1) {
                         $this->error('menu', $inner, 'Dentro de um submenu, só vira link o endereço que tem "php". Este seria tratado como um resultado, e não abriria.');
@@ -355,6 +358,14 @@ final class ConfigValidator
                     $resultado($value, $inner);
                 }
             }
+        }
+    }
+
+    /** @param list<string|int> $path */
+    private function menuLink(string $address, array $path): void
+    {
+        if (!MenuLink::isAllowed($address)) {
+            $this->error('menu', $path, 'O link deve começar com https:// ou http://, ou ser um endereço do próprio site, como mapa.php.');
         }
     }
 
