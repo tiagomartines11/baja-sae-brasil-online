@@ -8865,15 +8865,19 @@ components:
       type: object
       additionalProperties: false
       required: [name, answered, unconfirmed, silent, is_for_kitchen, questions]
-      description: 'answered, unconfirmed and silent together are everybody with a place'
+      description: |
+        answered, unconfirmed and silent together are everybody with a place.
+        About food (is_for_kitchen), what people answered is only for who has
+        voluntario.read_kitchen or voluntario.read_sensitive on the round's program or event.
+        For the others unconfirmed and questions are null, and silent is everybody who did not answer here.
       properties:
         name: { type: string }
         answered: { type: integer }
-        unconfirmed: { type: integer, description: 'Said it when they signed up, and did not confirm it here yet. Already counted in the answers' }
+        unconfirmed: { type: [integer, 'null'], description: 'Said it when they signed up, and did not confirm it here yet. Already counted in the answers' }
         silent: { type: integer, description: 'Said nothing, in either place' }
         is_for_kitchen: { type: boolean, description: 'About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list' }
         questions:
-          type: array
+          type: [array, 'null']
           items:
             type: object
             additionalProperties: false

@@ -363,7 +363,7 @@ final class Itens
     }
 
     /**
-     * Totals with no names, of everybody with a place in the round.
+     * Totals with no names, of everybody with a place in the round. It does not check who asks: ItensRh::totais() does.
      *
      * @return array{responderam: int, sem_resposta: int, nao_confirmadas: int, perguntas: array<string, mixed>}
      *         nao_confirmadas: people who answered a sensitive question when they signed up, and have not confirmed it here. They are counted in "perguntas" (see Envios::totais());

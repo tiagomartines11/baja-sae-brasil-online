@@ -28,13 +28,13 @@ test('what is asked of who has a place, on both sides', async ({ page, browser }
 	await expect(alba(hr)).toContainText('Falta confirmar.');
 	await expect(alba(hr).getByRole('link', { name: /WhatsApp/ })).toBeVisible();
 
-	// The kitchen counts her already, as not confirmed. One vegan person would be easy to find, so it does not say what she eats.
-	const totals = hr.getByRole('dialog', { name: 'Totais: Restrições alimentares' });
+	// This one may read the answers about food. The kitchen counts her already, as not confirmed. One vegan person would be easy to find, so it does not say what she eats.
+	const totals = (reader: Page) => reader.getByRole('dialog', { name: 'Totais: Restrições alimentares' });
 	await hr.getByRole('button', { name: 'Ver totais: Restrições alimentares' }).click();
-	await expect(totals).toContainText('1 pessoa disse na inscrição e ainda não confirmou.');
-	await expect(totals).toContainText('Já inclui 1 ainda não confirmada.');
-	await expect(totals.getByRole('row', { name: 'Outras, de poucas pessoas 1' })).toBeVisible();
-	await totals.getByRole('button', { name: 'Fechar' }).click();
+	await expect(totals(hr)).toContainText('1 pessoa disse na inscrição e ainda não confirmou.');
+	await expect(totals(hr)).toContainText('Já inclui 1 ainda não confirmada.');
+	await expect(totals(hr).getByRole('row', { name: 'Outras, de poucas pessoas 1' })).toBeVisible();
+	await totals(hr).getByRole('button', { name: 'Fechar' }).click();
 
 	// She has a place to confirm, and another event is open. The big button is about her place, and the open event has its own.
 	const her = await (await browser.newContext()).newPage();
@@ -103,6 +103,12 @@ test('what is asked of who has a place, on both sides', async ({ page, browser }
 	const colleague = await (await browser.newContext()).newPage();
 	await openAs(colleague, accountOf('rh2', info), new URL(hr.url()).pathname + new URL(hr.url()).search);
 	await expect(alba(colleague)).toBeVisible();
+	// The colleague also works in HR, but may not read the answers about food: only how many people answered.
+	await colleague.getByRole('button', { name: 'Ver totais: Restrições alimentares' }).click();
+	await expect(totals(colleague)).toContainText('1 pessoa respondeu.');
+	await expect(totals(colleague)).toContainText('só aparece para quem tem o papel “Lista da cozinha”');
+	await expect(totals(colleague).getByRole('row')).toHaveCount(0);
+	await totals(colleague).getByRole('button', { name: 'Fechar' }).click();
 	await alba(hr).getByRole('button', { name: /^Anotar Termo/ }).click();
 	await dialog.getByRole('radio', { name: /^Assinado/ }).check();
 	await dialog.getByRole('button', { name: 'Guardar' }).click();

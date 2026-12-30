@@ -159,10 +159,10 @@ final class Servicos
         $cpfInformado = new CpfInformado($banco, $this->pessoas, $this->cpf);
         $versoes = new Versoes($banco);
         $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $conhecidos, $this->guardadas, $versoes, $porLugar, $this->registro);
-        $this->itensRh = new ItensRh($banco, $relogio, $this->itens);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);
         $this->modelos = new Modelos($banco, $relogio, $this->cadastros, $this->registro);
         $this->cozinha = new Cozinha($banco, $relogio, $this->acesso, $this->envios, $nomesCozinha, $this->itens, $this->registro);
+        $this->itensRh = new ItensRh($banco, $relogio, $this->itens, $this->cozinha);
         $marcas = new MarcasInclusao($banco, $this->programas);
         $this->fila = new Fila($banco, $relogio, $this->modelos);
         $this->despacho = new Despacho($banco, $relogio, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas), new CotaDiaria($banco, $relogio));

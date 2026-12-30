@@ -6227,12 +6227,17 @@ export interface components {
                 late: number;
             }[];
         };
-        /** @description answered, unconfirmed and silent together are everybody with a place */
+        /**
+         * @description answered, unconfirmed and silent together are everybody with a place.
+         *     About food (is_for_kitchen), what people answered is only for who has
+         *     voluntario.read_kitchen or voluntario.read_sensitive on the round's program or event.
+         *     For the others unconfirmed and questions are null, and silent is everybody who did not answer here.
+         */
         ItemTotals: {
             name: string;
             answered: number;
             /** @description Said it when they signed up, and did not confirm it here yet. Already counted in the answers */
-            unconfirmed: number;
+            unconfirmed: number | null;
             /** @description Said nothing, in either place */
             silent: number;
             /** @description About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list */
@@ -6250,7 +6255,7 @@ export interface components {
                     label: string;
                     people: number;
                 }[];
-            }[];
+            }[] | null;
         };
         PersonItem: {
             id: number;
