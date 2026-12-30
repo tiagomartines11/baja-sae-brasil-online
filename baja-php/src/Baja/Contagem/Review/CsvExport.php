@@ -196,7 +196,6 @@ final class CsvExport
         $fileName = sprintf('contagem-%s-%s-%s.csv', $prova->getEventoId(), $prova->getProvaId(), $type);
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '', $fileName) . '"');
-        header('Cache-Control: no-store');
 
         $output = fopen('php://output', 'w');
         // Byte-order mark: without it Excel reads the accents wrong.

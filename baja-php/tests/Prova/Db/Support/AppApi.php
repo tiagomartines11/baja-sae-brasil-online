@@ -31,7 +31,7 @@ trait AppApi
             $this->environment[$name] = getenv($name);
             putenv("$name=$value");
         }
-        $_COOKIE['fake_sid'] = 'made-up-session-id';
+        $_COOKIE['fake_sid'] = md5('made-up-session-id');
     }
 
     protected function tearDown(): void

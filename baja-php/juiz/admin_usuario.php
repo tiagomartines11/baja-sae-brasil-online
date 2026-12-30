@@ -118,7 +118,6 @@ $montar = function (PickerState $estado) use ($picker, $papelPorCodigo, $rbac, $
 if (isset($_GET['lugares'])) {
     $montado = $montar(PickerState::fromRequest($_GET));
     header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
     echo json_encode([
         'profundidade' => $montado['profundidade'],
         'papel' => $montado['papel']?->code ?? '',

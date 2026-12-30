@@ -27,7 +27,6 @@ final class SaveAnswer
             return;
         }
         header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: private, no-store');
         echo json_encode(['location' => $location]);
     }
 

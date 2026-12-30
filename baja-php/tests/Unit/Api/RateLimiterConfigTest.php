@@ -63,6 +63,29 @@ final class RateLimiterConfigTest extends TestCase
         $this->assertSame(['resultados:filas', 120, 60], self::bucketOf('/api/resultados/filas.php'));
     }
 
+    /**
+     * A request counts for the script that nginx runs for it, whatever the
+     * address looks like as it was typed.
+     */
+    public function testARequestCountsForTheScriptThatRuns(): void
+    {
+        foreach (['/api/resultados/fila.php?id=1', '/api/resultados/%66ila.php', '//api/./resultados/fila.php', '/api/resultados/fila.php/x'] as $typed) {
+            $this->assertSame('/api/resultados/fila.php',
+                RateLimiter::endpointOf(['REQUEST_URI' => $typed, 'SCRIPT_NAME' => '/api/resultados/fila.php']), $typed);
+            // The API's own address has no /api in front.
+            $this->assertSame('/api/resultados/fila.php',
+                RateLimiter::endpointOf(['REQUEST_URI' => $typed, 'SCRIPT_NAME' => '/resultados/fila.php', 'BAJA_API_VHOST' => '1']), $typed);
+        }
+    }
+
+    /** A page of a site is not the API, even when it is asked for as if it were. */
+    public function testAPageOfASiteIsNotCounted(): void
+    {
+        $this->assertNull(RateLimiter::endpointOf(['REQUEST_URI' => '/index.php', 'SCRIPT_NAME' => '/index.php']));
+        $this->assertNull(RateLimiter::endpointOf(['REQUEST_URI' => '/api/x', 'SCRIPT_NAME' => '/index.php']));
+        $this->assertNull(RateLimiter::endpointOf([]));
+    }
+
     /** About once a second per endpoint fits, with room to spare. */
     public function testTheLimitAllowsPollingOnceASecond(): void
     {

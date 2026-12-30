@@ -55,7 +55,7 @@ final class ApiTest extends FilaDbTestCase
         if ((string) $this->cookiePrefix === '') {
             putenv('PHPBB_COOKIE_PREFIX=fake');
         }
-        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = 'made-up-session-id';
+        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = md5('made-up-session-id');
         $this->giveDirectly($this->user('manager'), 'queue_manager', ScopeNode::fila('96BR', 1));
         $this->giveDirectly($this->user('other'), 'queue_manager', ScopeNode::fila('96BR', 2));
         $this->giveDirectly($this->user('eventManager'), 'event_manager', ScopeNode::evento('96BR'));

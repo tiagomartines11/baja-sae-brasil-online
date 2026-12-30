@@ -96,6 +96,14 @@ final class CsrfTest extends TestCase
         $this->assertFalse(Csrf::isValid(Csrf::DEFAULT_FORM, ''));
     }
 
+    /** Nor for a session id that is not in the forum's form (PhpbbSessionShimTest). */
+    public function testASessionIdInAnotherFormHasNoToken(): void
+    {
+        $this->loggedInAs(strtoupper(self::SESSION_A));
+
+        $this->assertSame('', Csrf::token());
+    }
+
     // --- Checking a submitted token -----------------------------------------------
 
     /** Valid: the token this session's form carried. */
