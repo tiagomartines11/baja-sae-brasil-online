@@ -21,6 +21,8 @@ const NOMES_DE_OCORRENCIA = {
   bandeira_vermelha: 'bandeira vermelha',
   relargada: 'relargada',
   encerramento: 'encerramento',
+  mudanca_pista: 'mudança de pista',
+  pista_nao_mudou: 'pista não mudou',
   box_entrada: 'entrou',
   box_saida: 'saiu',
   abastecimento_entrada: 'entrou',

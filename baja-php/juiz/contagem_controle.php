@@ -13,8 +13,10 @@ use Baja\Contagem\Review\Pagina;
 use Baja\Contagem\Review\RaceControl;
 use Baja\Contagem\Review\RaceEventRules;
 use Baja\Contagem\Review\RaceEvents;
+use Baja\Contagem\Review\TrackChange;
 use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Service\ContagemService;
+use Baja\Contagem\Service\LiveStatus;
 use Baja\Contagem\Service\LockBusy;
 use Baja\Contagem\Service\SnapshotStore;
 use Baja\Rbac\Authorization;
@@ -41,7 +43,7 @@ if (Pagina::isPost()) {
     Pagina::requireCsrfPost($prova);
     try {
         $messageCode = RaceControl::handle($service, $_POST, Pagina::username(), $isAdmin);
-        Pagina::redirectAfterPost('contagem_controle.php', $prova, ['msg' => $messageCode]);
+        Pagina::redirectAfterPost(TrackChange::pageToReturnTo($_POST), $prova, ['msg' => $messageCode]);
     } catch (ConfirmationNeeded $needed) {
         $question = $needed;
     } catch (InvalidArgumentException $invalid) {
@@ -99,7 +101,9 @@ $publishingIsOff = !$service->getSettings()->publishesToScoring();
 $feedPart = (new SnapshotStore($prova))->getFeedPart();
 $pace = $feedPart['feed']['ritmo'] ?? null;
 $paceWindowS = (int) ($pace['janela_s'] ?? $service->getSettings()->janelaRitmoS);
-$paceChart = $timeline->largadaMs === null ? '' : PaceChart::svg($feedPart['feed']['ritmo_historico'] ?? [], $timeline->largadaMs);
+$paceChart = $timeline->largadaMs === null ? '' : PaceChart::svg($feedPart['feed']['ritmo_historico'] ?? [], $timeline->largadaMs, $timeline->trackChanges);
+// Whether nearly all the cars are late together, or a new pace is being learned, right now.
+$track = LiveStatus::ofRace($feedPart['tempo_real'] ?? [], Clock::nowMs())['pista'];
 
 $stateLabels = [
     RaceTimeline::AGUARDANDO => 'Aguardando a largada',
@@ -119,7 +123,14 @@ Pagina::printHeader($prova, 'Controle de corrida');
 <?php if ($question !== null) { ?>
     <div class="contagem-aviso contagem-pergunta" role="alert">
         <p><strong>Nada foi alterado ainda.</strong> <?= $h($question->getMessage()) ?></p>
-        <?= Pagina::confirmationForm($prova, $action, $_POST, $question) ?>
+        <?= Pagina::confirmationForm($prova, $action, $_POST, $question, TrackChange::pageToReturnTo($_POST) . '?p=' . rawurlencode($prova->getProvaId())) ?>
+    </div>
+<?php } ?>
+<?php if ($track['atraso_em_massa_desde_ms'] !== null && $question === null) { ?>
+    <div class="contagem-aviso aviso-pista" role="alert">
+        <strong>Quase todos os carros atrasaram juntos. A pista mudou?</strong>
+        <span class="respostas-pista"><?= TrackChange::answerForms($action, $csrf, TrackChange::PAGINA_CONTROLE, $track['atraso_em_massa_desde_ms']) ?></span>
+        <span>Desde <?= $h(Pagina::formatClock($track['atraso_em_massa_desde_ms'])) ?>. Enquanto ninguém responde, por até 10 min, eles não aparecem como atrasados.</span>
     </div>
 <?php } ?>
 <?php if ($publishingIsOff) { ?>
@@ -167,13 +178,14 @@ Pagina::printHeader($prova, 'Controle de corrida');
 <?php if ($timeline->largadaMs !== null) { ?>
 <section class="contagem-bloco">
     <h2>Ritmo da corrida</h2>
-    <p><strong><?= $h(PaceChart::summary($pace, PaceModel::MIN_LAPS_FOR_FIELD_PACE)) ?></strong></p>
+    <p><strong><?= $h(PaceChart::summary($pace, PaceModel::MIN_LAPS_FOR_FIELD_PACE, $track['aprendendo_desde_ms'] !== null)) ?></strong></p>
     <?= $paceChart ?>
     <p class="contagem-dica">
         Mediana das voltas completas de todo o pelotão nos últimos <?= $h(PaceChart::windowText($paceWindowS)) ?>, minuto a minuto desde a largada
         <?php if (isset($feedPart['gerado_em_ms'])) { ?>(última atualização às <?= $h(Pagina::formatClock((int) $feedPart['gerado_em_ms'])) ?>)<?php } ?>.
         O ritmo define a volta esperada de cada carro (atrasado, parado), as voltas curtas demais para serem reais
         e quais voltas valem como melhor volta. Não decide se uma passagem conta.
+        O tempo parado em bandeira vermelha não conta nesses minutos. Depois de uma mudança de pista (linha tracejada) só entram as voltas feitas inteiras depois dela.
     </p>
 </section>
 <?php } ?>
@@ -185,6 +197,7 @@ Pagina::printHeader($prova, 'Controle de corrida');
     $raceButtons = [
         Ocorrencia::BANDEIRA_VERMELHA => ['Bandeira vermelha', 'botao-vermelho'],
         Ocorrencia::RELARGADA => ['Relargada', 'botao-verde'],
+        Ocorrencia::MUDANCA_PISTA => ['Mudança de pista', ''],
         Ocorrencia::ENCERRAMENTO => ['Encerrar corrida', 'botao-escuro'],
     ];
     $questions = [
@@ -193,8 +206,9 @@ Pagina::printHeader($prova, 'Controle de corrida');
         Ocorrencia::ENCERRAMENTO => 'Encerrar a corrida? Depois do encerramento só conta a próxima passagem de cada carro. Pode ser desfeito cancelando o encerramento na lista abaixo.',
     ];
     foreach ($raceButtons as $tipo => [$label, $class]) { ?>
+        <?php // "Mudança de pista" has no question here: the server asks, with the best laps that would change. ?>
         <form method="POST" action="<?= $h($action) ?>" class="contagem-acao"
-              onsubmit="return confirm(<?= $h(json_encode($questions[$tipo])) ?>);">
+              <?php if (isset($questions[$tipo])) { ?>onsubmit="return confirm(<?= $h(json_encode($questions[$tipo])) ?>);"<?php } ?>>
             <?= $csrf ?>
             <input type="hidden" name="acao" value="registrar">
             <input type="hidden" name="tipo" value="<?= $h($tipo) ?>">
@@ -203,6 +217,11 @@ Pagina::printHeader($prova, 'Controle de corrida');
             <label>Horário (opcional): <input type="datetime-local" name="horario" step="1"></label>
         </form>
     <?php } ?>
+    <p class="contagem-dica">
+        Mudança de pista: use quando a volta ficou bem mais lenta ou mais rápida para todos (lama, obstáculo novo, desvio).
+        O ritmo é medido de novo a partir dela, e até lá, por no máximo 15 min de corrida, nenhum carro aparece como atrasado, a não ser quem já estava.
+        Não muda o número de voltas de ninguém. Antes de gravar, a página mostra quais melhores voltas mudariam.
+    </p>
 </section>
 
 <section class="contagem-bloco">
@@ -236,6 +255,8 @@ Pagina::printHeader($prova, 'Controle de corrida');
                 } else {
                     $typeText = (RaceControl::EVENT_LABELS[$event->getTipo()] ?? $event->getTipo()) . $situationLabels[$situation];
                 }
+                // For a track change the server asks, with the best laps that would change.
+                $serverAsks = $event->getTipo() === Ocorrencia::MUDANCA_PISTA;
                 $isOut = in_array($situation, [RaceEvents::CORRIGIDA, RaceEvents::CANCELADA, RaceEvents::CANCELAMENTO_DESFEITO], true);
                 $time = '<input type="datetime-local" name="horario" step="1" required value="'
                     . $h(date('Y-m-d\TH:i:s', intdiv((int) $event->getTsMs(), 1000))) . '">';
@@ -253,10 +274,10 @@ Pagina::printHeader($prova, 'Controle de corrida');
                     </td>
                     <td class="sem-risco">
                         <?php if ($situation === RaceEvents::EM_VIGOR || $situation === RaceEvents::SUPERADA) {
-                            echo $eventForm('cancelar', $eventId, 'Cancelar', $cancelQuestion,
+                            echo $eventForm('cancelar', $eventId, 'Cancelar', $serverAsks ? null : $cancelQuestion,
                                 $eventId === $onlyStartId ? '<input type="hidden" name="confirmar_sem_largada" value="1">' : '');
                         } elseif ($situation === RaceEvents::CANCELADA) {
-                            echo $eventForm('restaurar', $eventId, 'Restaurar', 'Restaurar esta ocorrência (' . $label . ')? Ela volta a valer com o horário que tinha.');
+                            echo $eventForm('restaurar', $eventId, 'Restaurar', $serverAsks ? null : 'Restaurar esta ocorrência (' . $label . ')? Ela volta a valer com o horário que tinha.');
                         } ?>
                     </td>
                 </tr>

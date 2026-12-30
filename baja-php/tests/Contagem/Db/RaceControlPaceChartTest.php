@@ -45,6 +45,26 @@ final class RaceControlPaceChartTest extends TestCase
     }
 
     /**
+     * SITUATION: the track changed and three laps were done on it since.
+     *
+     * EXPECTED: the line says the new pace is being learned and how far it
+     * is, not just "unknown". On the chart the change is a vertical line that
+     * says when it was; a change outside the chart is not drawn.
+     */
+    public function testATrackChangeIsSaidAndDrawn(): void
+    {
+        $this->assertSame(
+            'Mudança de pista: aprendendo o ritmo novo (3 de 8 voltas completas desde ela).',
+            PaceChart::summary(['volta_mediana_ms' => null, 'voltas_na_janela' => 3, 'janela_s' => 900], 8, true)
+        );
+        $history = [self::point(2, 180000, 8), self::point(3, 182000, 10), self::point(4, null, 0), self::point(5, null, 2)];
+        $svg = PaceChart::svg($history, self::START_MS, [self::START_MS + 4 * 60000, self::START_MS + 99 * 60000]);
+        $this->assertSame(1, substr_count($svg, 'class="ritmo-mudanca"'));
+        $this->assertStringContainsString('<title>Mudança de pista: 0h04 de corrida</title>', $svg);
+        $this->assertStringNotContainsString('ritmo-mudanca', PaceChart::svg($history, self::START_MS));
+    }
+
+    /**
      * SITUATION: the pace is unknown for the first minutes, known for three
      * minutes, unknown for one (laps left the window during a long red
      * flag), then known again for two.
