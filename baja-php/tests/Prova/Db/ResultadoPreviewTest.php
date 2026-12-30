@@ -169,10 +169,37 @@ final class ResultadoPreviewTest extends ConfigWorldTestCase
         $this->assertSame([], $names['NUM']['provas']);
         $this->assertArrayHasKey('NORPTS', $names);
         $this->assertSame([
-            ['path' => ['colunas', '0', 'val'], 'columns' => []],
-            ['path' => ['colunas', '1', 'val'], 'columns' => ['A']],
+            ['path' => ['colunas', '0'], 'columns' => []],
+            ['path' => ['colunas', '1'], 'columns' => ['A']],
             ['path' => ['tiebreak'], 'columns' => ['A', 'B']],
         ], $preview['formulas'], 'a column only reads those to its left');
+
+        // Nothing written yet: the list is already there, and does not jump in at the first letter.
+        $empty = $this->preview(self::config([['header' => 'A', 'val' => 'Pos'], ['header' => 'B', 'repetir' => 2, 'val' => '']]));
+        $this->assertSame($preview['formulas'], $empty['formulas']);
+    }
+
+    /**
+     * "filter" leaves out of the table the cars without a certain value. The
+     * site looks for that value after reading each prova, and only among
+     * what the prova WORKED OUT, never among what a judge typed. So $PRES,
+     * which is typed, would empty the table. The editor offers only the names
+     * that work.
+     */
+    public function testTheNamesTheFilterCanUse(): void
+    {
+        $columns = [['header' => 'Carro', 'val' => '$NUM'], ['header' => 'Pontos', 'val' => '$NORPTS']];
+        $rows = fn(string $filter, array $provas): int => count($this->preview(self::config($columns, ['filter' => $filter]), $provas)['table']['rows']);
+
+        $offered = $this->preview(self::config($columns), ['NOR'])['filters'];
+        $this->assertContains('NORPTS', $offered);
+        $this->assertNotContains('PRES', $offered);
+        $this->assertNotContains('NUM', $offered);
+        $this->assertSame([4, 0], [$rows('NORPTS', ['NOR']), $rows('PRES', ['NOR'])], 'the points work, a typed answer does not');
+
+        // BON is read before NOR, in the order of their codes, however they are listed.
+        $this->assertEqualsCanonicalizing(['BONPTS', 'P_NOR'], $this->preview(self::config($columns), ['NOR', 'BON'])['filters']);
+        $this->assertSame([], $this->preview(self::config($columns), [])['filters']);
     }
 
     /** Before a column gets another title, the editor says who still asks for the old one. */

@@ -181,13 +181,13 @@ export const awardsReading = (awards: AwardUse[], header: string) =>
  */
 export function namesFor(preview: ResultadoPreview | null, path: Path, provas: Map<string, string>): UsableNames[] {
 	if (preview === null) return [];
-	const columns = (preview.formulas.find((one) => keyOf(one.path) === keyOf(path))?.columns ?? []).filter(isName);
+	const columns = (preview.formulas.find((one) => keyOf(one.path) === keyOf(path.slice(0, 2)))?.columns ?? []).filter(isName);
 	const own = preview.names.filter(({ name }) => isName(name) && !columns.includes(name));
 	const givers = [...new Set(own.flatMap((one) => one.provas))];
 	const shown = (list: typeof own, prova: string | null) =>
 		list.map(({ name, help, provas: from }) => ({ name, help: from.length > 1 && prova !== null ? `${help === '' ? '' : `${help}. `}Também em ${from.filter((one) => one !== prova).join(', ')}: vale o de ${from.at(-1)}` : help, value: '' }));
 	return [
-		{ title: 'Colunas à esquerda', names: columns.map((name) => ({ name, help: 'O que esta coluna mostra', value: '' })) },
+		{ title: path[0] === 'tiebreak' ? 'Colunas' : 'Colunas à esquerda', names: columns.map((name) => ({ name, help: 'O que esta coluna mostra', value: '' })) },
 		// Each name once: under the prova whose value counts.
 		...givers.map((prova) => ({ title: `${prova} · ${provas.get(prova) ?? ''}`, names: shown(own.filter((one) => one.provas.at(-1) === prova), prova) })),
 		{ title: 'Da equipe', names: shown(own.filter((one) => one.provas.length === 0), null) }

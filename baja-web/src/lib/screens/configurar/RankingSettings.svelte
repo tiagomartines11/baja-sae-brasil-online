@@ -41,7 +41,7 @@
 	const by = $derived(at(json, 'pos'));
 	const filter = $derived(at(json, 'filter'));
 	const headers = $derived([...new Set(items.map((item) => item.header).filter((header) => header !== ''))]);
-	const given = $derived((preview?.names ?? []).filter((one) => one.provas.length > 0));
+	const given = $derived((preview?.names ?? []).filter((one) => preview?.filters.includes(one.name)));
 	const saidOf = (key: string) => problems.find((problem) => problem.paths.some((path) => keyOf(path) === key));
 
 	const setText = (key: string, value: string) => onchange(value === '' ? json.remove([key]) : json.setKey([], key, JSON.stringify(value)), '');
@@ -88,7 +88,7 @@
 	{#each given as { name, help, provas: from } (name)}<option value={name}>{name} · {help || from.at(-1)}</option>{/each}
 	{#if filter !== '' && !given.some((one) => one.name === filter)}<option value={filter}>{filter}</option>{/if}
 </select>
-{@render said('filter', 'O carro aparece quando este valor existe e não é zero.')}
+{@render said('filter', 'Aparece quem tem este valor, e não zero. Só servem valores calculados da 1ª prova.')}
 
 {#each hiddenOfResultado(json) as { path, what } (keyOf(path))}
 	<p class="hidden">{what} <button type="button" class="link" onclick={() => online(path)}>Ver no JSON</button></p>

@@ -4001,9 +4001,11 @@ export interface components {
                 /** @description Who gives it. Of several, the last one counts. None for what is of the team */
                 provas: string[];
             }[];
-            /** @description The columns each formula can read; a column comes over a name of a prova */
+            /** @description The names "filter" can use. Any other would hide every car, or lose part of its values */
+            filters: string[];
+            /** @description The columns that the formulas of each column, and the tiebreak, can read, also where nothing is written yet; a column comes over a name of a prova */
             formulas: {
-                /** @description Where it is: ["colunas", "3", "val"], ["colunas", "3", "val", "0"] in a list, or ["tiebreak"] */
+                /** @description ["colunas", "3"], for all the formulas of that column, or ["tiebreak"] */
                 path: string[];
                 columns: string[];
             }[];

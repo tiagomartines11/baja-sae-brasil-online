@@ -6466,7 +6466,7 @@ components:
       type: object
       additionalProperties: false
       description: A resultado's config at work, with nothing stored
-      required: [table, names, formulas, uses, awards]
+      required: [table, names, filters, formulas, uses, awards]
       properties:
         table:
           description: >-
@@ -6485,15 +6485,19 @@ components:
               name: { type: string }
               help: { type: string, description: 'What it is, in Portuguese; "" when nothing says' }
               provas: { type: array, items: { type: string }, description: 'Who gives it. Of several, the last one counts. None for what is of the team' }
+        filters:
+          type: array
+          description: The names "filter" can use. Any other would hide every car, or lose part of its values
+          items: { type: string }
         formulas:
           type: array
-          description: The columns each formula can read; a column comes over a name of a prova
+          description: The columns that the formulas of each column, and the tiebreak, can read, also where nothing is written yet; a column comes over a name of a prova
           items:
             type: object
             additionalProperties: false
             required: [path, columns]
             properties:
-              path: { type: array, items: { type: string }, description: 'Where it is: ["colunas", "3", "val"], ["colunas", "3", "val", "0"] in a list, or ["tiebreak"]' }
+              path: { type: array, items: { type: string }, description: '["colunas", "3"], for all the formulas of that column, or ["tiebreak"]' }
               columns: { type: array, items: { type: string } }
         uses:
           type: array

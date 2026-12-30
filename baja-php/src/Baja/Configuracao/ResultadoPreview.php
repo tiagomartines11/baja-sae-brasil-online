@@ -56,9 +56,11 @@ final class ResultadoPreview
                 static fn(array $entries): array => array_map(EventEntries::teamInput(...), $entries),
                 EventEntries::of($draft->eventId, $provaIds),
             );
+            $names = self::names($draft->eventId, $inputs);
             return [
                 'table' => self::table($draft, $colunas, array_merge(...array_values($inputs)), $username),
-                'names' => self::names($draft->eventId, $inputs),
+                'names' => $names,
+                'filters' => self::filters($draft->eventId, $inputs, $names),
                 'formulas' => self::formulas($colunas),
                 'uses' => self::uses($colunas),
                 'awards' => $awards,
@@ -111,6 +113,34 @@ final class ResultadoPreview
         return $names;
     }
 
+    /**
+     * The names "filter" can use. The results page looks at it after reading
+     * each prova, and only at what the prova worked out (TeamEntries): a
+     * typed value would hide every car, and a value of a later prova would
+     * lose what the ones before it gave (BAJAAPP-44). So: what the first
+     * prova works out, when no other gives the same name.
+     *
+     * @param array<string, list<TeamInput>> $inputs as in names()
+     * @param list<array{name: string, help: string, provas: list<string>}> $names
+     * @return list<string>
+     */
+    private static function filters(string $eventId, array $inputs, array $names): array
+    {
+        $first = array_key_first($inputs);
+        if ($first === null) {
+            return [];
+        }
+        $params = ProvaQuery::create()->filterByEventoId($eventId)->filterByProvaId((string) $first)->findOne()?->getParams();
+        $kept = is_object($params) ? (array) ($params->vars ?? []) + (array) ($params->min_max ?? []) + (array) ($params->posicoes ?? []) + (array) ($params->pontos ?? []) : [];
+        foreach ($inputs[$first] as $input) {
+            $kept += (array) $input->vars + (array) $input->pontos;
+            // What is beside a list of runs is the car's, not of a run.
+            $kept += is_object($input->dados) && ($input->dados->entries ?? null) ? (array) $input->dados : [];
+        }
+        $usable = array_filter($names, static fn(array $one): bool => $one['provas'] === [(string) $first] && array_key_exists($one['name'], $kept));
+        return array_column($usable, 'name');
+    }
+
     /** @return array<string, string> code => what the judge reads */
     private static function fieldNames(Prova $prova): array
     {
@@ -127,15 +157,23 @@ final class ResultadoPreview
         return $names;
     }
 
-    /** @return list<array{path: list<string>, columns: list<string>}> the columns each formula can read; one entry for a repeated one */
+    /**
+     * The columns that the formulas of each column, and the tiebreak, can
+     * read. Asked of a copy with a formula in every place, so that a box
+     * still empty has its answer before the first letter is typed.
+     *
+     * @return list<array{path: list<string>, columns: list<string>}>
+     */
     private static function formulas(object $colunas): array
     {
-        $formulas = [];
-        foreach (UnknownVariables::placesOfResultado($colunas) as [$slot, $columns]) {
-            $path = self::written($colunas, $slot);
-            $formulas[implode('/', $path)] ??= ['path' => $path, 'columns' => array_map('strval', array_keys($columns))];
+        $copy = (object) ['colunas' => [], 'tiebreak' => '1'];
+        foreach ($colunas->colunas ?? [] as $column) {
+            $copy->colunas[] = (object) ['header' => $column->header ?? null, 'val' => '1'];
         }
-        return array_values($formulas);
+        return array_map(
+            static fn(array $place): array => ['path' => array_map('strval', array_slice($place[0]->path, 0, 2)), 'columns' => array_map('strval', array_keys($place[1]))],
+            UnknownVariables::placesOfResultado($copy),
+        );
     }
 
     /**
