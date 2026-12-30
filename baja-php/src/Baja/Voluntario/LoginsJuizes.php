@@ -32,6 +32,23 @@ final class LoginsJuizes
     }
 
     /**
+     * The login their record points to, and the one of the forum account they
+     * are connected to, by the account's number. Nearly always the same one.
+     *
+     * @param int[] $registros
+     * @return int[]
+     */
+    public function todos(array $registros): array
+    {
+        $em = Banco::marcas($registros);
+        return array_map(intval(...), $this->banco->coluna(
+            "SELECT user_id FROM pessoa WHERE user_id IS NOT NULL AND pessoa_id IN ($em)
+             UNION SELECT u.user_id FROM pessoa p JOIN user u ON u.forum_user_id = p.forum_user_id WHERE p.pessoa_id IN ($em)",
+            [...$registros, ...$registros]
+        ));
+    }
+
+    /**
      * Theirs, or the login of the forum account they are connected to, created if there is none.
      *
      * The login is the account's by its number, never by its name

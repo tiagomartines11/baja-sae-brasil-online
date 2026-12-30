@@ -386,7 +386,7 @@ never counted:
 | `clock.start_ms`, `finish_ms` | the start and the finish race control recorded; null until then |
 | `clock.elapsed_ms` | race time **at `server_time_ms`**: since the start, red flags included, frozen at the finish; null before the start. To run a clock, add the time passed since `server_time_ms` (mind your own clock's offset; the answer may be a few seconds old, see [Caching](#caching)) |
 | `clock.planned_duration_ms` | how long the race is meant to last. **Always null today**: no prova records it yet. Will be filled in, without a new field, once one does |
-| `clock.scoring_start_ms` | the start the results tables use (`prova.tempo`, what `overlaydata.php?time` gives, in ms). Written by the lap counting when it publishes, by the spreadsheet when it does not, so it can be set while `start_ms` is null (as above) |
+| `clock.scoring_start_ms` | the start the results tables use (`prova.tempo`, in ms). Written by the lap counting when it publishes, by the spreadsheet when it does not, so it can be set while `start_ms` is null (as above) |
 | `clock.prova_status` | `partial` / `final`, as in `evento.php` |
 | `pace` | the field's median lap over the last `window_s` seconds of racing (red flags left out); `median_lap_ms` is null under eight laps, and after race control records a change of the track, until eight laps were done on it |
 | `cars` | in standings order. `position` is null for a car with no lap yet |

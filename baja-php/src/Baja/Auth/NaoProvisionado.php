@@ -27,7 +27,6 @@ final class NaoProvisionado
     {
         http_response_code(403);
         header('Content-Type: text/html; charset=utf-8');
-        header('Cache-Control: no-store, no-cache, must-revalidate, private');
 
         $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 

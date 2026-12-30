@@ -27,7 +27,8 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
  *
  * WHAT WAS TYPED about somebody is in the body, never in an address, and no
  * answer has the link: it goes only to their e-mail. A record this user may not
- * see is "not found".
+ * see is "not found". With "email", the link corrects the address on file too,
+ * with the rules of registration/correct-email.
  *
  * "reason" is for HR only. "message" is what the person reads.
  */
@@ -111,9 +112,10 @@ final class InclusionEndpoints
     private static function sendLink(HrArea $area, Request $request): array
     {
         $email = HrArea::text($request, 'email');
+        $reason = $email === '' ? '' : HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo.');
         $id = RoundArea::personOf($area, RoundArea::read($area, $request), $request->body['person'] ?? null)['id'];
         try {
-            $area->services->inclusoes->reenviarLink($id, HrArea::user($request), $email === '' ? null : $email);
+            $area->services->inclusoes->reenviarLink($id, HrArea::user($request), $email === '' ? null : $email, $reason);
         } catch (RespostasInvalidas $invalid) {
             throw ApiError::invalidFields(['email' => implode(' ', $invalid->erros)]);
         }

@@ -129,7 +129,7 @@ final class CorridaEndpoint
                 'server_time_ms' => $feed['gerado_em_ms'] ?? null,
                 // No prova records how long its race is planned to be yet.
                 'planned_duration_ms' => null,
-                // What the results page and overlaydata.php?time show: the
+                // What the results page shows: the
                 // start the scoring has, in seconds, written by the lap
                 // counting when it publishes, or by the spreadsheet when it
                 // does not. The race clock above is the lap counting's own.

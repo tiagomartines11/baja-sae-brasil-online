@@ -38,6 +38,7 @@ final class OQueRegistrar
         'pessoa_duplicata' => 'each decision has who and when',
         'pessoa_conta_mudanca' => 'IS the history of the forum account',
         'pessoa_nome_mudanca' => 'IS the history of the name',
+        'pessoa_email_correcao' => 'IS the history of the addresses HR corrected, with who and why',
         'pessoa_foto_remocao' => 'IS the history of the photos HR removed',
         'pessoa_relacao_equipe' => 'each answer about teams is a row',
         'pessoa_relacao_avaliacao' => 'each evaluation of HR is a row, with who',

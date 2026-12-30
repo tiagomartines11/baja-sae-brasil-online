@@ -46,7 +46,7 @@ final class ApiTest extends PushDbTestCase
         if ((string) $this->cookiePrefix === '') {
             putenv('PHPBB_COOKIE_PREFIX=fake');
         }
-        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = 'made-up-session-id';
+        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = md5('made-up-session-id');
         // An address of its own, so that the limits start from zero.
         // The first half is what counts (ClientAddress), so that is where each test differs.
         $_SERVER['REMOTE_ADDR'] = '2001:db8:' . dechex(random_int(1, 65535)) . ':' . dechex(random_int(1, 65535)) . '::1';

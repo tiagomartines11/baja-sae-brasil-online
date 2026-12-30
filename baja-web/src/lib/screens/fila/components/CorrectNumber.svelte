@@ -41,8 +41,9 @@
 	{/if}
 </div>
 <div class="end">
-	{#if hasChanged}<button type="button" class="button primary" onclick={() => onshow(current)}>Ver como está agora</button>{/if}
 	<button type="button" class="button quiet" onclick={onclose}>Fechar</button>
+	<!-- Last, because it appears by itself: "Fechar" stays under the finger. -->
+	{#if hasChanged}<button type="button" class="button primary" onclick={() => onshow(current)}>Ver como está agora</button>{/if}
 </div>
 
 <style>

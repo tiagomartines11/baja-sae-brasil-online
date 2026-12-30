@@ -15,9 +15,10 @@ use Baja\Rbac\Scope\ScopeNode;
  * leaves the server: hiding it on the page would not be enough, since anybody
  * can look at what the page received.
  *
- * ASK IT ABOUT THE PROGRAM THE DATA IS OF, which may not be the one in the
- * address: a regional's registrations are of the program above it, and somebody
- * may manage the regional and only read the other.
+ * IT IS ABOUT THE PROGRAM IN THE ADDRESS, since a page shows only the people
+ * that program reaches: somebody may manage a regional and only read BAJA, and
+ * gets each page as they may see it there. What belongs to another program,
+ * like a standing, is asked about that one.
  */
 final class Shown
 {

@@ -256,9 +256,7 @@ dc up -d --no-deps --force-recreate nginx
 
 Expected: `test is successful`. nginx is out for about a second.
 
-**5. Cloudflare** (production only). The rule in
-[`results-caching.md`](results-caching.md) is for `resultados.<domain>` and does
-**not** cover the queues. The one that does is **`App results API`**, rule 2 in
+**5. Cloudflare** (production only). The rule that covers the queues is **`App results API`**, rule 2 in
 [`dev-workflow.md`](dev-workflow.md#cloudflare): host `app.<domain>`, path
 starting with `/api/resultados/`. Check that it is there, with a queue that
 exists:

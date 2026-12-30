@@ -115,7 +115,7 @@ final class PhpbbSessionShimTest extends TestCase
     public function testTheShimReadsTheCookiesItDecidesOn(): void
     {
         $_COOKIE = [
-            self::PREFIX . '_sid' => 'expired-session-id',
+            self::PREFIX . '_sid' => md5('expired-session-id'),
             self::PREFIX . '_u'   => '2',
             self::PREFIX . '_k'   => self::KEY,
         ];
@@ -125,6 +125,31 @@ final class PhpbbSessionShimTest extends TestCase
         $this->assertSame('', $shim->data['username']);
         $this->assertSame(PhpbbSessionShim::RESUME, $shim->resumeDecision(false, true));
         $this->assertSame(PhpbbSessionShim::LOGIN_FORM, $shim->resumeDecision(true, true));
+    }
+
+    /**
+     * A session id has one form, phpBB's own: 32 digits and small letters
+     * from a to f. Written in any other way it is no session: nothing is
+     * looked up, and nothing is asked with it.
+     */
+    public function testASessionIdHasOneForm(): void
+    {
+        $sid = md5('the-sid');
+        $this->assertSame($sid, PhpbbSessionShim::sessionIdIn(['x_sid' => $sid], 'x'));
+
+        foreach ([strtoupper($sid), $sid . ' ', ' ' . $sid, $sid . "\n", $sid . "\0", $sid . '0', substr($sid, 1), 'g' . substr($sid, 1), '', [$sid], null] as $other) {
+            $this->assertSame('', PhpbbSessionShim::sessionIdIn(['x_sid' => $other], 'x'), var_export($other, true));
+        }
+        $this->assertSame('', PhpbbSessionShim::sessionIdIn([], 'x'));
+
+        $_COOKIE = [self::PREFIX . '_sid' => strtoupper($sid), self::PREFIX . '_u' => '2'];
+        $store = $this->createMock(SessionStore::class);
+        $store->expects($this->never())->method('lookupBySessionId');
+        $store->expects($this->never())->method('invalidateSessionId');
+        $shim = new PhpbbSessionShim($store, self::PREFIX);
+        $shim->session_begin();
+        $shim->session_kill();
+        $this->assertSame('', $shim->data['username']);
     }
 
     /** name[]=x arrives as an array; it is no key, and must not raise a warning. */
@@ -177,7 +202,7 @@ final class PhpbbSessionShimTest extends TestCase
     public function testTheShimUsesTheSessionRowsTime(): void
     {
         $now = time();
-        $_COOKIE = [self::PREFIX . '_sid' => 'sid', self::PREFIX . '_u' => '2'];
+        $_COOKIE = [self::PREFIX . '_sid' => md5('sid'), self::PREFIX . '_u' => '2'];
 
         $old = new PhpbbSessionShim($this->storeReturning(['user_id' => 2, 'username' => 'juiz1', 'session_time' => $now - 900]), self::PREFIX);
         $old->session_begin();
@@ -195,10 +220,10 @@ final class PhpbbSessionShimTest extends TestCase
      */
     public function testKeepingAliveForgetsTheCachedSession(): void
     {
-        $_COOKIE = [self::PREFIX . '_sid' => 'the-sid', self::PREFIX . '_u' => '2'];
+        $_COOKIE = [self::PREFIX . '_sid' => md5('the-sid'), self::PREFIX . '_u' => '2'];
         $store = $this->createMock(SessionStore::class);
         $store->method('lookupBySessionId')->willReturn(['user_id' => 2, 'username' => 'juiz1', 'session_time' => 1]);
-        $store->expects($this->once())->method('invalidateSessionId')->with('the-sid');
+        $store->expects($this->once())->method('invalidateSessionId')->with(md5('the-sid'));
 
         $shim = new PhpbbSessionShim($store, self::PREFIX);
         $shim->session_begin();

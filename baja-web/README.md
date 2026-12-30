@@ -141,6 +141,7 @@ public).
   for the browser that is anything later than half a second after a press. When
   the answer to a press has to move something, and may come later, the test says
   which element with `movesOnly()` (`tests/browser/fixtures.ts`).
+  `slowServer()`, there too, makes every answer late enough for this to show.
 - No data is hidden on small screens: a table scrolls sideways instead.
 - Every table sorts: see [Tables](#tables).
 - Text from the API is inserted as text, never as HTML.

@@ -25,7 +25,9 @@ use Baja\Voluntario\EstadoCadastro;
  *     POST registration/refuse
  *     POST registration/reopen
  *
- * All but the first take ?prog=BAJA.
+ * All but the first take ?prog=. With a regional, like ?prog=BAJA_SU, they are
+ * about the people it reaches, and a decision counts for all of BAJA:
+ * AnaliseCadastros says what HR of a regional may not decide.
  */
 final class RegistrationEndpoints
 {
@@ -53,7 +55,7 @@ final class RegistrationEndpoints
         $user = $request->caller()->user;
         return ['programs' => array_map(static fn(array $p): array => [
             'id' => $p['programa_id'], 'name' => $p['nome'], 'ranks' => array_map(static fn(array $r): array => ['id' => (int) $r['cargo_id'], 'code' => $r['codigo'], 'name' => $r['nome']], $p['cargos']),
-            'keeps_registrations' => $p['guarda_cadastros'], 'may_prepare' => $p['pode_preparar'], 'may_approve' => $p['pode_decidir'], 'may_read_cpf' => $p['pode_ler_cpf'], 'may_read_sensitive' => $p['pode_ler_sigilosas'],
+            'keeps_registrations' => $p['guarda_cadastros'], 'registrations_of' => $p['cadastros_de'] === null ? null : ['id' => $p['cadastros_de']['programa_id'], 'name' => $p['cadastros_de']['nome']], 'may_prepare' => $p['pode_preparar'], 'may_approve' => $p['pode_decidir'], 'may_read_cpf' => $p['pode_ler_cpf'], 'may_read_sensitive' => $p['pode_ler_sigilosas'],
         ], $user === null ? [] : $area->services->analiseCadastros->programas($user))];
     }
 
@@ -63,7 +65,7 @@ final class RegistrationEndpoints
     private const FILTERS = ['state' => 'estado', 'text' => 'texto', 'rank' => 'cargo', 'identity' => 'identidade', 'cpf' => 'cpf', 'relation' => 'relacao'];
 
     /** "Precisa de atenção", one choice on the page: which filter of the service it is, and with what. */
-    private const ATTENTION = ['phone' => ['contato', 'telefone_errado'], 'email' => ['contato', 'email_errado'], 'name' => ['nome', 'mudou'], 'history' => ['historico', 'apontado']];
+    private const ATTENTION = ['phone' => ['contato', 'telefone_errado'], 'email' => ['contato', 'email_errado'], 'name' => ['nome', 'mudou'], 'history' => ['historico', 'apontado'], 'rank' => ['cargo_falta', 'regional']];
 
     /** The columns of the table, which are also what it can be sorted by: AnaliseCadastros::ORDENS. */
     private const SORT = ['name' => 'nome', 'sent' => 'enviado', 'state' => 'estado', 'rank' => 'cargo', 'check' => 'a_conferir'];
@@ -71,7 +73,8 @@ final class RegistrationEndpoints
     private static function list(HrArea $area, Request $request): array
     {
         $program = HrArea::program($request);
-        $shown = Shown::to($request, $area->services->programas->doCadastro($program));
+        $shown = Shown::to($request);
+        $isRegional = $area->reach($request) !== null;
         // A filter or an order by the CPF would tell what the list leaves out.
         $filters = HrArea::filters($request, array_diff_key(self::FILTERS, $shown->cpf ? [] : ['cpf' => 0]) + ['attention' => 'attention']);
         if (isset($filters['attention'])) {
@@ -82,7 +85,7 @@ final class RegistrationEndpoints
         $page = $area->services->analiseCadastros->listar($program, $filters, HrArea::user($request), max(1, (int) ($request->body['page'] ?? 1)), HrArea::sort($request, $shown->toHr ? self::SORT : ['check' => 'a_conferir_sem_cpf'] + self::SORT));
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
-            'items' => array_map(static fn(array $i): array => RegistrationView::item($i, $shown) + ['photo' => $photos[$i['pessoa_id']] ?? null], $page->itens),
+            'items' => array_map(static fn(array $i): array => RegistrationView::item($i, $shown, $isRegional) + ['photo' => $photos[$i['pessoa_id']] ?? null], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];
     }
@@ -90,7 +93,7 @@ final class RegistrationEndpoints
     private static function read(HrArea $area, Request $request): array
     {
         $registration = $area->registration($request, Permission::VOLUNTARIO_READ);
-        $record = $area->services->analiseCadastros->ler($registration['id'], HrArea::user($request));
+        $record = $area->services->analiseCadastros->ler($registration['id'], HrArea::user($request), $area->reach($request));
         return RegistrationView::record($area, $record, $request);
     }
 
@@ -148,6 +151,8 @@ final class RegistrationEndpoints
             throw ApiError::invalidFields(['items' => 'Escolha de 1 a ' . self::AT_ONCE . ' cadastros.']);
         }
         $user = HrArea::user($request);
+        $isRegional = $area->reach($request) !== null;
+        $choosesRank = $area->services->analiseCadastros->decideTudo(HrArea::program($request), $user);
         // All of them first: one of another program refuses the whole request,
         // before anything is approved.
         $registrations = array_map(static fn(mixed $item): array => $area->registration(
@@ -159,13 +164,13 @@ final class RegistrationEndpoints
             $problem = null;
             try {
                 $seen = ['state' => EstadoCadastro::EM_ANALISE->value, 'sent_at' => $items[$index]['sent_at'] ?? null];
-                $area->decide($registration['id'], $registration['person'], $seen, static function () use ($area, $registration, $user): void {
+                $area->decide($registration['id'], $registration['person'], $seen, static function () use ($area, $registration, $user, $isRegional, $choosesRank): void {
                     $now = $area->services->analiseCadastros->item($registration['id'], $user);
-                    if (RegistrationView::toCheck($now) !== []) {
+                    if (RegistrationView::toCheck($now, $isRegional) !== []) {
                         throw new Recusado(Recusado::ESTADO, 'Este cadastro tem algo para conferir. Abra-o para decidir.');
                     }
-                    // Whoever already has a rank keeps it.
-                    $area->services->analiseCadastros->aprovar($registration['id'], $now['cargo'] === null ? (int) $now['cargo_sugerido']['cargo_id'] : null, $user);
+                    // Whoever already has a rank keeps it. HR of a regional names none: the service gives the same one.
+                    $area->services->analiseCadastros->aprovar($registration['id'], $now['cargo'] === null && $choosesRank ? (int) $now['cargo_sugerido']['cargo_id'] : null, $user);
                 });
             } catch (ApiError $refused) {
                 $problem = $refused->getMessage();

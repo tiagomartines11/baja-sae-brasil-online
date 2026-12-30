@@ -44,7 +44,7 @@ final class MovingProgramsTest extends EquipesDbTestCase
         $this->linkCar('96BR');
         $this->giveDirectly($this->user('admin'), 'platform_admin', ScopeNode::platform());
         $answer = $this->submitForm('96BR', 'evento.php', 'zzrbac_admin', ['id' => '96BR'], [
-            '_csrf' => hash_hmac('sha256', 'juiz', 'juiz-page-test-session'),
+            '_csrf' => hash_hmac('sha256', 'juiz', md5('juiz-page-test-session')),
             'act' => 'Atualizar', 'titulo' => 'Fixture', 'nome' => 'Evento de teste', 'programa' => 'Nacional', 'ano' => '2099', 'carga_horaria' => '10',
             'menu' => '{}', 'programa_id' => 'AERO', 'confirmar_programa' => 'AERO', 'data' => '', 'data_inicio' => '2099-03-10', 'data_fim' => '2099-03-12',
             'local' => '', 'presidente' => '', 'mandato' => '',

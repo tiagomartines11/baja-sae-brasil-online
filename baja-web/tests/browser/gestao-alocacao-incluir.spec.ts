@@ -91,7 +91,10 @@ test('somebody who never signed up gets a place', async ({ page }, info) => {
 	// The first link still waits to leave. But its address was wrong.
 	await button(link, 'Mandar o link').click();
 	await expect(link.getByText('O link já está na fila')).toBeVisible();
-	await link.getByRole('textbox').fill(`ursula-${info.project.name}@exemplo.invalid`);
+	await link.getByLabel('Escreva o certo').fill(`ursula-${info.project.name}@exemplo.invalid`);
+	await button(link, 'Mandar o link').click();
+	await expect(link.getByText('Escreva o motivo.')).toBeVisible();
+	await link.getByLabel('o motivo').fill('Digitei errado');
 	await button(link, 'Mandar o link').click();
 	await expect(link.getByText('O link sai em instantes.')).toBeVisible();
 	await button(link, 'Pronto').click();

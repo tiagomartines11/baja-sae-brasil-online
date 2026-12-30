@@ -83,8 +83,7 @@ For every resultado of every event (or of `--events`):
    what the value should be for a team with nothing to count is a rule of the
    prova. If you change such a formula, use only what the formula engine
    allows ([`formula-engine.md`](formula-engine.md)): `array_merge()` is not
-   on its list, so `max(array_merge([0], ...))` would be empty for every team
-   once the engine is switched on.
+   on its list, so `max(array_merge([0], ...))` is empty for every team.
 
 It also runs every **prova**'s formulas (`params`: `vars`, `min_max`,
 `posicoes`, `pontos`) for every team, and reports their errors, unknown
@@ -123,7 +122,10 @@ included; 2 when it could not run (bad options, no database).
 Most broken formulas *raise* an error, which `Input::solveFormula()` catches:
 the cell is left empty, the page carries on, and the check lists it under
 *Formula raises an error*. A **fatal** error is different: PHP stops dead.
-No `try`/`catch` can stop it, and nothing after it runs. In production:
+No `try`/`catch` can stop it, and nothing after it runs. Only `eval()` dies like
+that: the safe engine, which is the default, reads such a formula as an
+ordinary error (docs/formula-engine.md). So this finding only appears with
+`FORMULA_ENGINE=eval` or `shadow`, where:
 
 - in a **resultado**, that results page dies outright: visitors get an error
   instead of the results;

@@ -43,30 +43,29 @@ ini_set('display_errors', \Baja\Util\Env::isProduction() || $isAppApi ? 'Off' : 
 // It is needed because on that vhost the URI carries no /api/ prefix to detect —
 // api.example/auth/login.php, not example/api/auth/login.php.
 $isApiVhost = !empty($_SERVER['BAJA_API_VHOST']);
-$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
+$apiEndpoint = $isAppApi ? null : \Baja\Api\RateLimiter::endpointOf($_SERVER);
 
 // The app's API counts its own requests, per person (Baja\Api\App\Limits).
-if (!$isAppApi && ($isApiVhost || strpos($requestPath, '/api/') === 0)) {
+if ($apiEndpoint !== null) {
     // Who the request counts against: the IP today (REMOTE_ADDR, never a
     // header), an API key one day. Decided in one place; see there.
     $clientId = \Baja\Api\RateLimiter::clientIdentifier($_SERVER);
 
-    // Canonicalise to a /api/... path before handing it over. RateLimiter
-    // picks the limit by pattern-matching the endpoint (/api/auth/login.php
-    // gets 3/min, /api/auth/ 5/min), so on the API vhost an unprefixed path
-    // would silently fall through to the generic read/write limits and give
-    // the login endpoint 30/min.
-    $endpoint = $isApiVhost ? '/api' . $requestPath : $requestPath;
-
     // Enforce rate limits (returns 429 and exits if exceeded)
     \Baja\Api\RateLimiter::enforce(
         $clientId,
-        $endpoint,
+        $apiEndpoint,
         $_SERVER['REQUEST_METHOD'] ?? 'GET'
     );
 }
 
 if (!getenv('SKIP_AUTH')) {
+    // An answer made with somebody's forum session is theirs alone: no cache
+    // may keep it, the browser's included. Said here once for every page and
+    // before the login, whose own answers (a redirect, a refusal) are
+    // included. A page does not say it again, and never says less.
+    \Baja\Site\CachePolicy::sendPrivate();
+
     require_once(__DIR__ . "/phpbb_login.php");
     $_DEV_MODE = \Baja\Session::isDeveloper();
 

@@ -963,7 +963,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Connects the account to the person a link was e-mailed to */
+        /** Connects the account to the person a link was e-mailed to. If the account already has another record, confirms that both are the same person */
         post: operations["volunteerUseLink"];
         delete?: never;
         options?: never;
@@ -1713,7 +1713,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/manage/volunteers/registration/find-account": {
+    "/api/app/manage/volunteers/registration/correct-email": {
         parameters: {
             query?: never;
             header?: never;
@@ -1722,42 +1722,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The forum account with this username, before connecting it */
-        post: operations["findForumAccount"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/manage/volunteers/registration/connect-account": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Connects a forum account to this person */
-        post: operations["connectForumAccount"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/app/manage/volunteers/registration/disconnect-account": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Takes the forum account away from this person */
-        post: operations["disconnectForumAccount"];
+        /** Puts another address in the place of the one on file, and sends it the link that connects their forum account */
+        post: operations["correctPersonEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2253,6 +2219,57 @@ export interface paths {
         put?: never;
         /** The same person, or two people */
         post: operations["decideDuplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/send-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Another link for a pair that waits for the person */
+        post: operations["sendDuplicateLinkAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/correct-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The address of the record that gets the link is old: another one takes its place, and the link goes there */
+        post: operations["correctDuplicateEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/duplicate/give-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nobody is waited for any more: the link stops working, and the pair is to be decided again */
+        post: operations["giveUpDuplicate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4631,6 +4648,8 @@ export interface components {
         ManagedHistoryOptions: {
             events: components["schemas"]["HistoryOptions"]["events"];
             activities: components["schemas"]["HistoryOptions"]["activities"];
+            /** @description One that is not in "events" may be typed. False for HR of a regional, which corrects only the lines of its own events */
+            other_event: boolean;
             certainties: components["schemas"]["CodeAndLabel"][];
             results: components["schemas"]["CodeAndLabel"][];
         };
@@ -4838,6 +4857,11 @@ export interface components {
             ranks: components["schemas"]["Rank"][];
             /** @description False for a regional: its registrations are of the program above */
             keeps_registrations: boolean;
+            /** @description For a regional, the program above that keeps the registrations. Its HR sees who sent a sign-up to one of its events, or has history there; asks for information, approves and refuses, which counts for the whole program above; and decides no rank */
+            registrations_of: null | {
+                id: string;
+                name: string;
+            };
             /** @description False for who only reads (voluntario.read). Then the answers have less: no CPF, no reason or note that HR wrote for itself, no request of a head judge */
             may_prepare: boolean;
             /** @description Only to show the right buttons; every endpoint checks for itself */
@@ -6878,6 +6902,11 @@ export interface components {
             registration_id: number | null;
             has_cpf: boolean;
             has_account: boolean;
+            /** @description If this record stays, the person has to confirm it: a forum account would read a record it did not have. Null: joined at once */
+            asks_person: null | {
+                /** @description Where the link goes. Null: that record has no address */
+                email: string | null;
+            };
             /** @description What is on file, in words. The CPF is masked */
             says: {
                 nickname: string[];
@@ -6929,9 +6958,11 @@ export interface components {
                 result: components["schemas"]["RelationResult"] | null;
             };
             /** @description What to look at before approving. Empty, and it can be approved together with others */
-            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "name_changed" | "relation")[];
+            to_check: ("never_sent" | "cpf_in_conflict" | "no_cpf" | "duplicates" | "no_rank" | "rank_elsewhere" | "name_changed" | "relation")[];
             /** @description How many times they said "this is wrong" about their history, and wait for an answer */
             mistakes: number;
+            /** @description An old spreadsheet suggests a rank for them, and a regional is waiting: only HR of this program decides it */
+            waits_for_rank: boolean;
         };
         Registration: {
             /** @description Null: the program asks for none */
@@ -6985,6 +7016,8 @@ export interface components {
                 activity_id: number;
                 /** @description They wrote it themselves */
                 is_own: boolean;
+                /** @description We recorded it, and this user may correct it, or say that it is right. HR of a regional: only the lines of its own events */
+                may_correct: boolean;
                 /** @description What they say is wrong in it, waiting for an answer */
                 mistake: null | {
                     id: number;
@@ -7069,6 +7102,8 @@ export interface components {
                     id: number;
                     name: string;
                     signs: string[];
+                    /** @description As in GET /duplicates */
+                    waiting_since: string | null;
                 }[];
                 /** @description Pairs with somebody this user may not see */
                 hidden: number;
@@ -9896,6 +9931,8 @@ export interface operations {
                         first_name: string;
                         /** @description To this same account: nothing to ask */
                         already_connected: boolean;
+                        /** @description This account already has a record, so "it is me" is about joining the two */
+                        has_record: boolean;
                         event_name: string | null;
                     };
                 };
@@ -9930,6 +9967,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         first_name: string;
+                        /** @description Confirmed, and the two records are joined only if HR decides so. Until then nothing is different */
+                        waits_for_hr: boolean;
                     };
                 };
             };
@@ -10883,10 +10922,10 @@ export interface operations {
                         /** @description Refused for who has only voluntario.read */
                         cpf?: components["schemas"]["CpfSituation"];
                         /**
-                         * @description phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong
+                         * @description phone, email: none, or one that does not work. name: changed after the identity was checked. history: they said something is wrong. rank: waits_for_rank
                          * @enum {unknown}
                          */
-                        attention?: "phone" | "email" | "name" | "history";
+                        attention?: "phone" | "email" | "name" | "history" | "rank";
                         /**
                          * @description What HR decided about their answer on teams. aguarda: nobody read it yet. sem_vinculo: they said no, and it needs nobody. nenhuma: they were never asked
                          * @enum {unknown}
@@ -11655,7 +11694,7 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    findForumAccount: {
+    correctPersonEmail: {
         parameters: {
             query: {
                 /** @description programa.programa_id */
@@ -11673,100 +11712,22 @@ export interface operations {
                 "application/json": {
                     /** @description The registration */
                     id: number;
-                    username: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Its address is not shown */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        username: string;
-                        /** @description 2019-03-08 */
-                        created_on: string | null;
-                        /** @description Its address is one of this person's */
-                        has_known_email: boolean;
-                        /** @description It is already somebody's */
-                        is_taken: boolean;
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    connectForumAccount: {
-        parameters: {
-            query: {
-                /** @description programa.programa_id */
-                prog: components["parameters"]["Programa"];
-            };
-            header: {
-                /** @description csrf_token of the last GET /api/app/session */
-                "X-CSRF-Token": components["parameters"]["CsrfToken"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description The registration */
-                    id: number;
-                    username: string;
+                    email: string;
+                    /** @description Only HR reads it */
                     reason: string;
                 };
             };
         };
         responses: {
-            /** @description The person gets an e-mail */
+            /** @description Only for somebody with no forum account, and at most 3 times in 24 hours. The address that was there gets a message, which does not say the new one */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        username: string;
-                    };
-                };
-            };
-            default: components["responses"]["Error"];
-        };
-    };
-    disconnectForumAccount: {
-        parameters: {
-            query: {
-                /** @description programa.programa_id */
-                prog: components["parameters"]["Programa"];
-            };
-            header: {
-                /** @description csrf_token of the last GET /api/app/session */
-                "X-CSRF-Token": components["parameters"]["CsrfToken"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description The registration */
-                    id: number;
-                    reason: string;
-                };
-            };
-        };
-        responses: {
-            /** @description It does not connect by itself again */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        username: null;
+                        /** @constant */
+                        corrected: true;
                     };
                 };
             };
@@ -12759,6 +12720,8 @@ export interface operations {
                             id: number;
                             names: string[];
                             signs: string[];
+                            /** @description HR said that they are one person, and the person has not confirmed it yet */
+                            waiting_since: string | null;
                         }[];
                         /** @description Pairs with somebody this user may not see */
                         hidden: number;
@@ -12790,6 +12753,26 @@ export interface operations {
                     "application/json": {
                         id: number;
                         signs: string[];
+                        /** @description One sign is the CPF, and the number of at least one of them was only typed */
+                        cpf_not_checked: boolean;
+                        /** @description HR said that they are one person, and the person has to confirm it. Null: nobody is waited for */
+                        waiting: null | {
+                            since: string;
+                            /** @description Who decided */
+                            by: string | null;
+                            /** @description The code of the record that stays */
+                            stays: string;
+                            /** @description Where the link goes. Null: that record has no address */
+                            email: string | null;
+                            /**
+                             * @description Of the last link
+                             * @enum {unknown}
+                             */
+                            state: "no_address" | "queued" | "sent" | "not_sent" | "expired";
+                            valid_until: string | null;
+                            /** @description The link has to be opened with the account of the record that stays */
+                            both_have_accounts: boolean;
+                        };
                         /** @description Whether this user may decide about both people */
                         may_decide: boolean;
                         records: components["schemas"]["ComparedRecord"][];
@@ -12836,6 +12819,121 @@ export interface operations {
                     "application/json": {
                         /** @enum {unknown} */
                         decision: "same" | "same_wrong_cpf" | "different";
+                        /** @description Not joined yet: the person has to confirm it */
+                        waits_for_person: boolean;
+                        /** @description What one of them had kept for the next event was deleted: they are asked again */
+                        kept_answers_deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendDuplicateLinkAgain: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                };
+            };
+        };
+        responses: {
+            /** @description At most 3 to one address in 24 hours. Already proved meanwhile: the two are joined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        waits_for_person: boolean;
+                        kept_answers_deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    correctDuplicateEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                    email: string;
+                    /** @description Only HR reads it */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description With the rules of registration/correct-email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        waits_for_person: boolean;
+                        kept_answers_deleted: boolean;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    giveUpDuplicate: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pair: number;
+                };
+            };
+        };
+        responses: {
+            /** @description 409 not_possible_now when the pair does not wait */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        given_up: true;
                     };
                 };
             };
@@ -14776,8 +14874,10 @@ export interface operations {
                 "application/json": {
                     round: number;
                     person: number;
-                    /** @description Only when the address was typed wrong, and nobody used the record yet */
+                    /** @description Only when the address was typed wrong. With the rules of registration/correct-email */
                     email?: string;
+                    /** @description Required with email. Only HR reads it */
+                    reason?: string;
                 };
             };
         };

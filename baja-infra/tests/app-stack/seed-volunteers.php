@@ -428,7 +428,8 @@ foreach (['celular', 'computador'] as $device) {
     // At the event's desk, where somebody who never signed up may get a place.
     $staff($u('balcao'), PROGRAM, 'volunteer_hr', 'volunteer_late_includer');
     $onFile("Ugo Avulso $device", "avulso-$device@exemplo.invalid");
-    $account($u('contanova'));
+    // His address is old, and he has no forum account here.
+    $onFile("Otto Antigo de $device", "antigo-$device@exemplo.invalid");
     $waiting = static function (string $who, string $name, array $change = []) use ($register, $newcomer, $u, $device, $fakeCpf, &$told): int {
         $cpf = $fakeCpf();
         $register($person = $newcomer($u($who), "$name de $device"), $change + ['cpf' => $cpf]);
@@ -456,6 +457,20 @@ foreach (['celular', 'computador'] as $device) {
     $fact = $s->historico->registrar($renamed, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->historicoProprio->apontarErro($renamed, $fact, 'Fui em outra atividade.');
     $db->executar("UPDATE pessoa SET telefone = '9111-11' WHERE pessoa_id = ?", [$renamed]);
+    // HR of a regional, and who worked at it in 2025: Selma, who worked at the national event too; Sofia, with no education on file;
+    // and Sara, for whom an old spreadsheet suggests a rank.
+    $staff($u('sul'), 'BAJA_SU', 'volunteer_hr');
+    foreach (['sul1' => 'Selma Sulista', 'sul2' => 'Sofia Sulista', 'sul3' => 'Sara Sulista'] as $who => $name) {
+        $southern = $waiting($who, $name);
+        foreach ($who === 'sul1' ? ['25SU', '25BR'] : ['25SU'] as $where) {
+            $s->historico->registrar($southern, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'alocado', 'evento_id' => $where, 'ano' => 2025], null);
+        }
+        match ($who) {
+            'sul1' => null,
+            'sul2' => $db->executar('DELETE FROM pessoa_formacao WHERE pessoa_id = ?', [$southern]),
+            'sul3' => $db->executar('UPDATE voluntario_cadastro SET cargo_sugerido_id = ? WHERE pessoa_id = ?', [$s->cadastros->idDoCodigo('cargo', PROGRAM, 'juiz'), $southern]),
+        };
+    }
     // Two lines of ours for HR to correct, one that he wrote himself, and a seat in the committee.
     $wrongly = $waiting('historico', 'Heitor Historiado');
     foreach (['projeto', 'final'] as $activity) {
@@ -465,8 +480,10 @@ foreach (['celular', 'computador'] as $device) {
     $s->ficha->darAssento($wrongly, $s->cadastros->idDoCodigo('comite', PROGRAM, 'nacional'), $s->cadastros->idDoCodigo('comite_funcao', PROGRAM, 'coordenador'), $day('-1 year'), null, null);
     $signUp($wrongly);
     $waiting('excecao', 'Edu Excetuado');
+    // Rita is in an old spreadsheet, and arrives again with a forum account. She opens the invitation sent to her old address.
+    $told[$device]['joins'] = $link($onFile("Rita Repetida de $device", "rita-antiga-$device@exemplo.invalid"), 'convite');
     // Two pairs who may be one person. And somebody who can only work on the last day.
-    foreach (['repetida1' => 'Rita Repetida', 'repetida2' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
+    foreach (['repetida1' => 'Rita Repetida', 'xara1' => 'Xênia Xará', 'xara2' => 'Xênia Xará'] as $who => $name) {
         $register($newcomer($u($who), "$name de $device"));
     }
     // Three who signed up for the event whose selection HR prepares. Then it closes.

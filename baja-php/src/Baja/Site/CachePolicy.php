@@ -43,16 +43,6 @@ final class CachePolicy
     public const FINISHED_BROWSER_SECONDS = 300;
     public const FINISHED_EDGE_SECONDS = 3600;
 
-    /**
-     * Race data (overlaydata.php): lap counts read by the
-     * broadcast overlays every second or two while a race runs, so a delay
-     * of a results page's 25 s would show on screen. Like contagem_feed.php,
-     * every viewer in the same two seconds shares one stored answer. Once
-     * the event is finished, the same long cache as the other pages.
-     */
-    public const RACE_DATA_BROWSER_SECONDS = 1;
-    public const RACE_DATA_EDGE_SECONDS = 2;
-
     /** For every response that was produced with a forum session. */
     public const PRIVATE = 'private, no-store';
 
@@ -73,34 +63,10 @@ final class CachePolicy
         return self::header(self::LIVE_BROWSER_SECONDS, self::LIVE_EDGE_SECONDS);
     }
 
-    /** Like publicHeader(), for race data: the race-data cache until the event is finished. */
-    public static function raceDataHeader(bool $finished): string
-    {
-        if ($finished) {
-            return self::header(self::FINISHED_BROWSER_SECONDS, self::FINISHED_EDGE_SECONDS);
-        }
-        return self::header(self::RACE_DATA_BROWSER_SECONDS, self::RACE_DATA_EDGE_SECONDS);
-    }
-
     /** The public header for this event; no event (unknown id) counts as not finished. */
     public static function publicHeaderFor(?Evento $evento): string
     {
         return self::publicHeader(self::isFinished($evento));
-    }
-
-    /** The race-data header for this event; no event counts as not finished. */
-    public static function raceDataHeaderFor(?Evento $evento): string
-    {
-        return self::raceDataHeader(self::isFinished($evento));
-    }
-
-    /**
-     * The header for a redirect to a page's clean URL (Baja\Site\CleanUrl).
-     * Where a messy URL leads never changes, so it gets the long cache.
-     */
-    public static function redirectHeader(): string
-    {
-        return self::publicHeader(true);
     }
 
     /**
@@ -123,30 +89,13 @@ final class CachePolicy
      */
     public static function send(?Evento $evento): void
     {
-        self::sendPublicUnlessSession(self::publicHeaderFor($evento));
+        header('Cache-Control: ' . (self::hasSession() ? self::PRIVATE : self::publicHeaderFor($evento)));
     }
 
-    /** Like send(), for race data (overlaydata.php). */
-    public static function sendRaceData(?Evento $evento): void
-    {
-        self::sendPublicUnlessSession(self::raceDataHeaderFor($evento));
-    }
-
-    /** Like send(), for a redirect to a clean URL. */
-    public static function sendForRedirect(): void
-    {
-        self::sendPublicUnlessSession(self::redirectHeader());
-    }
-
-    /** For pages that are only for judges: never cached. */
+    /** For an answer made with the forum session: never cached. src/bootstrap.php sends it for all of them. */
     public static function sendPrivate(): void
     {
         header('Cache-Control: ' . self::PRIVATE);
-    }
-
-    private static function sendPublicUnlessSession(string $public): void
-    {
-        header('Cache-Control: ' . (self::hasSession() ? self::PRIVATE : $public));
     }
 
     private static function isFinished(?Evento $evento): bool

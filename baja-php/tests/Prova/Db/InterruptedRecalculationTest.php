@@ -88,9 +88,10 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
     }
 
     /** @return array{int, string} exit status and everything it printed */
-    private function runTheMinuteCheck(): array
+    private function runTheMinuteCheck(?string $formulaEngine = null): array
     {
-        $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', dirname(__DIR__, 3) . '/scripts/notas-recalculo.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+        $environment = $formulaEngine === null ? null : ['FORMULA_ENGINE' => $formulaEngine] + getenv();
+        $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', dirname(__DIR__, 3) . '/scripts/notas-recalculo.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, null, $environment);
         $printed = (string)stream_get_contents($pipes[1]);
         fclose($pipes[1]);
         return [proc_close($process), $printed];
@@ -172,7 +173,8 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
 
     /**
      * NOR has a formula that kills PHP itself: a "? :" inside another without
-     * parentheses, which PHP 8 refuses to compile. The check says so and
+     * parentheses, which PHP 8 refuses to compile. Only eval() dies of it, so
+     * the check runs with FORMULA_ENGINE=eval here. The check says so and
      * fails, every minute; the log people read gets one line, not one per
      * minute. LAP, also interrupted, is finished all the same. Once NOR's
      * formula is right again, the next check finishes it too.
@@ -188,7 +190,7 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
         $this->aMinutePasses();
 
         foreach ([1, 2] as $minute) {
-            [$status, $printed] = $this->runTheMinuteCheck();
+            [$status, $printed] = $this->runTheMinuteCheck('eval');
             $this->assertSame(1, $status, "minute $minute: $printed");
             $this->assertStringContainsString(self::EVENT . '/NOR: ERRO', $printed);
         }

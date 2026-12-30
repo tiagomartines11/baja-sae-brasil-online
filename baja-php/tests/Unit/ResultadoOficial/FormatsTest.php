@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Unit\ResultadoOficial;
 
 use Baja\Api\Resultados\Endpoint;
+use Baja\Premiacao\PlainText;
 use Baja\ResultadoOficial\Item;
 use Baja\ResultadoOficial\ItemKind;
 use Baja\ResultadoOficial\Reader;
@@ -46,13 +47,22 @@ final class FormatsTest extends TestCase
         return match ($item->kind) {
             ItemKind::Table => ['with display' => Reader::table($item, true), 'without display' => Reader::table($item, false)],
             ItemKind::Bracket => ['bracket' => Reader::bracket($item)],
-            ItemKind::Awards => ['awards' => Reader::awards($item)],
+            ItemKind::Awards => ['awards' => self::withMarks(Reader::awards($item))],
             ItemKind::Race => [
                 'corrida.php' => Reader::race($item, self::NOW_MS),
                 'contagem_feed.php' => Reader::raceFeed($item, self::NOW_MS),
                 'contagem_feed.php, ritmo' => Reader::racePaceHistory($item, self::NOW_MS),
             ],
         };
+    }
+
+    /** JSON does not show which strings are PlainText: here each one is {"PlainText": "..."}. */
+    private static function withMarks(array $awards): array
+    {
+        array_walk_recursive($awards, static function (mixed &$value): void {
+            $value = $value instanceof PlainText ? ['PlainText' => (string) $value] : $value;
+        });
+        return $awards;
     }
 
     #[DataProvider('saved')]
@@ -75,6 +85,13 @@ final class FormatsTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         Reader::table(new Item(ItemKind::Table, '26BR_GER', 'Geral', Item::FORMAT + 1, '{}'), true);
+    }
+
+    public function testAwardsThatDoNotSayWhatIsPlainTextAreRefused(): void
+    {
+        $category = ['config' => [], 'headers' => ['Equipe'], 'rows' => [['Equipe' => '<b>']], 'teams' => [1], 'error' => null];
+        $this->expectException(RuntimeException::class);
+        Reader::awards(Item::of(ItemKind::Awards, '26BR_PRE', 'Premiação', ['categories' => [$category]]));
     }
 
     public function testATextIsReadOnlyAsWhatItIs(): void

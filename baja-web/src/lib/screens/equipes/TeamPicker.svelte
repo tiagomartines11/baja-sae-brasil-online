@@ -83,8 +83,9 @@
 		color: var(--ink);
 		font: 500 17px/24px var(--font-data);
 	}
+	/* Room for the longest message, so that it does not push the teams. */
 	.said {
-		min-height: 24px;
+		min-height: 96px;
 		color: var(--danger);
 		font: 600 15px/24px var(--font-data);
 	}

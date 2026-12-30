@@ -102,7 +102,7 @@ and [who came](#who-came-day-by-day), when HR asks for it after the round.
 | `voluntario.manage` | seeing and preparing the volunteers of a program or event, imports. It includes `voluntario.read` | platform_admin, program_manager, volunteer_manager, volunteer_hr |
 | `voluntario.read` | [seeing HR's pages, and changing nothing](#who-only-reads) | volunteer_reader, and everybody with `voluntario.manage` |
 | `voluntario.demand` | how many people an activity needs, and who is counted there | platform_admin, program_manager, volunteer_manager, volunteer_hr, and activity_leader on one activity and those below it |
-| `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, which forum account is whose, publishing a result | platform_admin, volunteer_hr |
+| `voluntario.approve` | the decisions: registrations, relations with teams, candidates, two records of one person, the e-mail of somebody with no forum account, publishing a result | platform_admin, volunteer_hr |
 | `voluntario.include_late` | [give a place to somebody who never signed up](#somebody-who-never-signed-up), together with `voluntario.manage` | platform_admin, volunteer_late_includer |
 | `voluntario.read_cpf` | one person's full CPF | platform_admin, volunteer_cpf_reader |
 | `voluntario.read_kitchen` | [the caterer's list](#the-kitchen): every food restriction with its number for each day, without people's names | platform_admin, volunteer_kitchen_reader |
@@ -122,7 +122,37 @@ only has a tie to BAJA. History also ties the person to the event where they
 worked. A rank, a seat or a credential is a tie to the program that owns the
 list it comes from: Juiz from BAJA's list is a tie to BAJA, not to BAJA_SU.
 A person with no tie at all is seen only by who holds
-the permission in every program.
+the permission in every program. One class answers this for every list, page and
+action, `AcessoPessoa`.
+
+A sign-up is a tie from the moment it is sent until it is withdrawn. A line of
+the history is one while it stands: not after it was annulled, or corrected to
+another event.
+
+### HR of a regional
+
+BAJA keeps one registration for each person, for the national event and the
+regionals. HR of a regional, for example of BAJA_SU, has the pages "Cadastros"
+and "Repetidos" too, about the people with a tie to that regional: they sent a
+sign-up to one of its events, or worked at one. When the tie ends, the regional
+no longer sees the person. What it decided stays in the record of changes.
+
+| HR of a regional | Only HR of BAJA |
+|---|---|
+| asks for information, approves and refuses a registration that waits. **It counts for all of Baja**, and the page says so before confirming | opens a decided registration again |
+| approves with the rank the education suggests, or the one the person already has | chooses a rank |
+| asks the person for the education when there is none on file ("Pedir a formação", with the text ready) | decides about whoever an [old spreadsheet](#registration-and-approval) suggests a rank for |
+| evaluates an answer about [teams](#relations-with-teams) | changes a standing, and reads why it was changed |
+| corrects the history of its own events, and reads the rest | corrects any line |
+| checks an identity or a new name, takes a photo away, corrects an old e-mail | |
+| sees two records that may be one person, and decides, when it reaches both | decides about the other pairs |
+
+Whoever an old spreadsheet suggests a rank for cannot be approved by a regional.
+HR of BAJA finds them in "Precisa de atenção", as "Espera o cargo, e um regional
+não pode decidir", once they sent their registration.
+
+Whoever only reads the volunteers of a regional sees the same people, and
+decides nothing.
 
 **E-mails and phones for a spreadsheet** need `voluntario.manage`, and who
 took them is written down in `pessoa_acesso_restrito`, one line for each person.
@@ -239,6 +269,8 @@ the CPFs are lost**: people have to give them again.
    | `1798773000` | which one, for "Outra atividade" | |
    | `1798773001` | which e-mail goes first, and whether the service runs | |
    | `1798773002` | the limit of e-mails in a day | |
+   | `1798775000` | the address on a record: who brought it, and its corrections | |
+   | `1798775100` | two records that wait for the person to say they are one | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -520,6 +552,7 @@ except the answer about [teams](#relations-with-teams).
 | the name changed after the identity was checked | compare the name before and after. The check stays until HR decides if it still holds |
 | a phone or an e-mail that does not work: none, one that cannot be right, or an address that refused our last message | ask the person for another one |
 | "this is wrong", about something in our history | correct it, or answer that it is right |
+| an old spreadsheet suggests a rank, and [a regional](#hr-of-a-regional) waits | choose the rank, and approve |
 
 **Never worked with us.** Before the first sign-up, a person adds an event they
 worked at, or ticks "Nunca participei". It is asked once.
@@ -614,7 +647,23 @@ written down in `pessoa_conta_mudanca`:
 | by itself | the forum made the account confirm its address, the account is not from before `contas_confirmadas_desde`, and exactly one person without an account has the same address, letter by letter |
 | a one-time link | they ask for it. It goes to the address on file, never to a new one |
 | "I am new" | a new person. If the name or the address looks like somebody's, HR gets the pair in `pessoa_duplicata` |
-| HR, by hand | with a reason, and `voluntario.approve`. Connecting and disconnecting delete the diet the person had kept for the next event, so that a mistake shows it to nobody |
+
+**HR connects no account, and takes none away.** Whoever has the account reads
+and changes that person's data, so the person does it, with a link sent to an
+address on file. For somebody the link does not reach, there are two ways:
+
+- **The address on file is old.** "Corrigir o e-mail", on the person's page,
+  puts another one in its place and sends it the link. It is for whoever has
+  `voluntario.approve`, asks for a reason, and works only while the person has no
+  account, at most 3 times in 24 hours. The old address gets the message
+  `email_corrigido`, which does not say the new one. Each correction is a row of
+  `pessoa_email_correcao`. Including somebody without a sign-up corrects a wrong
+  address with the same rules.
+- **The account is on the wrong person's record.** A platform administrator
+  [takes it off](#an-account-on-the-wrong-record), on the server.
+
+**At most 3 links in 24 hours** for one person, when somebody asks for them on the
+page. A new link cancels the ones before. The page always gives the same answer.
 
 **Nobody new before the program is ready.** While it has no `"cadastro"` in its
 JSON file, "I am new" is refused, and the pages say that registration has not
@@ -1361,17 +1410,18 @@ one and when, and never which.
 
 ## E-mails
 
-There are eleven, and their texts are in the JSON file:
+There are twelve, and their texts are in the JSON file:
 
 | Text | When it goes |
 |---|---|
 | `convite` | HR invites |
-| `link_conta` | somebody asks for the link that finds their old record |
+| `link_conta` | somebody asks for the link that finds their old record, or HR says that [two records are one person](#the-person-confirms) |
 | `conta_ligada` | an account was connected to a record |
 | `cadastro_novidade` | HR answered a registration |
 | `inscricao_recebida` | they signed up |
 | `lembrete` | an item is due soon |
 | `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |
+| `email_corrigido` | to the address that was on a record, when HR corrected it. It may be a stranger's, so it has no name and does not say the new address. Without this text no address can be corrected, and everything else works |
 | `resultado_selecionado` | the person has a place |
 | `resultado_publicado` | the result is out, for everybody else in the round |
 | `alocacao` | HR sent them their activities, or sent them again |
@@ -1537,7 +1587,7 @@ Every change leaves who, when and what. Where, depends on what changed.
 | registration, and its approval | `voluntario_cadastro_mudanca` |
 | the state of a candidacy | `voluntario_candidatura_mudanca` |
 | what they did at each event | `voluntario_historico` |
-| the forum account, the name, a photo HR removed | `pessoa_conta_mudanca`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
+| the forum account, an address HR corrected, the name, a photo HR removed | `pessoa_conta_mudanca`, `pessoa_email_correcao`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
 | ties to teams, and what HR decided | `pessoa_relacao_equipe`, `pessoa_relacao_avaliacao` |
 | who read a CPF or a sensitive answer | `pessoa_acesso_restrito` |
 | texts, and who accepted them | `voluntario_texto`, `voluntario_aceite` |
@@ -1560,7 +1610,9 @@ Every change leaves who, when and what. Where, depends on what changed.
 - what a person, or HR for them, changes on the profile, their days and
   preferences, and each time a form is sent. The answers sent before stay in
   `voluntario_envio`;
-- two records joined, or told apart, and what the retention deleted;
+- two records joined, or told apart, a pair that waits for the person
+  (`pessoa.pedir_uniao`) and one that HR gave up on (`pessoa.desistir_uniao`), and what
+  the retention deleted;
 - each search for somebody to include, and each link sent again;
 - each time somebody sees the caterer's list, or gives a food answer a name for
   the kitchen. Never the name.
@@ -1992,10 +2044,50 @@ the final states first. Importing sends no e-mail.
 
 Somebody who was imported may come back with another address and say "I am
 new". The system notices the same name, e-mail, CPF or forum username, and
-lists the pair. **It never joins them by itself.**
+lists the pair. **It never joins them by itself.** HR decides in "Repetidos" or
+with the command below, which has the same rules. Seeing the list needs
+`voluntario.manage`, and deciding needs `voluntario.approve`: joining somebody to
+an approved record approves them.
 
-Seeing the list needs `voluntario.manage`, and deciding needs
-`voluntario.approve`: joining somebody to an approved record approves them.
+A CPF counts as a sign also when the person only typed it. Then the page says,
+beside the sign, that nobody checked it.
+
+### The person confirms
+
+After a join, whoever has the account reads both records. So when the account
+would get to a record that it did not have, **the person confirms first**, with a
+link sent to an address of that record:
+
+| | What happens when HR says "same person" |
+|---|---|
+| neither record has an account | joined at once |
+| that account already proved an address of the other record | joined at once |
+| anything else | the link goes, and the pair waits |
+
+- **Proved** means that the account opened a link sent to that record, or that
+  it confirmed, since it was connected, the same address on its own record. It stops
+  counting when the account is taken off, or when the other record gets another
+  address.
+- The link is the e-mail `link_conta`, and only goes to an address that was
+  already on the other record, never to one that the account brought.
+- **While the pair waits** it stays on the list, with "Esperando a pessoa confirmar" and
+  the date. The records are still two: neither HR nor the person sees more than before.
+- **The person** opens the link, signed in with the account of the record that
+  stays, and presses "Sou eu". The two are joined then, as HR decided.
+- **HR may** send the link again, correct the address with "Corrigir o e-mail"
+  ([the same rules](#sign-up)), or give up: the link stops working, and
+  the pair goes back to the list. A record with no address gets one the same way.
+  At most 3 links in 24 hours for one address.
+- **The link has a term.** When it is over, the pair says so.
+- **If the person confirms before HR decides,** nothing is joined, and the page
+  tells them that HR will look. HR's decision then joins at once.
+- If something that stops a join appeared while the pair waited, such as a second
+  CPF, or whoever decided may not decide any more, the pair goes back to HR.
+
+Everything that stops a join is checked before the link goes, so nobody is asked
+to confirm what would be refused.
+
+### With the command
 
 1. Make the list. The file has personal data, so it goes to the folder of
    [Files and the container](#files-and-the-container):
@@ -2004,7 +2096,8 @@ Seeing the list needs `voluntario.manage`, and deciding needs
    docker compose exec baja-app php scripts/pessoa-duplicatas.php --autor=<your username> --detalhes=/tmp/vol/pares.csv
    ```
 
-   Expected: `12 par(es) para decidir.`, or `Nenhum par para você decidir.`
+   Expected: `12 par(es) para decidir.`, or `Nenhum par para você decidir.` In
+   the file, `espera desde` has a date when the pair waits for the person.
 2. Each pair has two rows, one for each record. Compare them and fill in
    `decisao` on **one** of the two:
 
@@ -2025,7 +2118,8 @@ Seeing the list needs `voluntario.manage`, and deciding needs
    ```
 
    It prints one line for each pair, with codes and no names. One that is
-   refused does not stop the others.
+   refused does not stop the others. When some of them wait for the person, the
+   last line says how many: `Dos feitos, 2 espera(m) a pessoa confirmar pelo link: só então os cadastros se juntam.`
 4. Delete the files.
 
 What a person can have only one of is settled when joining:
@@ -2036,6 +2130,9 @@ What a person can have only one of is settled when joining:
 - **Round:** if both signed up to the same round, the one with a place counts,
   or else the last one sent. The other is withdrawn, and the reason is written
   down. If both have a place, it is refused: withdraw one first.
+- **Answers kept for the next event** ("guardar para o próximo evento"), such as
+  the diet: the ones of both are deleted, and the result says so. The
+  person answers again at the next event.
 
 ### Undoing
 
@@ -2046,8 +2143,39 @@ docker compose exec baja-app php scripts/pessoa-duplicatas.php --autor=<your use
 The code is the one of the record that was joined to the other: step 3 printed
 it. Joining moves nothing, so each record has again what was its own. What does
 not come back by itself: a withdrawn sign-up, a deleted CPF, and a forum
-account that was let go (the person asks for a link on the sign-up page).
+account that was let go (the person asks for a link on the sign-up page), and
+the kept answers. To join the two again, the person confirms again.
 Anything written after the join stays on the record that stayed.
+
+## An account on the wrong record
+
+Somebody else's forum account is connected to a person's record. A platform
+administrator takes it off:
+
+```
+docker compose exec baja-app php scripts/pessoa-soltar-conta.php --autor=<your username>
+```
+
+It asks who on the terminal (CPF, e-mail or code of the **record**), and why. It
+only shows what would change. `--gravar` does it, all or nothing:
+
+- the account is off, and neither an equal address nor a link connects it to this
+  record again;
+- the addresses it brought are gone, and the one from before it is the main one
+  again;
+- the roles its login got through this person end, as leader of an activity or
+  for a place, and the command lists them. A role from anywhere else stays;
+- food and other sensitive answers are deleted, also what was kept for the next
+  event.
+
+**Then check the record with the right person:** name, phone, CPF, photo,
+education, teams, history and sign-ups. The other account may have changed them,
+and nobody can tell from here. They connect their own account with the link of
+"Já fui voluntário". If the command says that no address is left, HR writes one in
+"Corrigir o e-mail".
+
+An address saved before migration `PropelMigration_1798775000` counts as brought
+by the account when it was saved after the account connected.
 
 ## Giving a person a copy of their data
 
@@ -2439,8 +2567,8 @@ or the round, and the user, and ask what that user may do.
 | `analiseCadastros->listar(...)` | + `nome_mudou` and `apontamentos` (a number) in each item; + filters `contato`: `telefone_errado` (none, or one that cannot be right) or `email_errado` (none, or our last message to it was refused); `nome`: `mudou`; `historico`: `apontado` |
 | `analiseInscricoes->listar(...)` | + `fora_do_publico` in each item, and as a filter (`sim`). `resumo()` has how many, and `campanhas()` has `publico` and `publico_rotulo` |
 | `historicoProprio->responder(...)` | answers "this is wrong". For "it is right as it is": correcting the line answers by itself |
-| `historicoRh->opcoes($programa, $user)` | what to choose from: `eventos`, `atividades`, `certezas`, `resultados` |
-| `historicoRh->corrigir($historicoId, $dados, $motivo, $user): int` | corrects a line of ours. `$dados` has only what changes: `evento`, or `evento_texto` and `ano`; `atividade`; `dia`; `certeza`; `resultado`. `RespostasInvalidas` by field, or `motivo` |
+| `historicoRh->opcoes($programa, $user)` | what to choose from: `eventos`, `outro_evento` (one that is not in the list may be typed), `atividades`, `certezas`, `resultados` |
+| `historicoRh->corrigir($historicoId, $dados, $motivo, $user): int` | corrects a line of ours. [HR of a regional](#hr-of-a-regional): only of its own events. `$dados` has only what changes: `evento`, or `evento_texto` and `ano`; `atividade`; `dia`; `certeza`; `resultado`. `RespostasInvalidas` by field, or `motivo` |
 | `historicoRh->anular($historicoId, $motivo, $user)` | it did not happen |
 
 A line the person wrote (`da_pessoa`) is refused with `ESTADO`: it is theirs. One
@@ -2802,8 +2930,8 @@ needs `voluntario.read` ([who only reads](#who-only-reads)), preparing needs
 | suggested promotions | `analiseCadastros->promocoesSugeridas`, `promover` |
 | the standing in force today | `analiseCadastros->situacao($pessoaId, $programa, $user)`. The reason: `ficha->lerMotivoDaSituacao` |
 | from the people of a list to their registrations | `analiseCadastros->cadastrosDe($pessoaIds, $programa, $user)` |
-| connect a forum account by hand, or take it away | `contas->conectar`, `desconectar` |
-| two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
+| the address on file is old, and there is no account | `correcaoEmail->corrigir($pessoaId, $email, $motivo, $user, $programa)`. No service connects an account for HR |
+| two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar`. When `decidir` gives `espera`, nothing was joined yet: `confirmacao($par)` says how it is going, and there are `reenviar`, `corrigirEmail` and `desistir` |
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
 | the campaigns of a program | `analiseInscricoes->campanhas($programa, $user)` |
@@ -2941,8 +3069,9 @@ the same for everybody it is sent to. `versoes()` has the message of each versio
 
    With `avisar: true` they are also told what they will do. A message to them goes in
    `mensagens: [0 => '...']`, because somebody new has no number yet.
-3. **`reenviarLink($candidaturaId, $user, $email)`** sends another link. The e-mail
-   is only for one typed wrong, while nobody used that record.
+3. **`reenviarLink($candidaturaId, $user, $email, $motivo)`** sends another link. The
+   e-mail is only for one typed wrong. It corrects the record, with the rules of
+   `correcaoEmail->corrigir`.
 
 `RespostasInvalidas` has the wrong fields, all together: `nome`, `telefone`,
 `email`, `cpf`, `tem_vinculo` and `texto`. Never put what was typed in an address.
@@ -2987,7 +3116,7 @@ which keeps them from stopping each other. `BancoTest` and
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
-`17987500*`, `17987700*`, `1798771000`, `1798772000` and `17987730*`, and `baja-infra/mysql/init/15-*.sql` to `23-*.sql`.
+`17987500*`, `17987700*`, `1798771000`, `1798772000`, `17987730*` and `17987750*`, and `baja-infra/mysql/init/15-*.sql` to `26-*.sql`.
 (`1798772100` and `24-*.sql` only add a role, and no table.)
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.

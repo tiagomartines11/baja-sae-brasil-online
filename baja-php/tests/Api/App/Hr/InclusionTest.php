@@ -153,14 +153,20 @@ final class InclusionTest extends AllocationApiTestCase
         $this->assertSame(409, $this->find('cpf', $this->cpf)->status);
     }
 
-    /** The e-mail was typed wrong, so the link never arrived. HR writes the right address and sends another. For Ana, who signed up, there is no link. */
+    /** The e-mail was typed wrong, so the link never arrived. HR writes the right address, and why, and sends another. Gil, who may include people and does not decide, sends it again, and corrects no address. For Ana, who signed up, there is no link. */
     public function testAnotherLink(): void
     {
         $duda = self::byFirstName($this->saved()['board']['people'])['Duda']['id'];
         $this->enviarFila();
-        $send = fn(array $body): Answer => $this->manage($this->desk, 'round/allocation/include/link', ['round' => $this->rodada] + $body);
-        $this->assertSame(422, $send(['person' => $duda, 'email' => 'errado'])->status);
-        $this->assertSame(['sent' => true], $send(['person' => $duda, 'email' => 'certa@exemplo.invalid'])->body);
+        $send = fn(array $body, ?Caller $who = null): Answer => $this->manage($who ?? $this->desk, 'round/allocation/include/link', ['round' => $this->rodada] + $body);
+        $this->with('volunteer_manager', name: 'gil');
+        $gil = $this->with('volunteer_late_includer', name: 'gil');
+        $this->assertSame(['sent' => true], $send(['person' => $duda], $gil)->body);
+        $right = ['person' => $duda, 'email' => 'certa@exemplo.invalid', 'reason' => 'Digitado errado'];
+        $this->assertRefused(403, 'forbidden', $send($right, $gil));
+        $this->assertSame(['reason'], array_keys($send(['reason' => ''] + $right)->body['fields']));
+        $this->assertSame(['email'], array_keys($send(['email' => 'errado'] + $right)->body['fields']));
+        $this->assertSame(['sent' => true], $send($right)->body);
         $this->enviarFila();
         $this->assertContains('certa@exemplo.invalid', array_column($this->carteiro->enviados, 'para'));
         $this->assertSame(409, $send(['person' => $this->people['Ana']])->status);

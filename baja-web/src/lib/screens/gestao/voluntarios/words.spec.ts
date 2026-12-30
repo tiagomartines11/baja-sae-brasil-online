@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseEvent, comparedLine, eventState, factLine, historyLine, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, type RegistrationItem } from './words.ts';
+import { chooseEvent, comparedLine, eventState, factLine, historyLine, periodLine, problemOf, profileProblems, ranksOf, seatLine, standingLine, teamLine, toCheckLine, type RegistrationItem, linkLine, signsLine } from './words.ts';
 
 // The lines HR reads about a person. A wrong word here could decide against
 // somebody, so the unusual cases are the ones tested.
@@ -41,6 +41,14 @@ it('a tie to a team without an end is a tie today', () => {
 it('a standing says since when and until when', () => {
 	expect(standingLine({ state: 'regular', since: null, until: null, has_reason: false })).toBe('Regular');
 	expect(standingLine({ state: 'suspenso', since: '2026-05-01', until: '2027-05-01', has_reason: true })).toBe('Suspenso, desde 01/05/2026, até 01/05/2027');
+});
+
+it('without an education on file, HR chooses a rank, and HR of a regional asks the person', () => {
+	expect(toCheckLine('no_rank', { registrations_of: null })).toContain('Escolha um ao aprovar');
+	const regional = { registrations_of: { id: 'BAJA', name: 'Baja' } };
+	expect(toCheckLine('no_rank', regional)).toContain('Peça a ela antes de aprovar');
+	// What there is to check about anything else is the same for both.
+	expect(toCheckLine('name_changed', regional)).toBe(toCheckLine('name_changed', { registrations_of: null }));
 });
 
 it('before approving many, how many get each rank: the one they have, or else the one suggested', () => {
@@ -94,5 +102,26 @@ describe('which event a page opens on', () => {
 		expect(chooseEvent(events.slice(0, 1), null)?.id).toBe(9);
 		expect(chooseEvent(events, '9')?.id).toBe(9);
 		expect(chooseEvent(events, '99')).toBeUndefined();
+	});
+});
+
+describe('two records that may be one person', () => {
+	it('says when nobody checked the CPF that both have', () => {
+		expect(signsLine(['nome', 'cpf'], true)).toBe('mesmo nome, mesmo CPF (só digitado, ninguém conferiu)');
+		expect(signsLine(['nome', 'cpf'])).toBe('mesmo nome, mesmo CPF');
+		// Without the CPF among the signs there is nothing to say about it.
+		expect(signsLine(['nome'], true)).toBe('mesmo nome');
+	});
+
+	// While HR waits for the person, one line says what became of the link, and what to do.
+	it.each([
+		['no_address', null, 'O cadastro de Rita não tem e-mail'],
+		['queued', 'r@exemplo.invalid', 'O link vai para r@exemplo.invalid em instantes.'],
+		['sent', 'r@exemplo.invalid', 'O link foi para r@exemplo.invalid e vale até 03/01 às 10:00.'],
+		['not_sent', 'r@exemplo.invalid', 'Confira se o e-mail está certo.'],
+		['expired', 'r@exemplo.invalid', 'O link que foi para r@exemplo.invalid venceu. Mande outro.']
+	] as const)('the link is %s', (state, email, text) => {
+		const waiting = { since: '2099-01-01T10:00:00-03:00', by: 'rh', stays: 'abc', email, state, valid_until: state === 'sent' ? '2099-01-03T10:00:00-03:00' : null, both_have_accounts: false };
+		expect(linkLine(waiting, 'Rita')).toContain(text);
 	});
 });

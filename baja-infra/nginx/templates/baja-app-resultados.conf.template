@@ -4,11 +4,11 @@
 #
 #   /26BR/prova.php?id=26BR_GER  ->  //app.${BAJA_DOMAIN}/resultados?evt=26BR&r=26BR_GER
 #
-# What still answers here: the broadcast (overlay, contagem_feed), and the old
+# What still answers here: the broadcast's feed (contagem_feed), and the old
 # pages for a judge who sees past the spoilers, which the app cannot show.
 
-# Whether a page runs without the forum session (SKIP_AUTH=1, the page
-# Cloudflare caches) or with it (SKIP_AUTH=0, never cached). Only a
+# Whether a page is asked for by the public (1: it goes to the app) or by a
+# judge (0: PHP runs it with the forum session, never cached). Only a
 # baja_staff cookie of exactly STAFF_COOKIE_VALUE gets the session; no cookie,
 # or any other value, is the public. The cookie is given to judges by
 # baja-app (Baja\Auth\StaffCookie). See docs/results-caching.md.
@@ -141,22 +141,6 @@ server {
         fastcgi_param SITE_PROGRAMA $site_programa;
     }
 
-    # The pages that stay here, cached by Cloudflare (docs/results-caching.md
-    # lists them and what each sends). SKIP_AUTH comes from the map above:
-    # without the staff cookie the page never touches the forum session, so
-    # every visitor gets the same page. A page added here must call
-    # Baja\Site\CleanUrl::enforce() and Baja\Site\CachePolicy::send(), and be
-    # added to the Cloudflare rule in that doc.
-    location ~ ^/(overlay|overlaydata)\.php$ {
-        fastcgi_pass $backend_baja_app;
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME /var/www/html/resultados$fastcgi_script_name;
-        fastcgi_param PHP_VALUE "auto_prepend_file=/var/www/html/src/bootstrap.php";
-        fastcgi_param REDIRECT_EVENT $event_code;
-        fastcgi_param SITE_PROGRAMA $site_programa;
-        fastcgi_param SKIP_AUTH $baja_results_skip_auth;
-    }
-
     # The official clock, which is in the app now, whatever the event in front.
     location = /clock.php {
         add_header Cache-Control "no-cache" always;
@@ -201,7 +185,7 @@ server {
     }
 
     # Every other page, for judges too: torneio.php, which only the app has now,
-    # and the ones that are gone (mapa.php).
+    # and the ones that are gone (mapa.php, overlay.php).
     location ~ \.php$ {
         add_header Cache-Control "no-cache" always;
         return 302 //app.${BAJA_DOMAIN}/resultados$old_page_in_the_app;

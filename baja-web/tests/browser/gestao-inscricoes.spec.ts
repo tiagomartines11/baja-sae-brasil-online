@@ -134,12 +134,19 @@ test('how the event is going', async ({ page }, info) => {
 	await expect(page.getByLabel('Evento').locator('option:checked')).toHaveText(name);
 });
 
-test('two records of one person: side by side, and then one', async ({ page }, info) => {
+/*
+ * Rita is in an old spreadsheet, and came back with a forum account that never
+ * had that record. HR says that both are her, and she confirms it by the link
+ * sent to the old address. Until she does, there are two records.
+ */
+test('two records of one person: side by side, and one when she confirms', async ({ page, browser }, info) => {
 	const rita = `Rita Repetida de ${info.project.name}`;
 	await openAs(page, accountOf('rh', info), PAIRS);
 	await page.getByRole('link', { name: `${rita} e ${rita}` }).click();
 	await expect(page.getByText('Os dois têm: mesmo nome.')).toBeVisible();
+	const old = `rita-antiga-${info.project.name}@exemplo.invalid`;
 	await expect(page.getByRole('row', { name: /^E-mail/ })).toContainText(`${accountOf('repetida1', info)}@exemplo.invalid`);
+	await expect(page.getByRole('row', { name: /^E-mail/ })).toContainText(old);
 	// Each of the two has a phone, and a button that opens the conversation.
 	await expect(page.getByRole('row').filter({ hasText: 'Telefone' }).getByRole('link', { name: /^WhatsApp/ })).toHaveCount(2);
 	await page.getByRole('button', { name: 'É a mesma pessoa' }).click();
@@ -147,12 +154,40 @@ test('two records of one person: side by side, and then one', async ({ page }, i
 	await dialog.getByRole('button', { name: 'Juntar os dois' }).click();
 	await expect(dialog.getByRole('alert')).toHaveText('Escolha o cadastro que fica.');
 	await dialog.getByLabel(/O primeiro:/).check();
-	await dialog.getByRole('button', { name: 'Juntar os dois' }).click();
-	const done = page.getByRole('heading', { level: 1, name: 'Agora é uma pessoa só' });
-	await expect(done).toBeFocused();
+	await expect(dialog).toContainText(`mandamos para ${old}`);
+	await dialog.getByRole('button', { name: 'Pedir para a pessoa confirmar' }).click();
+	const waiting = page.getByRole('region', { name: 'Esperando a pessoa' });
+	await expect(waiting).toContainText(old);
+
+	// HR gives up, and asks again.
+	await waiting.getByRole('button', { name: 'Desistir de esperar' }).click();
+	await dialog.getByRole('button', { name: 'Desistir de esperar' }).click();
+	await expect(waiting).toHaveCount(0);
 	await page.getByRole('link', { name: 'Voltar para a lista' }).click();
+	const line = page.getByRole('listitem').filter({ hasText: rita });
+	await expect(line).toBeVisible();
+	await expect(line).not.toContainText('Esperando');
+	await line.getByRole('link').click();
+	await page.getByRole('button', { name: 'É a mesma pessoa' }).click();
+	await dialog.getByLabel(/O primeiro:/).check();
+	await dialog.getByRole('button', { name: 'Pedir para a pessoa confirmar' }).click();
+	await expect(waiting).toBeVisible();
+	await page.getByRole('link', { name: 'Voltar para a lista' }).click();
+	await expect(line).toContainText('Esperando a pessoa confirmar, desde');
+
+	// Rita opens what we sent to the old address, with the account she uses now.
+	const hers = await (await browser.newContext()).newPage();
+	await openAs(hers, accountOf('repetida1', info));
+	await hers.goto(`/voluntarios/entrar#${linksOf(info).joins}`);
+	await expect(hers.locator('main')).toContainText('Ela já tem um cadastro.');
+	await hers.getByRole('button', { name: 'Sou eu, continuar' }).click();
+	await expect(hers).toHaveURL(/\/voluntarios$/);
+	await hers.context().close();
+
+	await page.reload();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cadastros que podem ser da mesma pessoa');
-	await expect(page.getByRole('link', { name: rita })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: `Xênia Xará de ${info.project.name}` }).or(page.getByRole('link', { name: 'Igor de Teste' })).first()).toBeVisible();
+	await expect(line).toHaveCount(0);
 });
 
 test('two people with one name: a colleague decided first', async ({ page, browser }, info) => {
@@ -171,7 +206,7 @@ test('two people with one name: a colleague decided first', async ({ page, brows
 	await colleague.context().close();
 
 	// The two would have become one person against what the colleague saw.
-	await page.getByRole('dialog').getByRole('button', { name: 'Juntar os dois' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Pedir para a pessoa confirmar' }).click();
 	await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Alguém já decidiu sobre estes dois cadastros.');
 });
 

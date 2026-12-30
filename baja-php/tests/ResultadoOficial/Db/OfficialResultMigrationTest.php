@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * The three tables of the official results (PropelMigration_1799800000), there
  * and back, and the same from the file that makes a new developer's database
- * (36-resultado-oficial.sql), and in this database.
+ * (37-resultado-oficial.sql), and in this database.
  *
  * In a database made here and deleted afterwards. The real one is only read.
  */
@@ -90,7 +90,7 @@ final class OfficialResultMigrationTest extends TestCase
 
     public function testTheDevelopmentDatabaseIsTheSame(): void
     {
-        $file = dirname(__DIR__, 4) . '/baja-infra/mysql/init/36-resultado-oficial.sql';
+        $file = dirname(__DIR__, 4) . '/baja-infra/mysql/init/37-resultado-oficial.sql';
         if (!is_file($file)) {
             // The container only has baja-php; CI has the whole repository.
             $this->markTestSkipped('baja-infra is not here');

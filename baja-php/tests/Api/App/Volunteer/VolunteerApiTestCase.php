@@ -49,7 +49,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         foreach (['PHPBB_COOKIE_PREFIX' => 'fake', 'BAJA_DOMAIN' => 'baja.local', 'LISTEN_MODE' => 'listen-http', 'LOG_STDOUT' => 'false'] as $name => $value) {
             $this->ambiente($name, $value);
         }
-        $_COOKIE = ['fake_sid' => 'made-up-session-id'];
+        $_COOKIE = ['fake_sid' => md5('made-up-session-id')];
     }
 
     protected function tearDown(): void
@@ -229,7 +229,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         };
         $services = new Servicos($this->banco, $this->clock, $forum);
         VolunteerArea::useForTests(new VolunteerArea($services, 'ZZEXEMPLO'));
-        HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
+        HrArea::useForTests(new HrArea($services));
         $this->newRequest();
         Authorization::useServices($this->rbac);
         $uri = rtrim(preg_match('#^(profile|photo|session$|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');

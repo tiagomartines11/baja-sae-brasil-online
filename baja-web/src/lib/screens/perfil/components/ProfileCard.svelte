@@ -77,9 +77,11 @@
 	}
 	async function show(saved: Card) {
 		box.beforeChange();
+		const settled = box.holdBelow();
 		wasSaved = true;
 		onsaved(saved);
 		await close();
+		await settled();
 	}
 
 	let isConfirming = $state(false);

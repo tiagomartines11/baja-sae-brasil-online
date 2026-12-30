@@ -68,6 +68,10 @@ server {
         # has no /api/ prefix to detect.
         fastcgi_param BAJA_API_VHOST 1;
 
+        # Nothing here depends on who is logged in, so the forum session is not
+        # loaded, and the answers may be kept by a cache.
+        fastcgi_param SKIP_AUTH 1;
+
         # The rate limiter keys on REMOTE_ADDR. Blank these so a client cannot
         # smuggle its own forwarding headers into PHP and mint a fresh bucket
         # per request.

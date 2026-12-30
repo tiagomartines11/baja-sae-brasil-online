@@ -29,8 +29,8 @@ use PHPUnit\Framework\TestCase;
  * Input::solveFormula(). That used to run the formula with PHP's eval();
  * it now asks a "formula engine" (src/Baja/Formula/) and turns any error
  * into null. The setting FORMULA_ENGINE in baja-infra/.env picks the
- * engine. Unset, it is "eval": the same code as before, moved into
- * EvalEngine. See docs/formula-engine.md.
+ * engine. Unset, it is "safe": SafeEngine, which reads the formula itself.
+ * EvalEngine is the old code. See docs/formula-engine.md.
  *
  * Run only this file with:
  *     vendor/bin/phpunit tests/Unit/Formula/EngineSettingTest.php
@@ -43,19 +43,36 @@ final class EngineSettingTest extends TestCase
         Input::setFormulaEngine(null);
     }
 
-    /** Nothing set, or "eval" in any case: the site runs as it always has. */
-    public function testTheDefaultIsEval(): void
+    /** Nothing set, only spaces, or "safe" in any case: SafeEngine, and nothing to warn about. */
+    public function testTheDefaultIsSafe(): void
     {
-        $this->assertInstanceOf(EvalEngine::class, FormulaEngines::named(null));
-        $this->assertInstanceOf(EvalEngine::class, FormulaEngines::named(''));
-        $this->assertInstanceOf(EvalEngine::class, FormulaEngines::named(' EVAL '));
+        foreach ([null, '', '  ', 'safe', ' SAFE '] as $setting) {
+            [$engine, $warnings] = self::named($setting);
+            $this->assertInstanceOf(SafeEngine::class, $engine);
+            $this->assertSame([], $warnings);
+        }
     }
 
-    /** "safe" and "shadow" pick the other two engines. */
-    public function testSafeAndShadow(): void
+    /** eval() is used only when .env says "eval" or "shadow", and the log is told. */
+    public function testEvalAndShadowAreAskedForAndLogged(): void
     {
-        $this->assertInstanceOf(SafeEngine::class, FormulaEngines::named('safe'));
-        $this->assertInstanceOf(ShadowEngine::class, FormulaEngines::named('Shadow'));
+        [$engine, $warnings] = self::named(' EVAL ');
+        $this->assertInstanceOf(EvalEngine::class, $engine);
+        $this->assertSame(['FORMULA_ENGINE is eval: formulas run with eval(): eval'], $warnings);
+
+        [$engine, $warnings] = self::named('Shadow');
+        $this->assertInstanceOf(ShadowEngine::class, $engine);
+        $this->assertSame(['FORMULA_ENGINE is shadow: formulas run with eval(): shadow'], $warnings);
+    }
+
+    /** @return array{FormulaEngine, list<string>} the engine, and what the log would have */
+    private static function named(?string $setting): array
+    {
+        $warnings = [];
+        $engine = FormulaEngines::named($setting, function (string $message, array $context) use (&$warnings): void {
+            $warnings[] = $message . ': ' . $context['value'];
+        });
+        return [$engine, $warnings];
     }
 
     /**
@@ -69,7 +86,7 @@ final class EngineSettingTest extends TestCase
     {
         $heard = [];
         foreach (['eval', 'safe', 'shadow'] as $setting) {
-            Input::setFormulaEngine(FormulaEngines::named($setting));
+            Input::setFormulaEngine(self::named($setting)[0]);
             [$value, $errors] = FormulaErrors::during(fn() => [
                 Input::solveFormula(['X' => 1.5], "'<b>' + \$X"),
                 Input::solveFormula([], 'max([])'),
@@ -93,15 +110,12 @@ final class EngineSettingTest extends TestCase
     }
 
     /** A typo in .env is reported, and the site keeps the default rather than breaking. */
-    public function testAnUnknownSettingFallsBackToEvalAndSaysSo(): void
+    public function testAnUnknownSettingFallsBackToSafeAndSaysSo(): void
     {
-        $warnings = [];
-        $engine = FormulaEngines::named('saef', function (string $message, array $context) use (&$warnings): void {
-            $warnings[] = $message . ': ' . $context['value'];
-        });
+        [$engine, $warnings] = self::named('evall');
 
-        $this->assertInstanceOf(EvalEngine::class, $engine);
-        $this->assertSame(['Unknown FORMULA_ENGINE, using eval: saef'], $warnings);
+        $this->assertInstanceOf(SafeEngine::class, $engine);
+        $this->assertSame(['Unknown FORMULA_ENGINE, using safe: evall'], $warnings);
     }
 
     /** solveFormula() hands the variables and the formula to the engine, and returns its answer. */

@@ -26,6 +26,7 @@ export const REGRAS = {
   perfil_pede: 'O sistema pediu o que faltava no perfil de cada pessoa, e só isso',
   cpf_escondido: 'Do CPF a pessoa só vê o final, e nada diz se ele já é de outra pessoa',
   email_confirmado: 'Um e-mail novo no perfil só valeu depois que a pessoa abriu o link',
+  uniao_confirmada: 'Duas fichas da mesma pessoa só foram juntadas depois de ela abrir o link mandado à ficha antiga e dizer "Sou eu"',
   email_calado: 'Nada diz à pessoa que um e-mail já é de outra',
   continua_aprovado: 'Mudar o perfil não mudou a situação do cadastro',
   cpf_de_outro: 'O RH não conseguiu aprovar quem usou o CPF de outra pessoa',

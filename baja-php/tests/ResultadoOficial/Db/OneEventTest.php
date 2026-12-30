@@ -7,7 +7,10 @@ use Baja\Evento\EventDeletion;
 use Baja\Model\EquipeQuery;
 use Baja\Model\EventoQuery;
 use Baja\Model\Map\EquipeTableMap;
+use Baja\Model\PremiacaoQuery;
 use Baja\Model\UserQuery;
+use Baja\Premiacao\Renderer;
+use Baja\Premiacao\Resolver;
 use Baja\ResultadoOficial\DifferenceKind;
 use Baja\ResultadoOficial\EventCheck;
 use Baja\ResultadoOficial\FrozenView;
@@ -164,7 +167,13 @@ final class OneEventTest extends TestCase
         $this->sql("UPDATE input SET pontos = '{\"RELPTS\": 70}' WHERE evento_id = ? AND equipe_id = 3");
         // A nested ternary without parentheses: PHP 8 does not compile it.
         $this->sql("UPDATE prova SET params = REPLACE(params, 'ROUND(\$NOTA * 0.7, 2)', '1 ? 2 : 3 ? 4 : 5') WHERE evento_id = ?");
-        [$exit, $output] = $this->check();
+        // Only as PHP code: the safe engine, the default, refuses it and goes on.
+        putenv('FORMULA_ENGINE=eval');
+        try {
+            [$exit, $output] = $this->check();
+        } finally {
+            putenv('FORMULA_ENGINE');
+        }
         $this->assertSame(1, $exit, $output);
         $this->assertStringContainsString('Could not be checked to the end', $output);
         $this->assertStringContainsString('car 3, "Pontos": 49 -> 70', $output);
@@ -257,6 +266,38 @@ final class OneEventTest extends TestCase
         $this->assertStringContainsString('EQUIPE TESTE 1', $items[self::TABLE]->text);
         $this->assertStringNotContainsString('ONLY IN MEMORY', implode('', array_column($items, 'text')));
         $this->assertStringContainsString('EQUIPE TESTE 1', $items['premiacao/97AR_P']->text);
+    }
+
+    /** In JSON a team's name is a string like the cells that hold HTML. The page must still escape it. */
+    public function testATeamWhoseNameHasHtmlIsDrawnTheSameFromTheSavedText(): void
+    {
+        $this->sql("UPDATE equipe SET equipe = '<b>Equipe</b> & <script>1</script>', escola = '<i>Escola</i>', estado = '<u' WHERE evento_id = ? AND equipe_id = 2");
+        // The name under another header, and a score that is meant to be HTML.
+        $columns = ['pos' => 'Pontos', 'colunas' => [
+            ['val' => 'EquipeNum', 'header' => '#'],
+            ['val' => 'Equipe', 'header' => 'Nome'],
+            ['val' => '"<b>" . $RELPTS . "</b>"', 'header' => 'Nota'],
+            ['val' => '$RELPTS', 'header' => 'Pontos'],
+        ]];
+        $awards = ['categorias' => [
+            ['titulo' => 'Relatório', 'modo' => 'result_top', 'resultado_id' => '97AR_REL', 'top_n' => 2, 'mostrar' => ['Pos', '#', 'Nome', 'Escola', 'UF', 'Nota']],
+            ['titulo' => 'Escolhida', 'modo' => 'manual', 'manual_team_ids' => [2]],
+        ]];
+        $this->db->prepare('UPDATE resultado SET colunas = ? WHERE evento_id = ?')->execute([json_encode($columns), self::EVENT]);
+        $this->db->prepare('UPDATE premiacao SET categorias = ? WHERE evento_id = ?')->execute([json_encode($awards), self::EVENT]);
+        $saved = Reader::awards(FrozenView::of(static fn(): array => Picture::of(self::EVENT)->items)['premiacao/97AR_P']);
+        Resolver::forget();
+        $now = Resolver::resolve(PremiacaoQuery::create()->findPk('97AR_P'));
+        $this->assertEquals($now, $saved);
+        foreach (['screen', 'pdf'] as $variant) {
+            $html = Renderer::renderCategoryTables($saved, $variant);
+            $this->assertSame(Renderer::renderCategoryTables($now, $variant), $html);
+            // Once in each category.
+            $this->assertSame(2, substr_count($html, '<td>&lt;b&gt;Equipe&lt;/b&gt; &amp; &lt;script&gt;1&lt;/script&gt;</td>'), $html);
+            $this->assertStringContainsString('<td>&lt;i&gt;Escola&lt;/i&gt;</td>', $html);
+            $this->assertStringContainsString('<td><b>63</b></td>', $html);
+            $this->assertStringNotContainsString('<script>', $html);
+        }
     }
 
     public function testAJudgeWhoSavesMeanwhileDoesNotChangeTheCopy(): void

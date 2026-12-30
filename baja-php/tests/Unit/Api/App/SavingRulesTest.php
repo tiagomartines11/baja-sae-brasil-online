@@ -120,7 +120,7 @@ final class SavingRulesTest extends AppApiTestCase
     public function testATokenFromAnotherLoginIsRefused(): void
     {
         $old = SessionToken::current();
-        $_COOKIE['fake_sid'] = 'the-session-of-a-later-login';
+        $_COOKIE['fake_sid'] = md5('the-session-of-a-later-login');
         $this->assertNotSame($old, SessionToken::current());
         $this->assertRefused(403, 'csrf', $this->save(['HTTP_X_CSRF_TOKEN' => $old]));
     }

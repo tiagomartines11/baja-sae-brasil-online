@@ -184,8 +184,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$estourouPost) {
                     header('Content-Type: text/csv; charset=utf-8');
                     header('Content-Disposition: attachment; filename="'
                         . Pendencias::nomeArquivo(Token::isWellFormed($loteDoArquivo) ? $loteDoArquivo : $loteAlvo) . '"');
-                    // The file has people's documents in it.
-                    header('Cache-Control: no-store, private');
                     header('X-Robots-Tag: noindex, nofollow');
 
                     echo Pendencias::csv($revisao->naoProntas(), $planilha, $mapeamento);

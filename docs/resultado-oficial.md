@@ -28,6 +28,10 @@ another. The highest number is in force, and an older one never changes.
   the shown ones, for an event that has ended, so what "Spoilers" hides is in
   it. A race is what the lap counting's feed says, without the server's time.
   That time is added when it is read.
+- **An awards list also says which of its columns are plain text**
+  (`plain_text`, in each category): what a team registered, such as its name.
+  `Reader::awards` gives those cells back as `Baja\Premiacao\PlainText`, so the
+  page escapes them. The other cells may hold HTML from the formulas.
 - **Not saved:** the event's details, its menu, its cars and its configs.
 - **An event that has a version cannot be deleted** in the database.
   `Baja\Evento\EventDeletion` deletes the versions first: that is a test event

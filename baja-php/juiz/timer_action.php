@@ -15,7 +15,6 @@ use Propel\Runtime\Propel;
 const ACOES = ['iniciar', 'pausar', 'retomar', 'parar', 'proxima', 'anterior', 'ir_para', 'reiniciar_etapa'];
 
 header('Content-Type: application/json');
-header('Cache-Control: no-store');
 
 list($timer, $quem, $somenteLeitura) = TimerAcesso::resolver();
 if (!$timer) {

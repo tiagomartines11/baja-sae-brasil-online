@@ -12,7 +12,7 @@
  * (baja-infra/tests/app-stack/queues.sql).
  */
 import type { Browser, Locator, Page } from '@playwright/test';
-import { expect, logIn, test } from './fixtures';
+import { expect, logIn, slowServer, test } from './fixtures';
 
 const EVENT = '98FL';
 /** One of a team. */
@@ -178,6 +178,7 @@ test('a manager calls, waits at the door, corrects and undoes', async ({ page })
 	await logIn(page, MANAGER);
 	const id = await makeQueue(page);
 	await takeFor(page, id, 1, 2, 9);
+	await slowServer(page);
 	await page.goto(managerPage(id));
 
 	// Car 9 has a very long name, which must not make the page wider.
@@ -217,6 +218,7 @@ test('a manager calls, waits at the door, corrects and undoes', async ({ page })
 
 	// It came after all: put back in the line, from the list.
 	await page.getByLabel('Mostrar todas').check();
+	await expect(page.getByRole('region', { name: 'Senhas' }).getByRole('listitem').filter({ hasText: 'Capivara' })).toContainText('Ausente');
 	await button(page, 'Mudar a senha 2, carro 2').click();
 	await expect(page.getByRole('dialog')).toContainText('Agora: Ausente');
 	await page.getByRole('dialog').getByRole('button', { name: 'Devolver à fila' }).click();
@@ -229,6 +231,7 @@ test('a manager calls, waits at the door, corrects and undoes', async ({ page })
 test('a manager takes a number for a team, and gives a person access', async ({ page, browser }) => {
 	await logIn(page, MANAGER);
 	const id = await makeQueue(page);
+	await slowServer(page);
 	await page.goto(managerPage(id));
 	await expect(nextPanel(page)).toContainText('Ninguém na fila');
 	await expect(button(page, 'Tirar senha')).toBeEnabled();
@@ -278,6 +281,25 @@ test('when the other manager calls the car on the panel, no button changes under
 	expect(await nextPanel(other).boundingBox()).toEqual(panel);
 	await button(other, 'Mostrar a próxima').click();
 	await expect(button(other, 'Atender #2')).toBeEnabled();
+});
+
+test('a number changes while its window is open: the button to close it stays under the finger', async ({ page, browser }) => {
+	await logIn(page, MANAGER);
+	const id = await makeQueue(page);
+	await takeFor(page, id, 1, 2);
+	const other = await anotherPerson(browser, OTHER_MANAGER);
+	await Promise.all([page.goto(managerPage(id)), other.goto(managerPage(id))]);
+	await button(page, 'Mudar a senha 1, carro 1').click();
+	const dialog = page.getByRole('dialog');
+	const close = dialog.getByRole('button', { name: 'Fechar' });
+	const before = await close.boundingBox();
+
+	await button(other, 'Atender #1').click();
+
+	await expect(dialog).toContainText(`${OTHER_MANAGER} atendeu a senha 1`, NEWS);
+	expect(await close.boundingBox()).toEqual(before);
+	await dialog.getByRole('button', { name: 'Ver como está agora' }).click();
+	await expect(dialog).toContainText('Agora: Atendida');
 });
 
 test('two managers press at the same moment: one calls, the other reads who did', async ({ page, browser }) => {
@@ -334,6 +356,7 @@ test('the keyboard alone calls one car after the other', async ({ page }) => {
 	await logIn(page, MANAGER);
 	const id = await makeQueue(page);
 	await takeFor(page, id, 1, 2, 3);
+	await slowServer(page);
 	await page.goto(managerPage(id));
 	await expect(button(page, 'Atender #1')).toBeEnabled();
 	await tabTo(page, button(page, 'Atender #1'));

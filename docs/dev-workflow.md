@@ -122,7 +122,7 @@ Before requesting review:
       which results change and why. CI runs `--check` too. See
       [`results-snapshots.md`](results-snapshots.md).
 - [ ] If you touched the old results site (`baja-php/resultados/`),
-      `Template.php`, `src/Baja/Site/CachePolicy.php` / `CleanUrl.php`,
+      `Template.php`, `src/Baja/Site/CachePolicy.php`,
       `src/Baja/Auth/StaffCookie.php`, the session code in
       `src/bootstrap.php` / `src/Baja/Session.php`, or the resultados vhost,
       the results cache tests pass against a running stack:
@@ -132,9 +132,8 @@ Before requesting review:
       ```
 
       They check that an old results address leads to the app, that only a
-      judge's session sees past spoilers, never cached, and that a visitor
-      without the staff cookie always gets the same cacheable page and no
-      cookie. See
+      judge's session sees past spoilers, never cached, and that only judges
+      get the staff cookie. See
       [`results-caching.md`](results-caching.md), "Tests".
 - [ ] If you touched the public results API (`baja-php/api/resultados/`,
       `baja-php/src/Baja/Api/`) or anything the results-builder bullet
@@ -342,7 +341,8 @@ $COMPOSE up -d --no-deps --force-recreate baja-web
 
 ### Cloudflare
 
-Two cache rules (**Caching → Cache Rules**) belong to this host:
+Two cache rules (**Caching → Cache Rules**) belong to this host, and one to the
+judge site:
 
 1. **`App API`**: hostname equals `app.<domain>` and URI path starts with
    `/api/app/`. **Bypass cache.** The answers already say `private, no-store`.
@@ -351,6 +351,8 @@ Two cache rules (**Caching → Cache Rules**) belong to this host:
 2. **`App results API`**: hostname equals `app.<domain>` and URI path starts
    with `/api/resultados/`. The same settings as the `api.<domain>` rule in
    [`results-api.md`](results-api.md#cloudflare-cache-rule-after-deploy).
+3. **`Judge site: never cache`**: hostname equals `juiz.<domain>`. **Bypass
+   cache.** No page of the judge site is ever kept.
 
 Another program's results site has its API on its own address too, so it needs
 rule 2 for that address, in that domain's zone. It has no `/api/app/`.

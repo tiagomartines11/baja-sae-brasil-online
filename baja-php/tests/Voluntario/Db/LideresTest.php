@@ -67,6 +67,43 @@ final class LideresTest extends SelecaoDbTestCase
         $this->assertSame([$this->local('final')], array_keys($this->s->lideres->daRodada($this->rodada, $this->rh)));
     }
 
+    /**
+     * Leo's account leaves his record while he leads. Taking the lead away
+     * still ends the access of that login: the row of the leader remembers
+     * which role the appointment gave.
+     */
+    public function testTakingItAwayFromSomebodyWithNoAccountAnyMore(): void
+    {
+        $leo = $this->comConta('Leo Teste', 'zzrbac_leo');
+        $this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh);
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = NULL, user_id = NULL WHERE pessoa_id = ?', [$leo]);
+        $this->assertTrue($this->pode($this->login('zzrbac_leo'), 'projeto'));
+        $this->s->lideres->tirar($this->local('projeto'), $leo, $this->rh);
+        $this->assertFalse($this->pode($this->login('zzrbac_leo'), 'projeto'));
+    }
+
+    /** The record does not point at a login, and the role is from before the row remembered it. The number of the account says whose login it is. */
+    public function testTheLoginIsFoundByTheNumberOfTheAccount(): void
+    {
+        $leo = $this->comConta('Leo Teste', 'zzrbac_leo');
+        $this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh);
+        $this->banco->executar('UPDATE pessoa SET user_id = NULL WHERE pessoa_id = ?', [$leo]);
+        $this->banco->executar('UPDATE voluntario_atividade_lider SET grant_id = NULL');
+        $this->s->lideres->tirar($this->local('projeto'), $leo, $this->rh);
+        $this->assertFalse($this->pode($this->login('zzrbac_leo'), 'projeto'));
+    }
+
+    /** Leo has another account now, and HR appoints him again. The new login gets the access, and the old one loses it. */
+    public function testAppointingAgainWithAnotherAccount(): void
+    {
+        $leo = $this->comConta('Leo Teste', 'zzrbac_leo');
+        $this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh);
+        $this->forum[987654] = 'zzrbac_leo2';
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = 987654, user_id = NULL WHERE pessoa_id = ?', [$leo]);
+        $this->assertTrue($this->s->lideres->nomear($this->local('projeto'), $leo, $this->rh));
+        $this->assertSame([false, true], [$this->pode($this->login('zzrbac_leo'), 'projeto'), $this->pode($this->login('zzrbac_leo2'), 'projeto')]);
+    }
+
     /** The table of leaders only has who is one now. The record of every change has both days, with who did it; appointing somebody twice is one of them. */
     public function testTheRecordHasBoth(): void
     {
