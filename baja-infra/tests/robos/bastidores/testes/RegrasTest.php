@@ -35,6 +35,10 @@ final class RegrasTest extends ComBanco
     {
         $de = static fn(int $n): string => "(SELECT pessoa_id FROM pessoa_email WHERE email = 'robo-00$n@robos.invalid')";
         $cadastro = "(SELECT cadastro_id FROM (SELECT cadastro_id FROM voluntario_cadastro WHERE pessoa_id = {$de(1)}) x)";
+        // This many links to one new address of robo-001, whose number is in the key.
+        $links = static fn(int $n, int $quantos): string => "INSERT INTO pessoa_email_pendente (pessoa_id, email, criado_em) SELECT pessoa_id, 'novo-$n@robos.invalid', NOW() FROM pessoa_email WHERE email = 'robo-001@robos.invalid'; "
+            . "INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, pendente_id, estado, enviar_apos, criado_em) SELECT CONCAT('link:$n:', t.n), (SELECT MIN(modelo_id) FROM voluntario_email_modelo), p.pessoa_id, p.pendente_id, 'enviado', NOW(), NOW()"
+            . " FROM pessoa_email_pendente p JOIN (SELECT 1 AS n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4) t ON t.n <= $quantos WHERE p.email = 'novo-$n@robos.invalid'";
         $umaMudanca = "UPDATE voluntario_cadastro_mudanca SET %s WHERE para = 'aprovado' AND origem = 'rh' AND cadastro_id = $cadastro";
         return [
             'two presses made two people' => ["INSERT INTO pessoa_email (pessoa_id, email, principal, criado_em) SELECT pessoa_id, 'robo-001@robos.invalid', 0, NOW() FROM pessoa WHERE nome = 'Pessoa Extra'", 'um só cadastro', 'robo-001'],
@@ -57,6 +61,8 @@ final class RegrasTest extends ComBanco
             "approved with somebody else's CPF" => ["UPDATE pessoa SET cpf_situacao = 'em_conflito' WHERE pessoa_id = {$de(1)}", 'CPF não é de outra', 'robo-001'],
             'a state nobody wrote down' => ["UPDATE voluntario_cadastro SET estado = 'aprovado' WHERE pessoa_id = {$de(4)}", 'termina na situação de hoje', 'robo-004'],
             'the same e-mail twice' => ["INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, campanha_id, estado, enviar_apos, criado_em) SELECT CONCAT(chave, ':2'), modelo_id, pessoa_id, campanha_id, estado, enviar_apos, criado_em FROM voluntario_email WHERE chave LIKE 'convite:%'", 'uma vez só', 'robo-003'],
+            'four links to one address' => [$links(1, 4), '3 links no máximo', 'robo-001'],
+            'six links in a day, three to each address' => [$links(1, 3) . '; ' . $links(2, 3), '5 por dia no máximo', 'robo-001'],
             'an e-mail that was held' => ["UPDATE voluntario_email SET estado = 'bloqueado' WHERE chave LIKE 'convite:%'", 'ficou preso', 'robo-003'],
         ];
     }

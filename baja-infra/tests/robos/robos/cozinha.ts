@@ -26,6 +26,14 @@ const NOMES = [['Amendoim', 'Camarão'], ['amendoim']]
 interface Gente {
   people: { name: string; texts: { form: number; question: number; text: string; names: string[] }[] }[]
 }
+/** "Ver totais" of one item. Without the kitchen's role, "questions" is null when it is about food. */
+interface Totais {
+  answered: number
+  silent: number
+  unconfirmed: number | null
+  is_for_kitchen: boolean
+  questions: unknown[] | null
+}
 /** A volunteer who tries the address of the list. @returns the status of the answer */
 export type Curiosa = (p: Pessoa, caminho: string) => Promise<number>
 
@@ -85,6 +93,7 @@ export class Cozinha {
       for (const porta of [lista, gente, nome]) await fechada(doRh, 'RH sem o papel da cozinha', porta)
       this.#dizer('cozinha_fechada', 'RH sem o papel da cozinha: ver de que eventos há lista', (await this.#rodadas(doRh)).length === 0, 'mostra pelo menos um')
     }
+    await this.#totais()
     // The other way round: the numbers, and nothing with a name in it.
     for (const porta of [gente, nome]) await fechada(this.#cozinheiro, 'Cozinha', porta)
     const { status } = await this.#cozinheiro.pedir('Cozinha: tentar abrir o que não pode', 'GET', `manage/volunteers/round/allocation?prog=${r.cena.programa}&round=${r.id}`, undefined, [200, 403, 404])
@@ -94,6 +103,17 @@ export class Cozinha {
     if (pessoa !== undefined) {
       const veio = await curiosa(pessoa, lista[1])
       this.#dizer('cozinha_fechada', 'voluntário: abrir a lista da cozinha', veio === 403, `resposta ${veio}, e devia ser 403`, pessoa.conta)
+    }
+  }
+
+  /** What HR reads in "Pendências" about each item with questions. The shirts are the control: there the answers must be there. */
+  async #totais(): Promise<void> {
+    const r = this.#r
+    const { items } = await r.ler<{ items: { id: number; kind: string }[] }>('abrir as pendências', 'round/items')
+    for (const { id } of items.filter((i) => i.kind === 'perguntas')) {
+      const t = await r.ler<Totais>('ver os totais de um item', 'round/items/totals', `&item=${id}`)
+      const certo = t.is_for_kitchen ? t.questions === null && t.unconfirmed === null && t.answered + t.silent > 0 : t.questions !== null
+      this.#dizer('totais_sem_comida', 'ver os totais de um item', certo, t.is_for_kitchen ? 'veio o que as pessoas responderam sobre comida, ou não veio quantas são' : 'não vieram as respostas de um item que não é de comida')
     }
   }
 
@@ -131,7 +151,7 @@ export class Cozinha {
     return this.#r.robo(nome)?.conta ?? this.#r.uma.parar('RH: abrir a alocação', 'há alguém que não é robô')
   }
 
-  #dizer(regra: 'cozinha_certa' | 'cozinha_sem_nomes' | 'cozinha_fechada', passo: string, certo: boolean, detalhe: string, quem = '(cozinha)'): void {
+  #dizer(regra: 'cozinha_certa' | 'cozinha_sem_nomes' | 'cozinha_fechada' | 'totais_sem_comida', passo: string, certo: boolean, detalhe: string, quem = '(cozinha)'): void {
     this.#r.cena.diario.conferir(regra, quem, passo, certo, detalhe)
   }
 }
