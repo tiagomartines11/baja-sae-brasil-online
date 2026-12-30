@@ -117,6 +117,9 @@ final class Mensagens
                 break;
             case Modelos::CONFIRMAR_EMAIL:
                 $link = EmailsPessoa::criarLink($this->banco, $this->relogio->now(), (int) $linha['pendente_id']);
+                if ($link === null) {
+                    return 'sem_endereco';
+                }
                 $valores = ['link' => self::comSegredo(self::PAGINA_EMAIL, $link['segredo']), 'validade' => $link['expira_em']->format('d/m/Y H:i')];
                 break;
             case Modelos::INSCRICAO_RECEBIDA:
@@ -184,7 +187,7 @@ final class Mensagens
             $this->links->cancelar($mensagem['link_id']);
         }
         if ($mensagem['pendente_id'] !== null) {
-            $this->banco->executar('UPDATE pessoa_email_pendente SET token_hash = NULL, expira_em = NULL WHERE pendente_id = ?', [$mensagem['pendente_id']]);
+            EmailsPessoa::desfazerLink($this->banco, (int) $mensagem['pendente_id']);
         }
     }
 
