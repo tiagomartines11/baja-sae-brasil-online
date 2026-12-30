@@ -1652,9 +1652,10 @@ components:
           description: Those of the stored config; none of them blocks a save
           items: { $ref: '#/components/schemas/ConfigProblem' }
         preview:
-          description: Of the stored config. Null for a resultado and the menu
+          description: Of the stored config. Null for a bracket and the menu
           oneOf:
             - $ref: '#/components/schemas/ConfigPreview'
+            - $ref: '#/components/schemas/ConfigResultadoPreview'
             - { type: 'null' }
         backups:
           type: array
@@ -1787,9 +1788,10 @@ components:
             - $ref: '#/components/schemas/ConfigChanges'
             - { type: 'null' }
         preview:
-          description: 'With check, when asked for. Null while the text cannot be read'
+          description: 'With check, when asked for. Null while the text cannot be read, for a bracket and for the menu'
           oneOf:
             - $ref: '#/components/schemas/ConfigPreview'
+            - $ref: '#/components/schemas/ConfigResultadoPreview'
             - { type: 'null' }
         conflict:
           oneOf:
@@ -1815,7 +1817,7 @@ components:
             - { type: 'null' }
         recalculated: { type: boolean, description: False when it is saved and the points are still being worked out }
     ConfigPreviewAsked:
-      description: 'With check, of a prova: also answer "preview"'
+      description: 'With check: also answer "preview". What is in it is for a prova; {} for a resultado'
       oneOf:
         - type: object
           additionalProperties: false
@@ -1939,6 +1941,134 @@ components:
         failed: { type: array, items: { type: integer }, description: 'The formula broke, as in a division by zero' }
         unearned: { type: array, items: { type: integer }, description: 'Points for a car with nothing in what is compared. Only of "pontos"' }
         negative: { type: array, items: { type: integer }, description: 'Only of "pontos"' }
+    ConfigResultadoPreview:
+      type: object
+      additionalProperties: false
+      description: A resultado's config at work, with nothing stored
+      required: [table, names, formulas, uses, awards]
+      properties:
+        table:
+          description: >-
+            As the public API gives a resultado with display=1
+            (docs/results-api.md). Whoever is not in its "authorized_users"
+            sees what the public sees
+          $ref: '#/components/schemas/ConfigResultadoTable'
+        names:
+          type: array
+          description: What every formula can read before any column, without the "$"
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, help, provas]
+            properties:
+              name: { type: string }
+              help: { type: string, description: 'What it is, in Portuguese; "" when nothing says' }
+              provas: { type: array, items: { type: string }, description: 'Who gives it. Of several, the last one counts. None for what is of the team' }
+        formulas:
+          type: array
+          description: The columns each formula can read; a column comes over a name of a prova
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, columns]
+            properties:
+              path: { type: array, items: { type: string }, description: 'Where it is: ["colunas", "3", "val"], ["colunas", "3", "val", "0"] in a list, or ["tiebreak"]' }
+              columns: { type: array, items: { type: string } }
+        uses:
+          type: array
+          description: Who reads each column inside this resultado, in the order of the columns
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, formulas, ranking]
+            properties:
+              path: { type: array, items: { type: string } }
+              formulas:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [path, names]
+                  properties:
+                    path: { type: array, items: { type: string } }
+                    names: { type: array, items: { type: string } }
+              ranking: { type: boolean, description: 'The table is ranked by it' }
+        awards:
+          type: array
+          description: The awards that read this resultado
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, categories]
+            properties:
+              name: { type: [string, 'null'], description: Null for one this person may not open }
+              categories:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [title, headers, ranking]
+                  properties:
+                    title: { type: [string, 'null'] }
+                    headers: { type: array, items: { type: string }, description: The columns it reads by their title }
+                    ranking: { type: boolean, description: Whether it follows the ranking of the resultado }
+    ConfigResultadoTable:
+      type: object
+      additionalProperties: false
+      required: [event_id, resultado_id, name, provas, spoilers_active, prova_state, ranking, columns, rows]
+      properties:
+        event_id: { type: string }
+        resultado_id: { type: string, description: '"" for one that does not exist yet' }
+        name: { type: string }
+        provas: { type: array, items: { type: string } }
+        spoilers_active: { type: boolean, description: Whether something may be hidden from this person }
+        prova_state: { type: 'null' }
+        ranking:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [by, order]
+              properties:
+                by: { type: [string, integer] }
+                order: { enum: [asc, desc] }
+            - { type: 'null' }
+        columns:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [header, kind, ranking]
+            properties:
+              header: { description: As written; a text or a number. Null for none }
+              kind: { enum: [position, team_number, team, list, formula] }
+              ranking: { type: boolean }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [position, team, cells]
+            properties:
+              position: { type: [integer, 'null'] }
+              team:
+                type: object
+                additionalProperties: false
+                required: [number, name, school, state, disqualified]
+                properties:
+                  number: { type: [integer, 'null'] }
+                  name: { type: [string, 'null'] }
+                  school: { type: [string, 'null'] }
+                  state: { type: [string, 'null'] }
+                  disqualified: { type: boolean }
+              cells:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [raw, display]
+                  properties:
+                    raw: { description: 'A number, a text, a list of those, or null' }
+                    display: { description: 'What the page shows: a number, null, or a text that may have HTML. Never insert it as HTML' }
     ConfigUse:
       type: object
       additionalProperties: false
@@ -1984,7 +2114,7 @@ components:
       type: object
       additionalProperties: false
       description: What a save would change, compared with what is published now
-      required: [provas, resultados, unchanged, unsent]
+      required: [provas, resultados, unchanged, unsent, awards]
       properties:
         provas:
           type: array
@@ -2039,6 +2169,18 @@ components:
         unsent:
           type: [integer, 'null']
           description: Saves of this prova still waiting on judges' phones; null when it cannot be known now
+        awards:
+          type: array
+          description: The awards that read this resultado and lose something. Empty for a prova. No award is changed by a save
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, lost, categories, reranked]
+            properties:
+              name: { type: [string, 'null'], description: Null for one this person may not open }
+              lost: { type: array, items: { type: string }, description: Columns it reads that are no longer there }
+              categories: { type: integer, description: How many of its categories read one of them }
+              reranked: { type: integer, description: 'How many follow the ranking of this resultado, when that changes' }
     ConfigChangedValue:
       type: object
       additionalProperties: false

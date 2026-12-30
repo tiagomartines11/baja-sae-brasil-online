@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Api\App;
 
 use Baja\Api\Resultados\Query;
+use Baja\Configuracao\AwardUses;
 use Baja\Configuracao\Backups;
 use Baja\Configuracao\ConfigHistory;
 use Baja\Configuracao\ConfigKind;
@@ -14,6 +15,7 @@ use Baja\Configuracao\Draft;
 use Baja\Configuracao\Mark;
 use Baja\Configuracao\Problem;
 use Baja\Configuracao\ProvaPreview;
+use Baja\Configuracao\ResultadoPreview;
 use Baja\Configuracao\SaveResult;
 use Baja\Configuracao\StoredConfig;
 use Baja\Configuracao\WhatChanges;
@@ -129,7 +131,7 @@ final class ConfigEndpoints
     /** @return array<string, mixed> schema ConfigPage */
     private static function open(ConfigKind $kind, Request $request): array
     {
-        return self::page(self::stored($kind, $request));
+        return self::page(self::stored($kind, $request), $request);
     }
 
     private static function stored(ConfigKind $kind, Request $request): StoredConfig
@@ -148,7 +150,7 @@ final class ConfigEndpoints
     }
 
     /** @return array<string, mixed> schema ConfigPage */
-    private static function page(StoredConfig $stored): array
+    private static function page(StoredConfig $stored, Request $request): array
     {
         $config = $stored->config;
         // The database keeps the text in one line. The problems are of the text as it is shown.
@@ -159,7 +161,7 @@ final class ConfigEndpoints
             'event' => self::event($config->eventId),
             'event_provas' => $config->kind === ConfigKind::Resultado ? self::provas($config->eventId) : [],
             'problems' => self::problems(ConfigValidator::problems($shown, $config)),
-            'preview' => $config->kind === ConfigKind::Prova ? ProvaPreview::of($shown, null, null) : null,
+            'preview' => self::preview($shown, [], $request),
             'backups' => Backups::read($stored->backups)->all(),
             'history' => ConfigHistory::lines($config->kind, $config->eventId, $config->id),
             'changed_elsewhere' => ConfigHistory::changedElsewhere($stored),
@@ -197,17 +199,17 @@ final class ConfigEndpoints
         if ($body['action'] === 'check') {
             // Said now rather than after the admin has read what would change.
             return $body['version'] !== null && $body['version'] !== $stored->version
-                ? self::answer(SaveResult::CONFLICT, [], $stored)
+                ? self::answer(SaveResult::CONFLICT, [], $request, $stored)
                 : self::check($draft, $stored->config, $body, $request);
         }
         if ($body['action'] !== 'save') {
-            return self::backup($stored, $draft, $body);
+            return self::backup($stored, $draft, $body, $request);
         }
         if ($body['version'] === null) {
             throw ApiError::invalidFields(['version' => 'Valor inválido.']);
         }
         $result = self::unlessBusy(fn(): SaveResult => self::saver($request, $body)->save($draft, $body['version'], $body['restored']));
-        return self::result($result);
+        return self::result($result, $request);
     }
 
     /** @return array<string, mixed> schema ConfigAnswer */
@@ -229,7 +231,7 @@ final class ConfigEndpoints
         if ($body['action'] === 'check') {
             return self::check($draft, $source?->config, $body, $request);
         }
-        return self::result(self::saver($request, $body)->create($draft, $source));
+        return self::result(self::saver($request, $body)->create($draft, $source), $request);
     }
 
     /** What is being copied, from this event or another where the person may configure it. */
@@ -261,9 +263,35 @@ final class ConfigEndpoints
             $changes = WhatChanges::of($draft, (string) $user->getUsername(), static fn(string $provaId): bool => $provaId === $draft->id
                 || Authorization::can($user, Permission::PROVA_CONFIGURE, ScopeNode::prova($draft->eventId, $provaId)));
         }
-        $preview = $body['preview'] === null || $draft->kind !== ConfigKind::Prova ? null
-            : ProvaPreview::of($draft, $body['preview']['car'] ?? null, $body['preview']['values'] ?? null);
-        return self::answer('checked', $problems, changes: $changes, preview: $preview);
+        if ($changes !== null) {
+            $changes['awards'] = $draft->kind !== ConfigKind::Resultado || $baseline?->id !== $draft->id ? []
+                : AwardUses::changedBy($draft, $baseline, self::awards($draft, $request));
+        }
+        $preview = $body['preview'] === null ? null : self::preview($draft, $body['preview'], $request);
+        return self::answer('checked', $problems, $request, changes: $changes, preview: $preview);
+    }
+
+    /**
+     * What the editor shows next to the text; null for the menu.
+     *
+     * @param array{car?: ?int, values?: ?array<string, mixed>} $asked for a prova
+     * @return ?array<string, mixed> schema ConfigPreview, or ConfigResultadoPreview
+     */
+    private static function preview(Draft $draft, array $asked, Request $request): ?array
+    {
+        return match ($draft->kind) {
+            ConfigKind::Prova => ProvaPreview::of($draft, $asked['car'] ?? null, $asked['values'] ?? null),
+            ConfigKind::Resultado => ResultadoPreview::of($draft, (string) $request->caller()->user->getUsername(), self::awards($draft, $request)),
+            ConfigKind::Menu => null,
+        };
+    }
+
+    /** Those that read a resultado. As juiz/premiacoes.php: a draft is for whoever manages the awards. @return list<array<string, mixed>> */
+    private static function awards(Draft $draft, Request $request): array
+    {
+        $may = static fn(Permission $permission): bool => Authorization::can($request->caller()->user, $permission, ScopeNode::evento($draft->eventId));
+        return AwardUses::of($draft->eventId, $draft->id, static fn(bool $isPublished): bool => $may(Permission::PREMIACAO_VIEW)
+            && ($isPublished || $may(Permission::PREMIACAO_MANAGE)));
     }
 
     /**
@@ -283,7 +311,7 @@ final class ConfigEndpoints
     }
 
     /** @param array<string, mixed> $body */
-    private static function backup(StoredConfig $stored, Draft $draft, array $body): array
+    private static function backup(StoredConfig $stored, Draft $draft, array $body, Request $request): array
     {
         $name = trim((string) $body['backup']);
         if (!Backups::isName($name)) {
@@ -291,12 +319,12 @@ final class ConfigEndpoints
         }
         $config = $stored->config;
         if ($body['action'] === 'keep_backup' && ($draft->json->error !== null || $draft->json->isBlank())) {
-            return self::answer(SaveResult::REFUSED, ConfigValidator::problems($draft, null));
+            return self::answer(SaveResult::REFUSED, ConfigValidator::problems($draft, null), $request);
         }
         ConfigSaver::changeBackups($config->kind, $config->eventId, $config->id, static fn(Backups $backups): Backups => $body['action'] === 'keep_backup'
             ? $backups->with($name, $draft->json->text)
             : $backups->without($name));
-        return self::answer(SaveResult::SAVED, [], ConfigStore::read($config->kind, $config->eventId, $config->id));
+        return self::answer(SaveResult::SAVED, [], $request, ConfigStore::read($config->kind, $config->eventId, $config->id));
     }
 
     private static function saver(Request $request, array $body): ConfigSaver
@@ -314,9 +342,9 @@ final class ConfigEndpoints
     }
 
     /** @return array<string, mixed> schema ConfigAnswer */
-    private static function result(SaveResult $result): array
+    private static function result(SaveResult $result, Request $request): array
     {
-        return self::answer($result->status, $result->problems, $result->stored, recalculated: $result->recalculated);
+        return self::answer($result->status, $result->problems, $request, $result->stored, recalculated: $result->recalculated);
     }
 
     /**
@@ -324,7 +352,7 @@ final class ConfigEndpoints
      * @param ?StoredConfig $stored what is stored now, when the app has to show it
      * @return array<string, mixed> schema ConfigAnswer
      */
-    private static function answer(string $result, array $problems, ?StoredConfig $stored = null, ?array $changes = null, bool $recalculated = true, ?array $preview = null): array
+    private static function answer(string $result, array $problems, Request $request, ?StoredConfig $stored = null, ?array $changes = null, bool $recalculated = true, ?array $preview = null): array
     {
         $conflict = null;
         if ($result === SaveResult::CONFLICT) {
@@ -337,7 +365,7 @@ final class ConfigEndpoints
             'changes' => $changes,
             'preview' => $preview,
             'conflict' => $conflict,
-            'page' => in_array($result, [SaveResult::SAVED, SaveResult::UNCHANGED], true) ? self::page($stored) : null,
+            'page' => in_array($result, [SaveResult::SAVED, SaveResult::UNCHANGED], true) ? self::page($stored, $request) : null,
             'recalculated' => $recalculated,
         ];
     }

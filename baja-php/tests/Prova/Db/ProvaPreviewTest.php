@@ -179,15 +179,6 @@ final class ProvaPreviewTest extends ConfigWorldTestCase
         }
     }
 
-    /** The resultados and the menu have no judge's form. */
-    public function testOnlyAProvaHasAPreview(): void
-    {
-        $page = $this->open('resultado', 'GER');
-
-        $this->assertNull($page['preview']);
-        $this->assertNull($this->press('check', $page, ['preview' => ['car' => 1]])['preview']);
-    }
-
     // --- Help for whoever writes a formula by hand -------------------------------------------
 
     /** Checks NOR with another formula for its points. @return array{array, array} the problems of that formula, and its results */
