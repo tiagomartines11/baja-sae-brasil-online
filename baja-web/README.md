@@ -180,9 +180,11 @@ The `.ts` files and `ColumnSortHeader.svelte` are in `src/lib/components/`, and
 - **A row that was changed stays where it is** until the person sorts again, or
   asks for the list again. A new one goes to the end.
 - **A table that does not sort needs a very good reason,** and says it in the
-  comment at the top of its file. There are two: `PairScreen.svelte`, and the list of
+  comment at the top of its file. There are three: `PairScreen.svelte`, the list of
   fields in the prova editor (`FieldList.svelte`, BAJAAPP-35), whose order is the
-  judge's form and is changed with the arrows.
+  judge's form, and the list of columns in the resultado editor
+  (`ColumnList.svelte`), whose order is the page's. In these two the order is what
+  is being edited, with the arrows.
 
 The results (`ResultsTable.svelte`) sort in their own, older way: "Pos." is the
 way back to the official order.
