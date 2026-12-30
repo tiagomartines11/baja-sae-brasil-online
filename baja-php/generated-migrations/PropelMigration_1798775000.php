@@ -68,11 +68,11 @@ CREATE TABLE IF NOT EXISTS `pessoa_email_correcao` (
 UPDATE `voluntario_atividade_lider` l
 JOIN `pessoa` p ON p.`pessoa_id` = l.`pessoa_id`
 JOIN (
-    SELECT g.`user_id`, g.`scope_id`, MAX(g.`grant_id`) AS `grant_id`
+    SELECT g.`user_id`, CAST(g.`scope_id` AS UNSIGNED) AS `atividade_id`, MAX(g.`grant_id`) AS `grant_id`
     FROM `user_role` g JOIN `role` r ON r.`role_id` = g.`role_id`
     WHERE r.`code` = 'activity_leader' AND g.`scope_type` = 'atividade' AND g.`revoked_at` IS NULL
-    GROUP BY g.`user_id`, g.`scope_id`
-) dado ON dado.`user_id` = p.`user_id` AND dado.`scope_id` = CAST(l.`atividade_id` AS CHAR)
+    GROUP BY g.`user_id`, CAST(g.`scope_id` AS UNSIGNED)
+) dado ON dado.`user_id` = p.`user_id` AND dado.`atividade_id` = l.`atividade_id`
 SET l.`grant_id` = dado.`grant_id`;
 
 UPDATE `pessoa_email` e
