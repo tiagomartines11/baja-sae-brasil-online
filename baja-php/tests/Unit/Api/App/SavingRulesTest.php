@@ -166,13 +166,19 @@ final class SavingRulesTest extends AppApiTestCase
     /** @return array<string, array{string}> */
     public static function badBodies(): array
     {
-        return ['empty' => [''], 'cut short' => ['{"value":'], 'a list' => ['[1,2]'], 'a number' => ['7'], 'null' => ['null']];
+        return ['empty' => [''], 'cut short' => ['{"value":'], 'a list after a space' => [' [1,2]'], 'a list' => ['[1,2]'], 'a number' => ['7'], 'null' => ['null']];
     }
 
     /** An empty object is a good body: logging out sends one. */
     public function testAnEmptyObjectIsAccepted(): void
     {
         $this->assertSame([], $this->save(body: '{}')->body['saved']);
+    }
+
+    /** Spaces and line ends before the object are JSON too. */
+    public function testSpaceBeforeTheObjectIsAccepted(): void
+    {
+        $this->assertSame(['value' => 7], $this->save(body: " \r\n\t{\"value\":7}")->body['saved']);
     }
 
     /** All of the above right, and still no: the person has no permission at that place. */

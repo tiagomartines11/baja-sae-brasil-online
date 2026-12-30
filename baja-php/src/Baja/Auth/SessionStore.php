@@ -33,6 +33,16 @@ class SessionStore
     // rotation logic via the _u check in PhpbbSessionShim.
     private const SESSION_MAX_AGE_SECONDS = 86400;
 
+    // How long a session may be answered from our copy, without asking the
+    // forum. The forum deletes the session when it bans or deactivates an
+    // account, or the password changes, and this is how long we take to
+    // notice. SESSION_CACHE_TTL_SECONDS can make it shorter, not longer.
+    private const LONGEST_COPY_SECONDS = 60;
+
+    // phpBB's user_type of an account in use: normal, and founder. The others
+    // are deactivated accounts and robots.
+    private const ACTIVE_TYPES = '0, 3';
+
     private array $config;
     private ?PDO $pdo = null;
     private ?\Redis $redis = null;
@@ -68,6 +78,7 @@ class SessionStore
                  FROM phpbb_sessions s
                  JOIN phpbb_users u ON u.user_id = s.session_user_id
                  WHERE s.session_id = :sid
+                   AND u.user_type IN (' . self::ACTIVE_TYPES . ')
                    AND s.session_time > UNIX_TIMESTAMP() - :max_age
                  LIMIT 1'
             );
@@ -249,7 +260,7 @@ class SessionStore
         try {
             $r->setex(
                 self::CACHE_KEY_PREFIX . $sid,
-                (int)$this->config['SESSION_CACHE_TTL_SECONDS'],
+                min(self::LONGEST_COPY_SECONDS, (int)$this->config['SESSION_CACHE_TTL_SECONDS']),
                 json_encode($data, JSON_THROW_ON_ERROR)
             );
         } catch (\Throwable $e) {

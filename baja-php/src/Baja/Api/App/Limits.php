@@ -22,7 +22,8 @@ final class Limits
     private const WINDOW_SECONDS = 60;
 
     /**
-     * Per address, everything together, before the session is looked up.
+     * Per address, every request with a session cookie, real or made up,
+     * before the session is looked up.
      * A hundred judges at a venue making 12 requests a minute are 1200: the
      * ceiling has to stay well above that.
      */
@@ -57,7 +58,7 @@ final class Limits
         return new self(RateLimiter::hit(...));
     }
 
-    /** Before the session. */
+    /** Before the session, for a request that has a session cookie. */
     public function countAddress(string $address): void
     {
         $this->count('address:' . $address, self::ADDRESS_CEILING);

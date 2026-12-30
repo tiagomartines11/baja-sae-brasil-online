@@ -123,6 +123,8 @@ class RateLimiter
      * restores the client from CF-Connecting-IP; in dev the peer address is
      * already the client. See baja-infra/nginx/templates/baja-app-api.conf.template.
      *
+     * An IPv6 address counts by its /64 (ClientAddress).
+     *
      * When the API gets keys, the key will replace the IP here, so a client
      * is limited per key rather than per address (an event venue puts
      * hundreds of phones behind one IP).
@@ -131,7 +133,7 @@ class RateLimiter
      */
     public static function clientIdentifier(array $server): string
     {
-        return (string)($server['REMOTE_ADDR'] ?? 'unknown');
+        return ClientAddress::toCount((string)($server['REMOTE_ADDR'] ?? 'unknown'));
     }
 
     /**
