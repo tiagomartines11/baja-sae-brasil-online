@@ -19,6 +19,11 @@ use Baja\Rbac\Clock;
  * So 2000 invitations on the eve of an event never take the place of the
  * notice to somebody whose activity changed.
  *
+ * CONFIRMATIONS OF AN ADDRESS HAVE A SMALL SHARE. They go to whatever address
+ * somebody typed on a page, so they are the only ones whose number is not
+ * ours to decide. At most 100 a day, and none of the last 300. The others
+ * wait, and everything else goes on.
+ *
  * It counts only what this queue sent. The forums and the certificates may
  * use the same account, so VOLUNTARIO_EMAIL_POR_DIA stays below its limit.
  */
@@ -29,6 +34,7 @@ final class CotaDiaria
     /** Only the urgent ones may. */
     public const RESERVA = 'reserva';
     private const PARA_URGENTES = 300;
+    private const CONFIRMACOES = 100;
 
     public function __construct(private Banco $banco, private Clock $relogio)
     {
@@ -52,12 +58,24 @@ final class CotaDiaria
         };
     }
 
-    /** With the ones that may have gone: the relay may have counted them. */
-    private function enviados(): int
+    /** The same for the confirmation of an address, which has less than the others. */
+    public function permiteConfirmacao(int $porDia): bool
+    {
+        // On a server with a low number a day, a tenth of it, and at least one.
+        $parte = max(1, min(self::CONFIRMACOES, intdiv($porDia, 10)));
+        return $this->situacao($porDia) === null && $this->enviados('AND pendente_id IS NOT NULL') < $parte;
+    }
+
+    /**
+     * With the ones that may have gone: the relay may have counted them.
+     *
+     * @param string $quais SQL written here, never from outside: only these messages
+     */
+    private function enviados(string $quais = ''): int
     {
         $desde = $this->relogio->now()->modify('-24 hours')->format('Y-m-d H:i:s');
         return (int) $this->banco->valor(
-            "SELECT (SELECT COUNT(*) FROM voluntario_email WHERE enviado_em > ?) + (SELECT COUNT(*) FROM voluntario_email WHERE estado = 'incerto' AND enviar_apos > ?)",
+            "SELECT (SELECT COUNT(*) FROM voluntario_email WHERE enviado_em > ? $quais) + (SELECT COUNT(*) FROM voluntario_email WHERE estado = 'incerto' AND enviar_apos > ? $quais)",
             [$desde, $desde]
         );
     }

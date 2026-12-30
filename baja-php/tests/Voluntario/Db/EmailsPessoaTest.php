@@ -137,6 +137,75 @@ final class EmailsPessoaTest extends InscricaoDbTestCase
         $this->assertSame(['mais-um@exemplo.invalid'], $this->banco->coluna('SELECT email FROM pessoa_email_pendente'), 'What nobody proved is deleted: it may be a stranger\'s.');
     }
 
+    /**
+     * What is counted is MESSAGES, because each one arrives in somebody's
+     * mailbox. Ana asks for the link again and again, always more than 15
+     * minutes apart (sooner than that, it is the same message):
+     *
+     *   - one address gets three, and no more, on any day;
+     *   - Ana gets five a day, for all her addresses together.
+     */
+    public function testMessagesAreCountedAndNotAddresses(): void
+    {
+        $this->clock->moveTo('2099-01-10 10:00:00');
+        $daqui = function (string $tempo): void {
+            $this->clock->moveTo($this->clock->now()->modify($tempo)->format('Y-m-d H:i:s'));
+        };
+        foreach (range(1, 3) as $vez) {
+            $this->pedir('um@exemplo.invalid');
+            $this->pedir('um@exemplo.invalid'); // Clicked twice: one message.
+            $this->enviarFila();
+            $daqui('+20 minutes');
+        }
+        $this->assertStringContainsString('caixa de spam', $this->recusa(Recusado::ESTADO, fn() => $this->pedir('um@exemplo.invalid'))->getMessage());
+        // Cancelling it does not begin the count again.
+        $this->s->emailsPessoa->cancelar($this->ana, 'um@exemplo.invalid');
+        $this->recusa(Recusado::ESTADO, fn() => $this->pedir('um@exemplo.invalid'));
+
+        // Two more today, to another address, and those were the five.
+        $this->pedir('dois@exemplo.invalid');
+        $daqui('+20 minutes');
+        $this->pedir('dois@exemplo.invalid');
+        $daqui('+20 minutes');
+        $this->assertStringContainsString('amanhã', $this->recusa(Recusado::ESTADO, fn() => $this->pedir('tres@exemplo.invalid'))->getMessage());
+        $this->recusa(Recusado::ESTADO, fn() => $this->pedir('dois@exemplo.invalid'));
+        $this->assertSame(0, $this->quantas('pessoa_email_pendente', "email = 'tres@exemplo.invalid'"), 'What was refused left nothing behind.');
+
+        // The next day she may ask again. The first address already had its three.
+        $daqui('+1 day');
+        $this->pedir('tres@exemplo.invalid');
+        $this->pedir('dois@exemplo.invalid');
+        $this->recusa(Recusado::ESTADO, fn() => $this->pedir('um@exemplo.invalid'));
+        $this->enviarFila();
+        $this->assertSame(3, count(array_filter($this->carteiro->enviados, static fn(array $c) => $c['para'] === 'um@exemplo.invalid')));
+    }
+
+    /**
+     * What nobody proved is deleted after a week, and its messages with it.
+     * An address she asked for a week ago, and for which she got messages
+     * today, stays one more day, so that today's messages are still counted.
+     */
+    public function testDeletingAnOldOneDoesNotForgetTodaysMessages(): void
+    {
+        $this->pedir('antigo@exemplo.invalid');
+        $this->clock->moveTo('2099-01-18 10:00:00');
+        $this->banco->executar("UPDATE pessoa_email_pendente SET expira_em = '2099-01-19 10:00:00'"); // Its link still works, so it was not deleted yet.
+        foreach (['10:00:00', '10:20:00'] as $hora) {
+            $this->clock->moveTo("2099-01-18 $hora");
+            $this->pedir('antigo@exemplo.invalid');
+        }
+        $this->s->emailsPessoa->cancelar($this->ana, 'antigo@exemplo.invalid');
+        $this->clock->moveTo('2099-01-18 11:00:00');
+        foreach (range(1, 3) as $n) {
+            $this->pedir("n$n@exemplo.invalid");
+        }
+        $this->recusa(Recusado::ESTADO, fn() => $this->pedir('n4@exemplo.invalid'));
+
+        $this->clock->moveTo('2099-01-19 11:00:01');
+        $this->pedir('n4@exemplo.invalid');
+        $this->assertSame(0, $this->quantas('pessoa_email_pendente', "email = 'antigo@exemplo.invalid'"));
+    }
+
     /** The mail server refused it for now. It is tried again, with another secret, and only that one works. */
     public function testARefusedDelivery(): void
     {
