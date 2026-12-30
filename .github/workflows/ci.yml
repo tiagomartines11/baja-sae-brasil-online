@@ -57,10 +57,14 @@ jobs:
 
   # The app on the real stack: forum, PHP, database, nginx and a real browser.
   # The forum is built from this checkout, whatever phpBB version it pins.
-  app-stack:
-    name: App on the full stack (API and browser)
+  #
+  # Three jobs side by side, each with a stack of its own, because one after
+  # the other they took up to 40 minutes: this one, and one for each device in
+  # app-browser. A new step goes in the one that has less to do.
+  app-api:
+    name: App on the full stack (API and e-mails)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -82,19 +86,11 @@ jobs:
 
       # The lap counting against the real database, Redis and web server
       # (docs/contagem.md, "Tests"): uploads, publishing, the review page's
-      # decisions, race control, who may open what. About two and a half
-      # minutes. Without --fail-on-skipped: four tests need a REMOTE_KEY in
+      # decisions, race control, who may open what. Less than a minute.
+      # Without --fail-on-skipped: four tests need a REMOTE_KEY in
       # the web server, which this stack has not. The output lists them.
       - name: PHPUnit (lap counting, database)
         run: baja-infra/tests/app-stack/stack.sh contagem-db
-
-      # The browser container writes its reports here as the runner's user.
-      - name: Install the app's test tools
-        working-directory: baja-web
-        run: npm ci --ignore-scripts
-
-      - name: Browser tests (phone and desktop)
-        run: baja-infra/tests/app-stack/stack.sh browser
 
       # The service that sends the volunteers' e-mails (docs/voluntarios.md):
       # they arrive in seconds, and nobody gets one twice, also when MySQL
@@ -102,11 +98,48 @@ jobs:
       - name: The e-mail service on the real stack
         run: baja-infra/tests/app-stack/stack.sh email-worker test
 
+      - name: Logs of the stack
+        if: failure()
+        run: baja-infra/tests/app-stack/stack.sh compose logs --no-color --tail 200
+
+  # The same browser tests, as a phone and as a computer, on every site.
+  # A test may use only what the stack starts with and what it makes itself:
+  # nothing that the other device left.
+  app-browser:
+    name: App on the full stack (browser, ${{ matrix.device }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # When the phone fails, the computer still says how it went.
+      fail-fast: false
+      matrix:
+        # The projects are the ones of baja-web/playwright.config.ts. A new
+        # one there must be added here, or nobody runs it.
+        include:
+          - device: phone
+            projects: --project=celular --project=formula-celular
+          - device: computer
+            projects: --project=computador --project=formula-computador
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Start the stack
+        run: baja-infra/tests/app-stack/stack.sh up
+
+      # The browser container writes its reports here as the runner's user.
+      - name: Install the app's test tools
+        working-directory: baja-web
+        run: npm ci --ignore-scripts
+
+      - name: Browser tests (${{ matrix.device }})
+        run: baja-infra/tests/app-stack/stack.sh browser ${{ matrix.projects }}
+
       - name: Keep the traces of failed browser tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: browser-traces
+          name: browser-traces-${{ matrix.device }}
           path: baja-web/test-results/
           if-no-files-found: ignore
 
@@ -183,7 +216,7 @@ jobs:
       #
       # Its database tests (upload endpoint, score publishing, counter
       # links, review) need MySQL, Redis and the web server: they run in the
-      # app-stack job, "PHPUnit (lap counting, database)".
+      # app-api job, "PHPUnit (lap counting, database)".
       - name: PHPUnit (lap counting engine)
         run: vendor/bin/phpunit --testsuite engine
 
@@ -425,7 +458,7 @@ jobs:
       # temporary table, never the real events), what the programa and
       # evento tables refuse, and ProgramaResolver. They are in the db
       # suite, group "programa"; the lap counting part of that suite needs
-      # Redis and the web server and runs in the app-stack job. Writes a made-up event and
+      # Redis and the web server and runs in the app-api job. Writes a made-up event and
       # program, so BAJA_TEST_DB=1 and the account that may write.
       # --fail-on-skipped: a test skipped here would be a check nobody ran.
       - name: PHPUnit (competition programs)
