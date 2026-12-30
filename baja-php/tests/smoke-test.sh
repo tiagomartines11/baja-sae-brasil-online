@@ -36,13 +36,13 @@ check_in() {
     return 1
 }
 
-# 1. The old results address leads to the app, and a page that stays on it (the
-# broadcast) runs without the forum session: nginx sets SKIP_AUTH=1, and
+# 1. The old results address leads to the app, and what stays on it (the
+# broadcast's feed) runs without the forum session: nginx sets SKIP_AUTH=1, and
 # bootstrap.php must not need the session code then.
 status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_BAJA/prova.php")
 check_in "anonymous /prova.php goes to the app" "$status" 302
-status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_BAJA/overlay.php")
-check_in "anonymous /overlay.php (SKIP_AUTH path reaches app code)" "$status" 200
+status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_BAJA/contagem_feed.php?evt=26BR&p=END")
+check_in "anonymous /contagem_feed.php (SKIP_AUTH path reaches app code)" "$status" 200
 
 # 2. Anonymous can hit certificado root. It used to render an event selector
 # and a CPF field; since the certificate rewrite it redirects to /buscar, which

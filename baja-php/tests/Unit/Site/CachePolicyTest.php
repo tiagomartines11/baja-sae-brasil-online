@@ -54,37 +54,10 @@ final class CachePolicyTest extends TestCase
         $this->assertSame(self::FINISHED, CachePolicy::publicHeader(finished: true));
     }
 
-    // --- Race data: overlaydata.php ---------------------------------------------
-    //
-    // The broadcast overlays read lap counts every second or two, so until
-    // the event is finished these get seconds, not the results pages'
-    // 10 + 15. Once it is finished they are as static as any result: the
-    // long cache.
-
-    private const RACE_DATA = 'public, max-age=' . CachePolicy::RACE_DATA_BROWSER_SECONDS
-        . ', s-maxage=' . CachePolicy::RACE_DATA_EDGE_SECONDS;
-
-    public function testRaceDataIsCachedForSecondsUntilTheEventIsFinished(): void
-    {
-        $this->assertSame(self::RACE_DATA, CachePolicy::raceDataHeader(finished: false));
-        $this->assertSame(self::RACE_DATA, CachePolicy::raceDataHeaderFor(null));
-    }
-
-    public function testRaceDataOfAFinishedEventGetsTheFinishedCache(): void
-    {
-        $this->assertSame(self::FINISHED, CachePolicy::raceDataHeader(finished: true));
-    }
-
     /** No event found (an unknown event code in the URL): short cache. */
     public function testNoEventIsCachedBriefly(): void
     {
         $this->assertSame(self::LIVE, CachePolicy::publicHeaderFor(null));
-    }
-
-    /** The redirect to a clean URL never changes, so it gets the long cache. */
-    public function testARedirectToTheCleanUrlIsCachedLonger(): void
-    {
-        $this->assertSame(self::FINISHED, CachePolicy::redirectHeader());
     }
 
     /**
@@ -95,7 +68,6 @@ final class CachePolicyTest extends TestCase
     {
         $this->assertSame('public, max-age=10, s-maxage=15', CachePolicy::publicHeader(false));
         $this->assertSame('public, max-age=300, s-maxage=3600', CachePolicy::publicHeader(true));
-        $this->assertSame('public, max-age=1, s-maxage=2', CachePolicy::raceDataHeader(false));
     }
 
     // --- em_andamento does not count -----------------------------------------
@@ -108,7 +80,6 @@ final class CachePolicyTest extends TestCase
     {
         $evento = self::evento(emAndamento: true, finalizado: true);
         $this->assertSame(self::FINISHED, CachePolicy::publicHeaderFor($evento));
-        $this->assertSame(self::FINISHED, CachePolicy::raceDataHeaderFor($evento));
     }
 
     /** Not the default event, and not finished: still the short cache. */
@@ -116,7 +87,6 @@ final class CachePolicyTest extends TestCase
     {
         $evento = self::evento(emAndamento: false, finalizado: false);
         $this->assertSame(self::LIVE, CachePolicy::publicHeaderFor($evento));
-        $this->assertSame(self::RACE_DATA, CachePolicy::raceDataHeaderFor($evento));
     }
 
     public function testTheDefaultEventIsCachedBrieflyUntilFinished(): void
