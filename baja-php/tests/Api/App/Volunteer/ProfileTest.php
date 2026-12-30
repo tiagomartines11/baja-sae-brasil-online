@@ -147,6 +147,13 @@ final class ProfileTest extends VolunteerApiTestCase
         foreach ([['field' => 'curso', 'text' => 'mecanica'], ['field' => 'course', 'text' => 7], ['field' => 'course']] as $wrong) {
             $this->assertRefused(422, 'invalid_fields', $ask($wrong));
         }
+        // A name may have up to 200 letters, and nobody types more than 100 to find one in a list.
+        $this->assertSame([], $ask(['field' => 'school', 'text' => str_repeat('é', 100)])->body['names']);
+        foreach (['course', 'school'] as $field) {
+            $long = $ask(['field' => $field, 'text' => str_repeat('a ', 50) . 'b']);
+            $this->assertRefused(422, 'invalid_fields', $long);
+            $this->assertSame(['text'], array_keys($long->body['fields']));
+        }
         $this->assertRefused(401, 'not_logged_in', $this->post(null, 'profile/suggestions', ['field' => 'course', 'text' => 'mecanica']));
         $this->assertSame(200, $this->saveCard($bia, 'education', ['items' => [['level' => 'graduacao', 'course' => 'Curso Inventado', 'school' => 'Escola Inventada', 'finished' => true, 'year' => 2090]]])->status);
         // "Ensino médio" is not offered any more.
