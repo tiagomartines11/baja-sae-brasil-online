@@ -58,6 +58,26 @@ final class PublicApiTest extends FilaDbTestCase
         $this->assertStringNotContainsString('equipe10', $json, 'the name of the account that took the number');
     }
 
+    /**
+     * SITUATION: 8,000 numbers were already called and attended.
+     * EXPECTED: the answer is as quick as with three, and right.
+     */
+    public function testAQueueWithManyNumbersIsAsQuick(): void
+    {
+        $called = 1_790_000_000_000;
+        foreach (array_chunk(range(1, 8000), 1000) as $numbers) {
+            $this->con->exec('INSERT INTO senha (evento_id, fila_id, senha, equipe_id, status, ts_requisicao, ts_status, chamada_em) VALUES '
+                . implode(',', array_map(static fn(int $n): string => "('96BR', 1, $n, " . ($n % 60 + 1) . ", 1, 1, 1, $called + $n)", $numbers)));
+        }
+        $this->take(10);
+        $start = microtime(true);
+        $queue = json_decode(self::get(FilaEndpoint::class, 'evt=96BR&id=1')[2], true);
+        $this->assertLessThan(1, microtime(true) - $start);
+        $this->assertSame([8000, [8001]], [$queue['called']['number'], array_column($queue['waiting'], 'number')]);
+        $plan = $this->rows("EXPLAIN SELECT MAX(chamada_em) FROM senha WHERE evento_id = '96BR' AND fila_id = 1");
+        $this->assertSame('Select tables optimized away', $plan[0]['Extra'], 'the index gives the last call without reading the numbers');
+    }
+
     /** A queue, an event, or an address that does not exist is an error, and nobody keeps an error. */
     public function testWhatDoesNotExist(): void
     {

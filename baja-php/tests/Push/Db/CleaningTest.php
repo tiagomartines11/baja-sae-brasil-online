@@ -5,6 +5,9 @@ namespace Baja\Tests\Push\Db;
 
 use Baja\Push\Audience;
 use Baja\Push\Cleanup;
+use Baja\Push\Kind;
+use Baja\Push\Outbox;
+use Baja\Tests\Push\Support\PushWorld;
 
 /** What is deleted, when, and what never is. */
 final class CleaningTest extends PushDbTestCase
@@ -112,6 +115,115 @@ final class CleaningTest extends PushDbTestCase
         (new Cleanup($this->con, $now))->run();
         $this->assertSame([false, true], [$this->exists($old), $this->exists($recent)]);
         $this->assertSame([$kept], array_map(intval(...), array_column($this->rows("SELECT id FROM push_mensagem WHERE evento_id = '96BR'"), 'id')));
+    }
+
+    /** One message to a phone that never answers: tried four times, and given up. */
+    private function oneThatFails(): void
+    {
+        $this->send(Audience::event('96BR'));
+        for ($i = 0; $i < 4; $i++) {
+            $this->work();
+            $this->ahead += 6 * self::MINUTE;
+        }
+    }
+
+    private function failures(int $phone): int
+    {
+        return (int) $this->rows('SELECT falhas FROM push_aparelho WHERE id = ?', [$phone])[0]['falhas'];
+    }
+
+    /** Deletes what can be deleted now, by the worker's clock. */
+    private function clean(): void
+    {
+        (new Cleanup($this->con, $this->now()))->run();
+    }
+
+    /**
+     * SITUATION: every message to one phone fails. Another phone, of the same
+     * push service, receives them.
+     * EXPECTED: ten messages in one day delete nobody. When it has been
+     * failing for more than two days, that phone goes, and only that one.
+     */
+    public function testAPhoneThatAlwaysFailsIsDeleted(): void
+    {
+        $phone = $this->phones->phone($this->con, 'down', [['96BR', 0]]);
+        $other = $this->phones->phone($this->con, follows: [['96BR', 0]]);
+        for ($i = 1; $i <= 10; $i++) {
+            $this->oneThatFails();
+            $this->assertSame([$i, 0], [$this->failures($phone), $this->failures($other)]);
+        }
+        $this->clean();
+        $this->assertTrue($this->exists($phone), 'an afternoon is not enough');
+        $this->ahead += 2 * self::DAY;
+        $waiting = $this->send(Audience::event('96BR'));
+        $this->work();
+        $this->clean();
+        $this->assertTrue($this->exists($phone), 'a message is on its way');
+        $this->con->exec("DELETE FROM push_mensagem WHERE id = $waiting");
+        $this->clean();
+        $this->assertSame([false, true], [$this->exists($phone), $this->exists($other)]);
+    }
+
+    /**
+     * SITUATION: two phones received a message. Then our server has no way out
+     * for days: every message to both fails. A phone of ANOTHER push service
+     * still receives.
+     * EXPECTED: nobody is deleted, however long it lasts. When one of the two
+     * receives again, the other, which goes on failing, is deleted.
+     */
+    public function testWhenEveryPhoneFailsNobodyIsDeleted(): void
+    {
+        $phones = [$this->phones->phone($this->con, follows: [['96BR', 0]]), $this->phones->phone($this->con, follows: [['96BR', 0]])];
+        $elsewhere = $this->phones->phone($this->con);
+        $this->con->exec("UPDATE push_aparelho SET servico = 'outro' WHERE id = $elsewhere");
+        $ids = implode(',', $phones);
+        $this->send(Audience::event('96BR'));
+        $this->work();
+        $this->assertCount(2, $this->rows("SELECT id FROM push_aparelho WHERE id IN ($ids) AND recebeu_em IS NOT NULL"), 'both received before');
+        $this->ahead += self::MINUTE;
+
+        $this->con->exec("UPDATE push_aparelho SET endereco = REPLACE(endereco, '/ok/', '/down/') WHERE id IN ($ids)");
+        for ($i = 0; $i < 10; $i++) {
+            $this->oneThatFails();
+        }
+        $this->ahead += 10 * self::DAY;
+        $this->con->exec("UPDATE push_aparelho SET recebeu_em = {$this->now()} WHERE id = $elsewhere");
+        $this->assertSame([10, 10], array_map($this->failures(...), $phones));
+        $this->clean();
+        $this->assertSame([true, true, true], array_map($this->exists(...), [...$phones, $elsewhere]));
+
+        $this->con->exec("UPDATE push_aparelho SET endereco = REPLACE(endereco, '/down/', '/ok/') WHERE id = $phones[0]");
+        $this->oneThatFails();
+        $this->clean();
+        $this->assertSame([true, false], array_map($this->exists(...), $phones));
+    }
+
+    /** One message that arrives, or a new address from its browser, and the count starts again. */
+    public function testAPhoneThatAnswersStartsAgain(): void
+    {
+        $phone = $this->phones->phone($this->con, 'down', [['96BR', 0]]);
+        $this->oneThatFails();
+        $this->assertSame(1, $this->failures($phone));
+        $this->con->exec("UPDATE push_aparelho SET endereco = REPLACE(endereco, '/down/', '/ok/'), falhas = 9 WHERE id = $phone");
+        $this->send(Audience::event('96BR'));
+        $this->work();
+        $this->assertSame([['falhas' => 0, 'falha_desde' => null, 'recebeu' => 1]], $this->rows('SELECT falhas, falha_desde, recebeu_em IS NOT NULL AS recebeu FROM push_aparelho WHERE id = ?', [$phone]));
+    }
+
+    /** What was tried and became late counts as well; what was never tried does not. */
+    public function testALateMessageCountsWhenItWasTried(): void
+    {
+        $tried = $this->phones->phone($this->con, 'down', [['96BR', 0]]);
+        $this->send(Audience::event('96BR'), lastsMs: 15 * self::SECOND);
+        $this->work();
+        $never = $this->phones->phone($this->con, 'down', [['96BR', 7]]);
+        $this->send(Audience::teams('96BR', [7]), lastsMs: 15 * self::SECOND);
+        $outbox = new Outbox($this->con, PushWorld::settings(), $this->now(...));
+        $outbox->expand(Kind::GENERAL->priority());
+        $this->ahead += self::MINUTE;
+        $outbox->sweep();
+        $this->assertSame([1, 0], [$this->failures($tried), $this->failures($never)]);
+        $this->assertSame([], $this->rows('SELECT * FROM push_envio WHERE aparelho_id IN (?, ?)', [$tried, $never]));
     }
 
     /** Pretending that it is 2100 would clean the whole database, not only this test's part. */

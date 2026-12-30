@@ -18,15 +18,25 @@ final class QueueTeamEndpoints
 {
     private const CAR = ['car' => ['/^[1-9][0-9]{0,5}$/', true]];
 
+    /**
+     * The numbers one person may take or swap in ten minutes: one every
+     * twenty seconds. All the teams of a venue share its address, and all of
+     * them take one in the minute the queue opens.
+     */
+    public const NUMBERS = 30;
+    public const PER_ADDRESS = 3000;
+    public const SECONDS = 600;
+
     /** @return Endpoint[] */
     public static function all(): array
     {
-        $endpoint = static fn(string $method, string $path, \Closure $handler): Endpoint
-            => new Endpoint($method, "/api/app/queue/team$path", Access::forumAccount(), $handler, Place::fila(), self::CAR);
+        $numbers = new StricterLimit('queue-team-numbers', self::NUMBERS, self::PER_ADDRESS, self::SECONDS);
+        $endpoint = static fn(string $method, string $path, \Closure $handler, ?StricterLimit $limit = null): Endpoint
+            => new Endpoint($method, "/api/app/queue/team$path", Access::forumAccount(), $handler, Place::fila(), self::CAR, limit: $limit);
         return [
             $endpoint('GET', '', self::read(...)),
-            $endpoint('POST', '/take', self::take(...)),
-            $endpoint('POST', '/swap', self::swap(...)),
+            $endpoint('POST', '/take', self::take(...), $numbers),
+            $endpoint('POST', '/swap', self::swap(...), $numbers),
             $endpoint('POST', '/give-up', self::giveUp(...)),
         ];
     }

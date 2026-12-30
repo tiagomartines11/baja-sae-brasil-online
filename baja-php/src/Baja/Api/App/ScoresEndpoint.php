@@ -15,7 +15,8 @@ use Baja\Rbac\Permission\Permission;
  *
  * An open screen asks again every 10 seconds with the "state" it has. When
  * nothing changed the answer is a few bytes. The phone also says how many
- * saves it still holds, for the list of phones (Baja\Notas\JudgePhones).
+ * saves it still holds, for the list of phones (Baja\Notas\JudgePhones). That
+ * is only noted when the request has the session's token, as our page's have.
  */
 final class ScoresEndpoint
 {
@@ -44,7 +45,7 @@ final class ScoresEndpoint
         $prova = self::prova($request);
         [$eventId, $provaId] = [(string) $prova->getEventoId(), (string) $prova->getProvaId()];
         $phone = $request->query['phone'] ?? null;
-        if ($phone !== null) {
+        if ($phone !== null && SessionToken::isCurrent($_SERVER)) {
             $username = (string) $request->caller()->user->getUsername();
             JudgePhones::called($eventId, $provaId, $phone, $username, (int) ($request->query['waiting'] ?? 0), (int) ($request->query['attention'] ?? 0));
         }

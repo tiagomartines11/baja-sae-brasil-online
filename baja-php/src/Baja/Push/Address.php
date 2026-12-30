@@ -18,10 +18,18 @@ final class Address
 {
     public const MAX_LENGTH = 1000;
 
-    /** service => its host, or, starting with a dot, how its hosts end */
+    /**
+     * service => its host, or, starting with a dot, how its hosts end.
+     *
+     * Google and Mozilla have one host each. Apple and Microsoft ask senders
+     * to accept any name under theirs, and say that it may change:
+     * https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers
+     * https://learn.microsoft.com/en-us/windows/apps/develop/notifications/push-notifications/request-create-save-notification-channel
+     */
     private const HOSTS = [
         'google' => ['fcm.googleapis.com'],
-        'mozilla' => ['.push.services.mozilla.com'],
+        // https://mozilla-services.github.io/autopush-rs/http.html
+        'mozilla' => ['updates.push.services.mozilla.com'],
         'apple' => ['.push.apple.com'],
         'microsoft' => ['.notify.windows.com'],
     ];
@@ -52,6 +60,12 @@ final class Address
             }
         }
         return null;
+    }
+
+    /** The machine it is at, port included: "web.push.apple.com". Outbox::HOST is the same, in SQL. */
+    public static function host(string $address): string
+    {
+        return explode('/', $address, 4)[2] ?? '';
     }
 
     /** What finds the device in the database. */
