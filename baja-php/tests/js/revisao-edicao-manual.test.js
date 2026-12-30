@@ -166,3 +166,16 @@ test('a short lap made by a pass a reviewer added can be undone from the flag', 
   const pedido = pedidoParaAlerta({ tipo: 'descartar_passagem', passagem_id: passagens[1].passagemId }, voltaCurta, ESTADO, 'sig');
   assert.equal(pedido.decisao.passagem_id, -77);
 });
+
+// SITUATION: counters 1 and 2 typed car 12, counter 3 typed it six seconds
+// late, and has nothing for car 21, which passed then. The flag lists the
+// pass first and the late entry last.
+//
+// EXPECTED: "Mover o registro" is about the LATE entry, not about the pass,
+// and offers the other car the flag names.
+test('on a late entry that may be another car, the entry to move is the late one', () => {
+  const alerta = { id: 'troca_provavel:atrasado-9', tipo: 'troca_provavel', carros: [12, 21], passagem_ids: [7, 8, 9], fonte_id: 3, sugestao: null };
+  const { mover, adicionar } = edicaoManualDoAlerta(alerta, { fontes: [{ id: 3, nome: 'Contagem 3' }] });
+  assert.deepEqual(mover, { passagemId: 9, carroAtual: 12, fonteNome: 'Contagem 3', carroSugerido: 21 });
+  assert.equal(adicionar.carro, null);
+});

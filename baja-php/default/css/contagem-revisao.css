@@ -500,12 +500,36 @@ table.carros, table.historico { border-collapse: collapse; width: 100%; }
 .carros th button.ordenar:hover { background: #e6edf4; }
 .carros th button.ordenar:focus-visible { outline: 2px solid var(--cor-azul); outline-offset: -2px; }
 .carros th .seta { display: inline-block; width: 1.4em; text-align: center; color: var(--cor-azul); }
-/* What each counter recorded: small and muted, as a difference to the official number. */
+/* What each counter recorded, as a sum that gives the official passes: small
+   and muted. A button: it opens a row with the laps and times. */
 .carros td.fonte { color: var(--cor-fraca); font-size: 12px; }
+.carros button.conta {
+  display: block;
+  width: 100%;
+  min-width: 8em;
+  max-width: 15em;
+  margin: 0 auto;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: normal;
+}
+.carros button.conta:hover, .carros button.conta.ativo { background: #dcebf9; color: var(--cor-texto); }
+.carros button.conta:focus-visible { outline: 2px solid var(--cor-azul); outline-offset: -2px; }
+.carros td.voltas .passagens { display: block; width: 14em; margin: 0 auto; color: var(--cor-fraca); font-size: 11px; font-weight: normal; white-space: normal; text-wrap: balance; }
+.carros tr.conta-aberta, .carros tr.conta-aberta:hover { cursor: default; }
+.carros tr.conta-aberta td { background: var(--cor-fundo); text-align: left; white-space: normal; }
+.conta-texto { position: sticky; left: 8px; width: fit-content; max-width: min(60em, calc(100vw - 48px)); padding: 4px 0; }
+.conta-texto p, .conta-texto ul { margin: 4px 0 0; }
+.conta-texto ul { padding-left: 1.4em; }
 .carros .nao-comparada { opacity: 0.5; }
-/* What a row signals: the count above every counter, open flags, confirmed short laps. */
+/* What a row signals: a pass no counter recorded, open flags, confirmed short laps. */
 .carros .sinal { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 8px; font-size: 11px; }
-.carros .sinal.acima, .carros .sinal.volta-curta-confirmada, .carros .sinal.alertas { background: var(--fundo-ambar); color: var(--cor-ambar); font-weight: bold; }
+.carros .sinal.sem-contador, .carros .sinal.volta-curta-confirmada, .carros .sinal.alertas { background: var(--fundo-ambar); color: var(--cor-ambar); font-weight: bold; }
+.carros .sinal.sem-contador { width: 18em; white-space: normal; }
 .carros .sinal.alertas.em-duvida { background: var(--fundo-vermelho); color: var(--cor-vermelha); }
 .carros td.volta-curta-confirmada { color: var(--cor-ambar); text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .carros tr.status-atrasado .situacao { color: var(--cor-ambar); }
@@ -718,6 +742,9 @@ tr.aviso-tabela td { background: var(--fundo-ambar); color: var(--cor-ambar); wh
 .chip .marcador-contador { right: -5px; background: var(--cor-fraca); }
 .chip .marcador-revisor { right: -5px; background: var(--cor-azul); }
 .chip .marcador-sensor { left: -5px; background: var(--cor-verde); }
+/* A third counter who typed the pass a few seconds late: seen, not timing it. */
+.chip .marcador-atrasado { right: -6px; background: var(--cor-ambar); }
+.chip.atrasado { border-style: dashed; }
 /* On a "??" flag: the passes of the cars it may have been, numbered as
    their buttons (1 to 6). */
 .chip .marcador-candidato { top: -7px; bottom: auto; left: -5px; background: var(--cor-ambar); font-size: 10px; line-height: 12px; }
@@ -960,6 +987,9 @@ body:has(> .contagem-pagina), body:has(.contagem-pagina) { min-width: 0; }
   .carros tr.selecionado td.carro { background: #dcebf9; }
   .carros tr.nao-classificado td.carro { background: var(--cor-fundo); }
   .carros td.avisos { min-width: 11em; }
+  .carros .sinal.sem-contador { width: 14em; }
+  .carros button.conta { min-height: 44px; }
+  .carros tr.conta-aberta td { height: auto; }
 
   .historico-filtros label { flex: 1 1 40%; }
   .historico-filtros select, .historico-filtros input[type="number"] { flex: 1; min-width: 0; max-width: none; }

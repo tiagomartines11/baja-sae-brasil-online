@@ -26,6 +26,8 @@ const JUDGE_AREA = 'http://juiz.baja.local';
 const raceFor = (info: TestInfo, number: 1 | 2 | 3) => (isPhone(info) ? number : number + 3);
 /** The race of an event that has ended. */
 const endedRace = (info: TestInfo) => (isPhone(info) ? 7 : 8);
+/** The race in which the sums of the counters are looked at. */
+const sumsRace = (info: TestInfo) => (isPhone(info) ? 11 : 12);
 /** A race that has only been started: its test types every pass. */
 const startedRace = (info: TestInfo) => (isPhone(info) ? 9 : 10);
 
@@ -91,7 +93,7 @@ const tab = (page: Page, name: string) => page.locator('#abas').getByText(name);
 const decisions = (page: Page) => page.locator('.botoes-decisao');
 /** The car's laps in the table, which is always up to date, also behind another tab. */
 const lapsOf = (page: Page, car: number) =>
-	page.locator(`#tabela-carros tr[data-carro="${car}"] td.voltas`).evaluate((cell) => Number(cell.textContent));
+	page.locator(`#tabela-carros tr[data-carro="${car}"] td.voltas .numero`).evaluate((cell) => Number(cell.textContent));
 /** The number of open flags beside the word "Alertas". */
 const openFlags = (page: Page, info: TestInfo) =>
 	page.locator(isPhone(info) ? '#contagem-aba' : '#contagem-alertas').evaluate((count) => Number(count.textContent?.replace(/\D/g, '')));
@@ -389,6 +391,69 @@ test('the car table while cars pass', async ({ page }, info) => {
 	await picture(page, info, 'corrida-ocorrencias');
 	await event.getByRole('button', { name: 'Cancelar' }).click();
 	await expect(page.locator('.estado-corrida')).toHaveText('Corrida em andamento');
+});
+
+/*
+ * What each counter saw of a car is a sum that gives the car's official
+ * passes, and a click on it says which laps are missing. A third counter who
+ * types a pass a few seconds late saw it: no miss, and no flag.
+ */
+test('the sum of each counter gives the official passes', async ({ page }, info) => {
+	const race = new Race(page, sumsRace(info));
+	await openReview(page, race);
+	if (isPhone(info)) await tab(page, 'Carros').click();
+	const row = (car: number) => page.locator(`#tabela-carros tr[data-carro="${car}"]`);
+	const cell = (car: number, counter: number) => row(car).locator('button.conta').nth(counter - 1);
+	const passesOf = async (car: number) => Number((await row(car).locator('.passagens').textContent())?.match(/^(\d+) passagens = \d+ voltas \+ a passagem zero$/)?.[1]);
+	const flagsBefore = await openFlags(page, info);
+
+	// Counter 3 misses car 5, and types car 13 six seconds after the others.
+	// The two are more than 20 s apart: closer, the 13 might be that 5 typed
+	// wrong, and the page would ask.
+	const before = { five: await passesOf(5), thirteen: await passesOf(13) };
+	await race.pass([5], [0, 1], 33);
+	await race.pass([13], [0, 1], 10);
+	await race.pass([13], [2], 4);
+	await expect(cell(5, 3)).toHaveText(`${before.five} + 1 perdida = ${before.five + 1}`, { timeout: 20000 });
+	await expect(cell(5, 1)).toHaveText(String(before.five + 1));
+	await expect(cell(13, 3)).toHaveText(String(before.thirteen + 1), { timeout: 20000 });
+	expect(await passesOf(13)).toBe(before.thirteen + 1);
+	expect(await openFlags(page, info), 'the late entry is no flag').toBe(flagsBefore);
+
+	// The click opens the laps and times, does not open the car, and stays
+	// while the race goes on.
+	const detail = page.locator('#conta-aberta');
+	await cell(5, 3).click();
+	await expect(detail).toContainText(new RegExp(`Contagem 3, carro 5: viu ${before.five} de ${before.five + 1} passagens`));
+	await expect(detail).toContainText(/1 perdida: volta \d+ \(0:\d\d:\d\d\)/);
+	await expect(row(5)).not.toHaveClass(/selecionado/);
+	await race.pass([1]);
+	await expect.poll(() => passesOf(1), { timeout: 20000 }).toBeGreaterThan(before.five);
+	await expect(detail).toBeVisible();
+	await cell(5, 3).scrollIntoViewIfNeeded();
+	await picture(page, info, 'soma-aberta');
+	if (isPhone(info)) {
+		await expectNoSidewaysScroll(page);
+		expect(await smallButtons(page, '#tabela-carros tbody')).toEqual([]);
+		// The words are in view although the table is wider than the screen.
+		const text = await placeOnScreen(detail.locator('.conta-texto'));
+		expect(text.left).toBeGreaterThanOrEqual(0);
+		expect(text.left + text.width).toBeLessThanOrEqual(360);
+	}
+	await cell(5, 3).click();
+	await expect(detail).toHaveCount(0);
+
+	// A pass a reviewer adds, that no counter saw, is said on the row.
+	page.on('dialog', (question) => question.accept());
+	await row(7).locator('td.carro').click();
+	const form = page.locator('#painel-detalhe form.acao-manual', { hasText: 'Adicionar passagem' });
+	await form.getByLabel('tempo de prova').fill('0:44:55');
+	await form.getByRole('button', { name: 'Adicionar' }).click();
+	if (isPhone(info)) await tab(page, 'Carros').click();
+	await expect(row(7).locator('.sem-contador')).toHaveText(/^Passagem que nenhum contador viu: adicionada pelo revisor \(volta \d+, 0:44:55\)$/, { timeout: 20000 });
+	await expect(cell(7, 1)).toContainText('+ 1 só do revisor =');
+	await row(7).locator('.sem-contador').scrollIntoViewIfNeeded();
+	await picture(page, info, 'soma-do-revisor');
 });
 
 /*

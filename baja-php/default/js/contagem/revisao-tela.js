@@ -72,6 +72,7 @@ export const tela = {
   estado: null,            // last full state from the server, with later "inalterado" answers folded in
   falhas: 0,               // polls failed in a row
   sessaoExpirada: false,
+  contaAberta: null,       // {carro, fonteId}: the counter's cell of the car table that is open
   selecao: null,           // {tipo: 'alerta', id} or {tipo: 'carro', numero}
   janela: null,            // timeline loaded for the selection
   janelaVersao: null,      // state version the timeline was loaded at

@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { classesDoChip, descricaoDoChip } from '../../default/js/contagem/revisao-raias-logica.js';
+import { classesDoChip, descricaoDoChip, marcadoresDoChip } from '../../default/js/contagem/revisao-raias-logica.js';
 import { acoesDaEntrada, perguntaAoAgirNaEntrada, rotuloDeDesfazerConfirmacao } from '../../default/js/contagem/revisao-decisoes.js';
 
 const anulacao = (origem, usuario, motivo = null) => ({ id: 30, tipo: 'anular', origem, usuario, criado_em_ms: 1_700_000_000_000, motivo });
@@ -178,4 +178,25 @@ test('a short lap made by a pass a reviewer added offers to remove that pass', (
   assert.deepEqual(opcao, { acao: 'desfazer_confirmacao', decisaoId: 42, tipo: 'adicionar' });
   assert.equal(rotuloDeDesfazerConfirmacao(opcao), 'Remover a passagem adicionada (−1 volta)');
   assert.match(perguntaAoAgirNaEntrada(opcao, doContador), /^Remover a passagem que um revisor adicionou ao carro 1/);
+});
+
+// SITUATION: a third counter typed the pass a few seconds after the two who
+// made it count.
+//
+// EXPECTED: the chip is marked "atr" and its tooltip says "ATRASADO". It can
+// be voided or moved, never confirmed: confirmed, it would be a second lap.
+// "Descartar" on the pass counts it among the entries it voids.
+test('a late third entry is marked, and cannot be made a lap of its own', () => {
+  const grupo = { contado: true, papel: 'volta', numero_volta: 4, passagem_ids: [1, 2], atrasados_ids: [3] };
+  const atrasada = { id: 3, carro: 12, decisoes: [], atrasado: true, grupo };
+  assert.ok(classesDoChip(atrasada, [], null).includes('atrasado'));
+  assert.deepEqual(marcadoresDoChip(atrasada), [{ classe: 'marcador marcador-atrasado', texto: 'atr' }]);
+  assert.match(descricaoDoChip(atrasada), /ATRASADO/);
+  const acoes = acoesDaEntrada(atrasada);
+  assert.ok(!acoes.some((opcao) => opcao.acao === 'confirmar'));
+  assert.ok(acoes.some((opcao) => opcao.acao === 'reatribuir'));
+
+  const noHorario = { id: 1, carro: 12, decisoes: [], grupo };
+  assert.ok(!classesDoChip(noHorario, [], null).includes('atrasado'));
+  assert.equal(acoesDaEntrada(noHorario).find((opcao) => opcao.acao === 'descartar_passagem').registros, 3);
 });

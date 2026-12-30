@@ -6,6 +6,7 @@ import {
   avisosDosResultados, desenharAvisoDosResultados, desenharBarra, desenharFila, desenharFilaParada, desenharLinhaParada,
 } from './revisao-barra.js';
 import { avisoDeConexao, chaveAoVivo, chaveDoDetalhe as chaveDoPainel } from './revisao-conexao.js';
+import { alternarConta } from './revisao-conta.js';
 import { podeDecidirSobreAlerta } from './revisao-decisoes.js';
 import { desenharDetalheDeAlerta, desenharDetalheDeCarro, desenharDetalheDeEntrada, textoDoRodape } from './revisao-detalhe.js';
 import { el, estaDigitandoEm, substituir } from './revisao-dom.js';
@@ -72,7 +73,7 @@ export function criarDesenho(ganchos) {
     // that went offline or a car that is now "parado".
     return JSON.stringify([
       tela.estado.versao, chaveAoVivo(tela.estado), tela.selecao, tela.ocupado, semConexao(),
-      tela.ordemDosCarros,
+      tela.ordemDosCarros, tela.contaAberta,
     ]);
   }
 
@@ -313,7 +314,11 @@ export function criarDesenho(ganchos) {
     const { numeros, mudaram } = desenharTabelaDeCarros(pagina.carros, tela.estado,
       tela.selecao?.tipo === 'carro' ? tela.selecao.numero : null, ganchos.escolherCarro, tela.ordemDosCarros,
       (coluna) => { escolherOrdemDosCarros(coluna); parado.carros = null; desenharTudo(); },
-      ehCelular() ? parado.carros : null);
+      ehCelular() ? parado.carros : null,
+      {
+        aberta: tela.contaAberta,
+        aoAlternar: (carro, fonteId) => { tela.contaAberta = alternarConta(tela.contaAberta, carro, fonteId); desenharTudo(); },
+      });
     parado.carros = numeros;
     desenharLinhaParada(pagina.celular.carrosParados,
       mudaram ? { texto: 'A ordem mudou', botao: 'Reordenar' } : { texto: 'A ordem está em dia.', botao: null },
