@@ -362,6 +362,7 @@ jobs:
           mysql -uroot -proot < 24-voluntarios-consulta.sql
           mysql -uroot -proot < 25-voluntarios-contas.sql
           mysql -uroot -proot < 26-voluntarios-juntar.sql
+          mysql -uroot -proot < 27-voluntarios-cpf.sql
           mysql -uroot -proot < 30-filas.sql
           mysql -uroot -proot < 31-evento-link.sql
           mysql -uroot -proot < 32-notificacoes.sql

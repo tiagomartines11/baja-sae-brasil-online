@@ -152,8 +152,7 @@ final class PersonEndpoints
                 ? 'Não é o CPF que está neste cadastro. Confira os dígitos e a pessoa.'
                 : 'Este cadastro ainda não tem CPF. Peça à pessoa que o informe no cadastro dela.']);
         }
-        $area->services->cpf->conferirIdentidade($registration['person'], $means, (int) HrArea::user($request)->getUserId());
-        return ['identity_checked' => true];
+        return ['identity_checked' => true, 'others_asked_again' => $area->services->cpf->conferirIdentidade($registration['person'], $means, (int) HrArea::user($request)->getUserId())];
     }
 
     /** "name" is the new one, as the page showed it: they may have changed it again meanwhile. */

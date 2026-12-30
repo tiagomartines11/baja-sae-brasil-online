@@ -67,8 +67,8 @@ final class SelecaoTest extends SelecaoDbTestCase
     // ------------------------------------------------- who needs a decision
 
     /**
-     * Ana was approved with no CPF. Later she types a CPF, and it is on
-     * Bia's record. Ana stays approved, by design, and a selection must not
+     * Ana was approved with no CPF. Later she types a CPF, and it is the one
+     * that HR checked with Bia. Ana stays approved, by design, and a selection must not
      * let her through as if nothing had happened: HR has to look at the two
      * records first. Bia, who had the CPF before, is not affected.
      */
@@ -76,6 +76,7 @@ final class SelecaoTest extends SelecaoDbTestCase
     {
         $cpf = self::cpf('123123123');
         $bia = $this->aprovada('Bia Teste', null, 'assessor', ['identificacao' => ['cpf' => $cpf]]);
+        $this->s->cpf->conferirIdentidade($this->pessoaDe($bia), 'gov.br', $this->rh->getUserId());
         $ana = $this->aprovada('Ana Teste');
         $this->preparar();
         $this->linha('projeto', self::QUA, 5);
@@ -86,7 +87,7 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame('aprovado', $this->banco->valor('SELECT estado FROM voluntario_cadastro WHERE pessoa_id = ?', [$this->pessoaDe($ana)]));
         $selecao = $this->rodar();
         $this->assertSame(['decidir', 'selecionado'], $this->de($selecao, [$ana, $bia]));
-        $this->assertSame('O CPF que a pessoa informou está em outro cadastro.', $this->motivo($selecao, $ana));
+        $this->assertSame('O CPF que a pessoa informou já foi conferido com outra.', $this->motivo($selecao, $ana));
         $this->recusa(Recusado::ESTADO, fn() => $this->aprovarSelecao($selecao, $this->rh));
 
         $codigos = fn() => [array_column($this->s->selecoes->candidatos($selecao, [], $this->rh)->itens, 'bloqueios', 'candidatura_id')[$ana], $this->s->selecoes->candidato($selecao, $ana, $this->rh)['bloqueios']];
@@ -401,7 +402,14 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->assertSame(['selecionado', 'decidir'], $this->de($this->rodar(), [$ana, $eva]));
     }
 
-    /** Ana corrects her CPF on her own page, and it is on Bia's record. The page tells her nothing. The selection leaves her to HR, and after HR looked at the two records it takes her. */
+    /**
+     * Ana corrects her CPF on her own page, and Bia typed the same one. Nobody
+     * checked whose it is, so the selection takes both. Then HR checks it with
+     * Bia. Ana is asked for hers again, and the selection does not wait for
+     * that. She types the same one: now HR has to look at it first. The page
+     * tells her nothing. In the end she writes her own, and the selection
+     * takes her.
+     */
     public function testACpfTypedInTheProfile(): void
     {
         $cpf = self::cpf('123123123');
@@ -410,9 +418,14 @@ final class SelecaoTest extends SelecaoDbTestCase
         $this->salvarCartao($this->pessoaDe($ana), 'identificacao', ['cpf' => $cpf]);
         $this->preparar();
         $this->linha('projeto', self::QUA, 5);
+        $this->assertSame(['selecionado', 'selecionado'], $this->de($this->rodar(), [$ana, $bia]));
+        $this->s->cpf->conferirIdentidade($this->pessoaDe($bia), 'gov.br', $this->rh->getUserId());
+        $this->assertSame(['selecionado', 'selecionado'], $this->de($this->rodar(), [$ana, $bia]));
+
+        $this->salvarCartao($this->pessoaDe($ana), 'identificacao', ['cpf' => $cpf]);
         $selecao = $this->rodar();
         $this->assertSame(['decidir', 'selecionado'], $this->de($selecao, [$ana, $bia]));
-        $this->assertSame('O CPF que a pessoa informou está em outro cadastro.', $this->motivo($selecao, $ana));
+        $this->assertSame('O CPF que a pessoa informou já foi conferido com outra.', $this->motivo($selecao, $ana));
 
         // It was a typing mistake: she writes her own.
         $this->salvarCartao($this->pessoaDe($ana), 'identificacao', ['cpf' => self::cpf('321321321')]);

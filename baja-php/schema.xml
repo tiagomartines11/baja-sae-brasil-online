@@ -1926,11 +1926,13 @@
     <column name="origem" phpName="Origem" type="VARCHAR" size="12" required="true" description="inscricao, importacao or manual"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
     <column name="atualizado_em" phpName="AtualizadoEm" type="TIMESTAMP" sqlType="DATETIME"/>
+    <column name="conferido" phpName="Conferido" type="BOOLEAN" description="1: HR compared a document with it. Empty: only typed, and others may have typed the same. Never 0, so that the unique key is only about the checked ones"/>
     <foreign-key foreignTable="pessoa" name="pessoa_documento_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaDocumentoPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
-    <unique name="pessoa_documento_cpf_indice_unique">
+    <unique name="pessoa_documento_conferido_unique">
       <unique-column name="cpf_indice"/>
+      <unique-column name="conferido"/>
     </unique>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

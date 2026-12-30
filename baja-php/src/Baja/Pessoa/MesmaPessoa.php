@@ -29,10 +29,10 @@ final class MesmaPessoa
         if (CofreCpf::normalizar($cpf) === null) {
             throw new Recusado(Recusado::CPF_INVALIDO, 'CPF inválido.');
         }
-        $dona = $this->cpf->buscar($cpf);
+        $donas = $this->cpf->buscar($cpf);
         return match (true) {
-            $dona === $this->pessoas->sobrevivente($pessoaId) => self::MESMA,
-            $dona !== null || $this->cpf->tem($pessoaId) => self::OUTRA,
+            in_array($this->pessoas->sobrevivente($pessoaId), $donas, true) => self::MESMA,
+            $donas !== [] || $this->cpf->tem($pessoaId) => self::OUTRA,
             default => self::NAO_SEI,
         };
     }

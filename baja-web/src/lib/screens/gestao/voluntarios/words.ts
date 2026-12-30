@@ -39,15 +39,16 @@ export const STATE: Record<RegistrationState, { text: string; flag: FlagKind }> 
 export const CPF: Record<NonNullable<RegistrationItem['cpf']>, string> = {
 	informado: 'Informado',
 	nao_tem: 'Disse que não tem',
-	em_conflito: 'Está em outro cadastro',
+	em_conflito: 'Já foi conferido com outra pessoa',
 	nao_guardado: 'Não foi possível guardar',
+	de_novo: 'Pedimos para escrever de novo',
 	nao_informado: 'Ainda não informou'
 };
 
 /** Short, for the list; and what it means, for the record. */
 export const TO_CHECK: Record<RegistrationItem['to_check'][number], { short: string; long: string }> = {
 	never_sent: { short: 'Só importado', long: 'Veio de uma planilha antiga. A pessoa ainda não conferiu os dados.' },
-	cpf_in_conflict: { short: 'CPF repetido', long: 'O CPF informado está em outro cadastro. Ou são a mesma pessoa, ou um dos números está errado. Não dá para aprovar antes de resolver.' },
+	cpf_in_conflict: { short: 'CPF repetido', long: 'O CPF informado já foi conferido com outra pessoa. Ou são a mesma, ou o número está errado. Não dá para aprovar antes de resolver.' },
 	no_cpf: { short: 'Sem CPF', long: 'Não há CPF no cadastro. Peça à pessoa, ou confirme que ela não tem.' },
 	duplicates: { short: 'Talvez repetido', long: 'Pode haver outro cadastro da mesma pessoa.' },
 	no_rank: { short: 'Sem sugestão de cargo', long: 'A formação informada não basta para sugerir um cargo. Escolha um ao aprovar.' },

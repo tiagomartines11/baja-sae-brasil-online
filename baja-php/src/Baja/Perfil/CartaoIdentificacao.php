@@ -64,9 +64,11 @@ final class CartaoIdentificacao implements Cartao
             $problemas['nome'] = ['motivo' => self::CORRIGIR, 'mensagem' => $erro];
         }
         if ($dados['cpf'] === null && !$dados['sem_cpf']) {
-            $problemas['cpf'] = $this->cpf->situacao($pessoaId) === CpfInformado::NAO_GUARDADO
-                ? ['motivo' => self::AVISO, 'mensagem' => 'Não conseguimos guardar o seu CPF. Escreva de novo mais tarde.']
-                : ['motivo' => self::FALTA, 'mensagem' => 'Escreva o seu CPF, ou marque que você não tem.'];
+            $problemas['cpf'] = match ($this->cpf->situacao($pessoaId)) {
+                CpfInformado::NAO_GUARDADO => ['motivo' => self::AVISO, 'mensagem' => 'Não conseguimos guardar o seu CPF. Escreva de novo mais tarde.'],
+                CpfInformado::DE_NOVO => ['motivo' => self::CORRIGIR, 'mensagem' => 'Confira o número no documento e escreva o seu CPF de novo.'],
+                default => ['motivo' => self::FALTA, 'mensagem' => 'Escreva o seu CPF, ou marque que você não tem.'],
+            };
         }
         return $problemas;
     }

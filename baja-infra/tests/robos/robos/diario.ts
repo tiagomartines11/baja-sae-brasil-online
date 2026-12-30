@@ -29,7 +29,7 @@ export const REGRAS = {
   uniao_confirmada: 'Duas fichas da mesma pessoa só foram juntadas depois de ela abrir o link mandado à ficha antiga e dizer "Sou eu"',
   email_calado: 'Nada diz à pessoa que um e-mail já é de outra',
   continua_aprovado: 'Mudar o perfil não mudou a situação do cadastro',
-  cpf_de_outro: 'O RH não conseguiu aprovar quem usou o CPF de outra pessoa',
+  cpf_da_dona: 'Quando duas pessoas digitaram o mesmo CPF, ele ficou só com quem o RH conferiu, e a outra foi chamada a escrever o seu',
   recado_do_rh: 'Quem teve o cadastro devolvido ou recusado viu o recado do RH',
   sem_foto_nao_vai: 'Nenhum cadastro foi aceito sem a foto',
   sem_regras_nao_vai: 'Nenhum cadastro nem inscrição foi aceito sem marcar que leu as regras',

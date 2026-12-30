@@ -47,14 +47,14 @@ use Baja\Voluntario\Email\Modelos;
 final class AnaliseCadastros
 {
     /** What the filter "cpf" takes, and what each item has in "cpf". */
-    public const CPF = ['informado', 'nao_tem', 'em_conflito', 'nao_guardado', 'nao_informado'];
+    public const CPF = ['informado', 'nao_tem', 'em_conflito', 'nao_guardado', 'de_novo', 'nao_informado'];
 
     /** What listar() can be ordered by. The words are columns of lista(). Who has nothing there is at the end both ways. */
     public const ORDENS = [
         'nome' => 'nome {sentido}', 'enviado' => 'enviado_em IS NULL, enviado_em {sentido}', 'estado' => "FIELD(estado, 'em_analise', 'falta_informacao', 'aprovado', 'recusado') {sentido}",
         'cargo' => 'cargo_id IS NULL, cargo_ordem {sentido}, cargo_id {sentido}', 'a_conferir' => 'a_conferir {sentido}',
         // For who may not know about the CPF: without what only that would tell.
-        'a_conferir_sem_cpf' => "a_conferir - (cpf <> 'informado') - (duplicatas > 0) {sentido}",
+        'a_conferir_sem_cpf' => "a_conferir - (cpf NOT IN ('informado', 'de_novo')) - (duplicatas > 0) {sentido}",
     ];
 
     /**
@@ -338,7 +338,7 @@ final class AnaliseCadastros
      *
      * @param int|null $cargoId needed unless the person already has a rank in the program. HR of a regional chooses none: it is the one their education suggests
      * @param bool     $semCpf  HR accepts that there is no CPF (a foreigner)
-     * @throws Recusado EM_USO: the CPF they typed is on another record. VALOR_INVALIDO: no rank, or no CPF without $semCpf.
+     * @throws Recusado EM_USO: HR checked that the CPF they typed is somebody else's. VALOR_INVALIDO: no rank, or no CPF without $semCpf.
      *                  For HR of a regional: SEM_PERMISSAO with a rank; ESTADO when only the program's HR may decide it, or there is no education on file
      */
     public function aprovar(int $cadastroId, ?int $cargoId, User $autor, bool $semCpf = false, ?string $motivo = null): void
@@ -349,9 +349,10 @@ final class AnaliseCadastros
             $pessoaId = $registros[0];
             $cpf = $this->estadoDoCpf($registros);
             if ($cpf === 'em_conflito') {
-                throw new Recusado(Recusado::EM_USO, 'O CPF informado está em outro cadastro. Resolva antes: ou são a mesma pessoa, ou um dos números está errado.');
+                throw new Recusado(Recusado::EM_USO, 'O CPF informado já foi conferido com outra pessoa. Resolva antes: ou são a mesma pessoa, ou o número está errado.');
             }
-            if ($cpf !== 'informado' && !$semCpf) {
+            // "de_novo": they were asked, and this does not wait for the answer.
+            if (!in_array($cpf, ['informado', 'de_novo'], true) && !$semCpf) {
                 throw new Recusado(Recusado::VALOR_INVALIDO, 'Este cadastro não tem CPF. Peça à pessoa, ou confirme que ela não tem.');
             }
             $hoje = $this->relogio->now()->format('Y-m-d');
@@ -558,7 +559,7 @@ final class AnaliseCadastros
             ), cargos AS (
                 " . FichaPessoa::cargosSql($marcas) . "
             ), " . self::CPF_DE . ", conferidas AS (
-                SELECT DISTINCT d.raiz FROM pessoa p JOIN dono d USING (pessoa_id) JOIN cpfs ON cpfs.raiz = d.raiz AND cpfs.indice = p.identidade_indice WHERE p.identidade_conferida_em IS NOT NULL
+                SELECT DISTINCT d.raiz FROM pessoa_documento o JOIN dono d USING (pessoa_id) WHERE o.conferido = 1
             ), formados AS (
                 SELECT d.raiz, $formado AS formado FROM pessoa_formacao f JOIN dono d USING (pessoa_id) GROUP BY d.raiz
             ), nomes AS (
@@ -581,7 +582,7 @@ final class AnaliseCadastros
                     conferidas.raiz IS NOT NULL AS identidade_conferida, k.cargo_id, k.codigo AS cargo_codigo, k.nome AS cargo_nome, k.ordem AS cargo_ordem, k.inicial_para AS cargo_inicial_para, v.cargo_sugerido_id,
                     formados.formado, COALESCE(pares.quantos, 0) AS duplicatas,
                     e.relacao_id, e.tem_vinculo AS relacao_tem_vinculo, e.texto AS relacao_texto, e.resultado AS relacao_resultado, e.aguarda AS relacao_aguarda,
-                    (v.enviado_em IS NULL) + (" . self::CPF_ESTADO . " <> 'informado') + (COALESCE(pares.quantos, 0) > 0) + (nomes.raiz IS NOT NULL) + COALESCE(e.aguarda, 0)
+                    (v.enviado_em IS NULL) + (" . self::CPF_ESTADO . " NOT IN ('informado', 'de_novo')) + (COALESCE(pares.quantos, 0) > 0) + (nomes.raiz IS NOT NULL) + COALESCE(e.aguarda, 0)
                         + (k.cargo_id IS NULL AND v.cargo_sugerido_id IS NULL AND CASE formados.formado WHEN 1 THEN $semCargoFormado WHEN 0 THEN $semCargo ELSE 1 END) + $cargoDeFora AS a_conferir,
                     k.cargo_id IS NULL AND v.cargo_sugerido_id IS NOT NULL AS cargo_da_planilha,
                     k.cargo_id IS NULL AND v.cargo_sugerido_id IS NOT NULL AND v.estado = 'em_analise' AND v.enviado_em IS NOT NULL AND ligadas.raiz IS NOT NULL AS espera_cargo,

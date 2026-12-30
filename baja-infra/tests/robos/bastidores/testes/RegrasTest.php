@@ -63,6 +63,8 @@ final class RegrasTest extends ComBanco
             'a refusal without a reason' => ["UPDATE pessoa_relacao_avaliacao SET resultado = 'restrito', motivo = NULL", 'motivo ou o recado', 'robo-001'],
             'approved without a rank' => ["DELETE FROM pessoa_cargo WHERE pessoa_id = {$de(1)}", 'tem cargo', 'robo-001'],
             "approved with somebody else's CPF" => ["UPDATE pessoa SET cpf_situacao = 'em_conflito' WHERE pessoa_id = {$de(1)}", 'CPF não é de outra', 'robo-001'],
+            'a CPF that HR checked with another person' => ["INSERT INTO pessoa_documento (pessoa_id, cpf_cifrado, cpf_indice, conferido, origem, criado_em) VALUES ({$de(1)}, 'x', REPEAT('a', 64), NULL, 'manual', NOW()), ({$de(4)}, 'x', REPEAT('a', 64), 1, 'manual', NOW())", 'uma pessoa só', 'robo-001'],
+            'two e-mails to write the CPF once' => ["INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, estado, enviar_apos, criado_em) SELECT CONCAT('cpf:', t.n), (SELECT MIN(modelo_id) FROM voluntario_email_modelo WHERE codigo = 'cadastro_novidade'), {$de(1)}, 'enviado', NOW(), NOW() FROM (SELECT 1 AS n UNION SELECT 2) t", 'um e-mail só', 'robo-001'],
             'a state nobody wrote down' => ["UPDATE voluntario_cadastro SET estado = 'aprovado' WHERE pessoa_id = {$de(4)}", 'termina na situação de hoje', 'robo-004'],
             'the same e-mail twice' => ["INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, campanha_id, estado, enviar_apos, criado_em) SELECT CONCAT(chave, ':2'), modelo_id, pessoa_id, campanha_id, estado, enviar_apos, criado_em FROM voluntario_email WHERE chave LIKE 'convite:%'", 'uma vez só', 'robo-003'],
             'four links to one address' => [$links(1, 4), '3 links no máximo', 'robo-001'],

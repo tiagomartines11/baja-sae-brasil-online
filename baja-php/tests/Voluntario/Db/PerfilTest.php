@@ -6,6 +6,7 @@ namespace Baja\Tests\Voluntario\Db;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * "Meu perfil": what a person sees and changes about themselves (BAJAAPP-135).
@@ -172,15 +173,21 @@ final class PerfilTest extends InscricaoDbTestCase
     }
 
     /**
-     * Bruno types the CPF that is already on Ana's record. If the page said
+     * Bruno types the CPF that is already on Ana's record: once when Ana only
+     * typed it too, and once when HR checked that it is hers. If the page said
      * "this CPF is taken", anybody could find out who is here by trying
      * numbers. So everything Bruno sees is what he would see with a number
      * that nobody has. HR gets the pair to look at.
      */
-    public function testACpfOfSomebodyElseLooksLikeAnyOther(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testACpfOfSomebodyElseLooksLikeAnyOther(bool $conferido): void
     {
         $deAna = self::cpf('111222333');
         $this->pedirParaSer($this->ana, ['identificacao' => ['cpf' => $deAna]]);
+        if ($conferido) {
+            $this->conferir($this->ana);
+        }
         [$bruno, $carla] = [$this->novata('Bruno Teste'), $this->novata('Carla Teste')];
         $deCarla = self::cpf('444555666');
 
@@ -194,9 +201,74 @@ final class PerfilTest extends InscricaoDbTestCase
             return [$cartao, $this->s->voluntariado->situacao($pessoa, 'ZZEXEMPLO')['faltas'], $this->errosDe(fn() => $this->salvarCartao($pessoa, 'identificacao', ['sem_cpf' => true]))];
         };
         $this->assertSame($ver($carla, $deCarla), $ver($bruno, $deAna));
-        $this->assertFalse($this->s->cpf->tem($bruno), 'The number stays with Ana.');
-        $this->assertSame($this->ana, $this->s->cpf->buscar($deAna));
+        $this->assertSame($conferido ? [$this->ana] : [$this->ana, $bruno], $this->s->cpf->buscar($deAna), 'Checked, it stays with Ana. Only typed, it may be of either.');
         $this->assertSame(1, $this->quantas('pessoa_duplicata', "$bruno IN (pessoa_a_id, pessoa_b_id)"));
+    }
+
+    /**
+     * Ana and Bruno typed the same number. HR sees Ana's document. Bruno's
+     * profile asks for his again, with words that say nothing of Ana. He
+     * writes the right one, and it is all as if nothing had happened.
+     */
+    public function testWhoLostTheNumberIsAskedAgain(): void
+    {
+        $bruno = $this->novata('Bruno Teste');
+        foreach ([$this->ana, $bruno] as $pessoa) {
+            $this->pedirParaSer($pessoa, ['identificacao' => ['cpf' => self::cpf('111222333')]]);
+        }
+        $this->conferir($this->ana);
+
+        $cartao = $this->pagina($bruno)['identificacao'];
+        $this->assertNull($cartao['dados']['cpf']);
+        $this->assertSame(['cpf' => 'Confira o número no documento e escreva o seu CPF de novo.'], $cartao['corrigir']);
+        $this->assertSame([], $this->pagina($this->ana)['identificacao']['corrigir']);
+
+        $this->salvarCartao($bruno, 'identificacao', ['cpf' => self::cpf('444555666')]);
+        $this->assertSame([], $this->pagina($bruno)['identificacao']['corrigir']);
+        $this->assertSame(1, $this->quantas('voluntario_registro', "pessoa_id = $bruno AND quem = 'usuario' AND acao = 'pessoa.mudar'"), 'It is written down who took it away.');
+    }
+
+    /**
+     * HR checked Ana's number. She writes another one, and that one was
+     * already checked with Carla: it is not kept. But Ana said that hers is
+     * another, so what HR checked no longer counts, and it does not come back
+     * when she writes the first number again.
+     */
+    public function testAnotherNumberUndoesTheCheckAlsoWhenItIsSomebodyElses(): void
+    {
+        [$deAna, $deCarla] = [self::cpf('111222333'), self::cpf('444555666')];
+        $carla = $this->novata('Carla Teste');
+        foreach ([[$this->ana, $deAna], [$carla, $deCarla]] as [$pessoa, $cpf]) {
+            $this->pedirParaSer($pessoa, ['identificacao' => ['cpf' => $cpf]]);
+            $this->conferir($pessoa);
+        }
+        $this->salvarCartao($this->ana, 'identificacao', ['cpf' => $deAna]);
+        $this->assertTrue($this->s->cpf->identidadeConferida($this->ana), 'The same number again changes nothing.');
+
+        $this->salvarCartao($this->ana, 'identificacao', ['cpf' => $deCarla]);
+        $this->assertSame([false, true], [$this->s->cpf->identidadeConferida($this->ana), $this->s->cpf->identidadeConferida($carla)]);
+        $this->salvarCartao($this->ana, 'identificacao', ['cpf' => $deAna]);
+        $this->assertFalse($this->s->cpf->identidadeConferida($this->ana));
+    }
+
+    /** Five times in an hour, whatever the number. An hour later, again. What HR types for somebody does not count. */
+    public function testACpfMayBeWrittenFiveTimesInAnHour(): void
+    {
+        $escrever = fn(int $n) => $this->salvarCartao($this->ana, 'identificacao', ['cpf' => self::cpf('11122233' . $n)]);
+        $this->pedirParaSer($this->ana, ['identificacao' => ['cpf' => self::cpf('111222331')]]);
+        foreach (range(2, 5) as $n) {
+            $escrever($n);
+        }
+        $this->assertStringContainsString('uma hora', $this->recusa(Recusado::ESTADO, fn() => $escrever(6))->getMessage());
+        $this->assertSame([$this->ana], $this->s->cpf->buscar(self::cpf('111222335')), 'The fifth is the one that stays.');
+        $this->clock->moveTo($this->clock->now()->modify('+61 minutes')->format('Y-m-d H:i:s'));
+        $escrever(6);
+        $this->assertSame([$this->ana], $this->s->cpf->buscar(self::cpf('111222336')));
+    }
+
+    private function conferir(int $pessoa): void
+    {
+        $this->s->cpf->conferirIdentidade($pessoa, 'presencial', $this->user('rh'));
     }
 
     /** Without the key that locks the CPFs, the rest of the profile works, and nobody is stopped because of our fault. */

@@ -263,11 +263,11 @@ final class Importador
                 }
             }
             if ($cpf !== null) {
-                $dono = $this->s->cpf->buscar($cpf);
-                if ($dono === null && !$this->s->cpf->tem($pessoaId)) {
+                $donos = $this->s->cpf->buscar($cpf);
+                if ($donos === [] && !$this->s->cpf->tem($pessoaId)) {
                     $this->s->cpf->guardar($pessoaId, $cpf, 'importacao');
                     $this->contar('CPFs');
-                } elseif ($dono !== $pessoaId) {
+                } elseif (!in_array($pessoaId, $donos, true)) {
                     $this->aviso('O CPF da linha não confere com o cadastro: não foi importado.', $this->codigos([$pessoaId]));
                 }
             }
@@ -286,11 +286,16 @@ final class Importador
     private function procurar(#[\SensitiveParameter] ?string $cpf, #[\SensitiveParameter] array $emails, #[\SensitiveParameter] string $usuario, #[\SensitiveParameter] string $nome): int|string|null
     {
         $pessoas = $this->s->pessoas;
-        $porCpf = $cpf === null ? null : $this->s->cpf->buscar($cpf);
+        $comCpf = $cpf === null ? [] : $this->s->cpf->buscar($cpf);
+        $porCpf = $comCpf[0] ?? null;
         $porEmail = array_values(array_unique(array_merge(...array_map($pessoas->porEmail(...), array_values($emails)))));
         $porUsuario = $usuario === '' ? [] : $pessoas->porUsuarioForum($usuario);
         $this->candidatos = [];
 
+        if (count($comCpf) > 1) {
+            $this->candidatos = $comCpf;
+            return 'Mais de uma pessoa escreveu este CPF.';
+        }
         if ($porCpf !== null) {
             if ($porEmail !== [] && !in_array($porCpf, $porEmail, true)) {
                 $this->candidatos = [$porCpf, ...$porEmail];
