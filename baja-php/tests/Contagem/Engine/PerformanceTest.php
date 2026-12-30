@@ -62,10 +62,11 @@ use Random\Randomizer;
 final class PerformanceTest extends EngineTestCase
 {
     // How many times longer than the fixed work the engine may take.
-    // Beside each: what it takes today, on an idle and on a busy machine.
-    private const LIMIT_ONE_CAR = 11;      // 7.5 to 8.0
-    private const LIMIT_REAL_RACE = 6.5;   // 4.2 to 5.0
-    private const LIMIT_STRESS_RACE = 5;   // 3.1 to 3.6
+    // Beside each: what it takes today, on GitHub's machines and on a normal
+    // computer, idle and busy.
+    private const LIMIT_ONE_CAR = 10;      // 6.1 to 8.0
+    private const LIMIT_REAL_RACE = 6.5;   // 4.1 to 5.0
+    private const LIMIT_STRESS_RACE = 4.5; // 2.7 to 3.6
 
     /** How many objects the fixed work handles: about as many as the engine is given entries. */
     private const FIXED_WORK_ONE_CAR = 220;
@@ -91,7 +92,7 @@ final class PerformanceTest extends EngineTestCase
      * car 17's entries (plus all sources, decisions and race-control
      * events, as it does in reality) and recounts that car.
      *
-     * EXPECTED: about 8 times the fixed work, and never 11 times (10
+     * EXPECTED: 6 to 8 times the fixed work, and never 10 times (10
      * milliseconds is the most we accept on a race day), and the same count
      * the full recompute gives for that car.
      */
@@ -146,7 +147,7 @@ final class PerformanceTest extends EngineTestCase
      * SITUATION: a race far bigger than any real one: 100 cars, about 100
      * laps each, four counters. Roughly 39,000 typed entries.
      *
-     * EXPECTED: about 3.5 times the fixed work, and never 5 times (300
+     * EXPECTED: about 3 times the fixed work, and never 4.5 times (300
      * milliseconds is the most we accept).
      */
     public function testAFullRecomputeOfAHundredCarsTimesAHundredLapsIsFast(): void
