@@ -144,11 +144,13 @@
 					type="button"
 					class="button"
 					aria-disabled={doing !== null}
-					onclick={() => act('test', 'device', () => device.sendTest(), 'Teste pedido. Ele chega em alguns segundos. Se não chegar, veja se o aparelho está no modo silencioso ou Não Perturbe.')}
+					onclick={() => act('test', 'device', () => device.sendTest(), 'Teste pedido. Ele chega em alguns segundos.')}
 				>
 					Enviar um teste para mim
 				</button>
 			</div>
+			<!-- Always there, and not in the message: that one has room for two lines, and would push what is under it. -->
+			<p class="help">Se o teste não chegar, veja se o aparelho está no modo silencioso ou Não Perturbe.</p>
 			{#if device.stored?.receives_for_real === false}
 				<p class="help">Este é um site de testes: as notificações não são enviadas de verdade a este aparelho.</p>
 			{/if}
