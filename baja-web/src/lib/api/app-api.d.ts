@@ -6301,6 +6301,8 @@ export interface components {
                 /** @description On the waitlist */
                 position: number | null;
                 state: components["schemas"]["InternalState"];
+                /** @description A result the person cannot read yet: the round was not published */
+                is_unpublished: boolean;
                 included: components["schemas"]["InclusionMark"] | null;
                 places: {
                     line: number;
@@ -6679,8 +6681,11 @@ export interface components {
                 leaders: {
                     person: number;
                     name: string;
+                    phone: string | null;
+                    /** @description The main one */
+                    email: string | null;
                     /**
-                     * @description Why they cannot open the page. Null: they can
+                     * @description Why they cannot open the page. Null: they can, or who asks has only voluntario.read
                      * @enum {unknown}
                      */
                     problem: "no_account" | "no_role" | "taken_away" | "ended" | null;
@@ -6834,6 +6839,8 @@ export interface components {
                 code: string;
                 name: string;
                 state: components["schemas"]["InternalState"];
+                /** @description A result the person cannot read yet: the round was not published */
+                is_unpublished: boolean;
                 /** @description The favourite first */
                 preferences: string[];
                 available: {
@@ -7003,6 +7010,8 @@ export interface components {
                 parts: {
                     name: string;
                     state: components["schemas"]["InternalState"];
+                    /** @description A result the person cannot read yet: the round was not published */
+                    is_unpublished: boolean;
                 }[];
             }[];
             /** @description More about "relation" */

@@ -9,6 +9,7 @@
 	import MissingBeforeSelection from './components/MissingBeforeSelection.svelte';
 	import SelectionPeople from './components/SelectionPeople.svelte';
 	import SelectionSummary from './components/SelectionSummary.svelte';
+	import Unpublished from './components/Unpublished.svelte';
 	import type { RoundHead } from './rounds.ts';
 	import { RESULT, type SelectionPage, type SelectionRun } from './selection.ts';
 	import { selectionOf, type SelectionList } from './selectionList.svelte.ts';
@@ -69,6 +70,7 @@
 	{#snippet children(page: SelectionPage)}
 		{#if page.selection !== null}
 			{@const list = listOf(page.selection)}
+			<Unpublished mayPrepare={program.may_prepare} isUnpublished={page.published_at === null} />
 			<SelectionSummary
 				program={program.id}
 				mayPrepare={program.may_prepare}

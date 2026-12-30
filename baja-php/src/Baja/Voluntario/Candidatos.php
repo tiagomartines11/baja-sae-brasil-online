@@ -54,7 +54,7 @@ final class Candidatos
      * with the filter "lista_de_espera", in the order of the waitlist.
      *
      * @param array{estado?: string, texto?: string, incluida?: string} $filtros estado: an EstadoCandidatura; texto: part of a name, nickname or e-mail; incluida: who HR put here without a sign-up, "sim" (all) or "falta_completar"
-     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, estado (the internal one), ordem (on the waitlist; null: not waiting, or no selection put them there), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
+     * @return Pagina each item: candidatura_id, pessoa_id, nome, apelido, telefone, estado (the internal one), falta_publicar (the person cannot read this state yet), ordem (on the waitlist; null: not waiting, or no selection put them there), papel (codigo and nome: what they are at the event, see Papel; or null), cargo (name of the rank),
      *         lugares (demanda_id, dia, inicio, fim, atividades, padrao: it is the default activity of the day), incluida (quem, quando, motivo, falta_completar; null: they signed up. See MarcasInclusao)
      */
     public function daRodada(int $rodadaId, array $filtros, User $leitor, int $pagina = 1): Pagina
@@ -104,7 +104,9 @@ final class Candidatos
             $onde[$a['candidatura_id']][$a['demanda_id']] = true;
         }
         $comites = Papel::comites($this->banco, $rodadaId);
+        $hoje = $this->relogio->now()->format('Y-m-d');
         return new Pagina(array_map(static fn(array $p) => [
+            'falta_publicar' => Publicacao::falta($r, EstadoCandidatura::from($p['estado']), $hoje),
             'candidatura_id' => (int) $p['candidatura_id'], 'pessoa_id' => (int) $p['pessoa_id'], 'ordem' => $p['ordem'] === null ? null : (int) $p['ordem'],
             'papel' => Papel::de(isset($comites[$p['pessoa_id']]), $p['cargo'] === null ? null : ['codigo' => $p['cargo_codigo'], 'nome' => $p['cargo']]),
             'lugares' => self::lugares(array_intersect_key($linhas, $onde[$p['candidatura_id']] ?? [])), 'incluida' => $marcas[$p['candidatura_id']] ?? null,

@@ -4572,7 +4572,7 @@ paths:
     get:
       summary: 'Who leads each activity of a round'
       operationId: listLeaders
-      x-access: permission:voluntario.manage
+      x-access: permission:voluntario.read
       parameters:
         - $ref: '#/components/parameters/Programa'
         - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
@@ -8952,7 +8952,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, registration, name, nickname, photo, role, phone, position, state, included, places, may_become]
+            required: [id, registration, name, nickname, photo, role, phone, position, state, is_unpublished, included, places, may_become]
             properties:
               id: { type: integer }
               registration: { type: [integer, 'null'] }
@@ -8963,6 +8963,7 @@ components:
               phone: { type: [string, 'null'] }
               position: { type: [integer, 'null'], description: 'On the waitlist' }
               state: { $ref: '#/components/schemas/InternalState' }
+              is_unpublished: { type: boolean, description: 'A result the person cannot read yet: the round was not published' }
               included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
               places:
                 type: array
@@ -9472,11 +9473,13 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [person, name, problem]
+                  required: [person, name, phone, email, problem]
                   properties:
                     person: { type: integer }
                     name: { type: string }
-                    problem: { enum: [no_account, no_role, taken_away, ended, null], description: 'Why they cannot open the page. Null: they can' }
+                    phone: { type: [string, 'null'] }
+                    email: { type: [string, 'null'], description: 'The main one' }
+                    problem: { enum: [no_account, no_role, taken_away, ended, null], description: 'Why they cannot open the page. Null: they can, or who asks has only voluntario.read' }
     LeaderCandidates:
       type: object
       additionalProperties: false
@@ -9676,11 +9679,12 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [code, name, state, preferences, available]
+            required: [code, name, state, is_unpublished, preferences, available]
             properties:
               code: { type: string }
               name: { type: string }
               state: { $ref: '#/components/schemas/InternalState' }
+              is_unpublished: { type: boolean, description: 'A result the person cannot read yet: the round was not published' }
               preferences: { type: array, items: { type: string }, description: The favourite first }
               available:
                 type: array
@@ -9908,10 +9912,11 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [name, state]
+                  required: [name, state, is_unpublished]
                   properties:
                     name: { type: string }
                     state: { $ref: '#/components/schemas/InternalState' }
+                    is_unpublished: { type: boolean, description: 'A result the person cannot read yet: the round was not published' }
         relation_record:
           description: More about "relation"
           oneOf:

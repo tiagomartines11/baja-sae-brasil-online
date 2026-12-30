@@ -6,6 +6,7 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
+	import Unpublished from './components/Unpublished.svelte';
 	import { roundAddress, type RoundHead } from './rounds.ts';
 	import { countsOf, type Publication } from './selection.ts';
 	import { API, type ManagedProgram } from './words.ts';
@@ -42,6 +43,7 @@
 	{#snippet children(page: Publication)}
 		<h2 tabindex="-1" bind:this={heading}>{page.published_at === null ? 'Antes de publicar' : `Publicado em ${momentLabel(page.published_at)}${page.published_by === null ? '' : ` por ${page.published_by}`}`}</h2>
 		<!-- Without an approval there is nothing to count yet. -->
+		<Unpublished mayPrepare={program.may_prepare} isUnpublished={page.blocked === null && page.published_at === null} />
 		{#if page.blocked === null}<dl>
 			{#each countsOf(page.counts) as { name, count, note } (name)}
 				<div><dt>{name}</dt><dd>{count}</dd>{#if note !== ''}<dd class="note">{note}</dd>{/if}</div>

@@ -33,7 +33,7 @@ final class ReaderTest extends HrApiTestCase
     private const READS = [
         'GET /programs', 'POST /registrations', 'GET /registration',
         'GET /events', 'GET /event', 'GET /event/totals', 'POST /event/signups',
-        'GET /rounds', 'GET /round', 'GET /round/demand', 'GET /round/demand/event', 'GET /round/demand/changes',
+        'GET /rounds', 'GET /round', 'GET /round/demand', 'GET /round/demand/event', 'GET /round/demand/changes', 'GET /round/leaders',
         'GET /round/selection', 'POST /round/selection/people', 'GET /round/publication',
         'GET /round/waitlist', 'POST /round/waitlist/people', 'POST /round/people', 'GET /round/people/changes',
         'GET /round/items', 'GET /round/items/totals', 'POST /round/items/people', 'GET /round/items/person',
@@ -61,12 +61,12 @@ final class ReaderTest extends HrApiTestCase
         'GET /setup/events', 'GET /setup/copy', 'POST /setup/copy', 'GET /setup/event', 'POST /setup/open', 'POST /setup/close', 'POST /setup/link',
         'GET /setup/dates', 'POST /setup/dates', 'POST /setup/dates/review', 'GET /setup/round', 'POST /setup/activities', 'POST /setup/items', 'POST /setup/item', 'POST /setup/item/review',
         'GET /setup/texts', 'POST /setup/email/preview', 'POST /setup/email', 'POST /setup/text',
-        // A round: its settings, the head judges' requests, the rules, who leads.
+        // A round: its settings, the head judges' requests, the rules, and saying who leads.
         'GET /round/settings', 'GET /round/event', 'POST /round/event', 'POST /round/hours', 'POST /round/limit', 'POST /round/approvals', 'POST /round/default-activity',
         'GET /round/requests', 'POST /round/requests/find', 'POST /round/requests/add', 'POST /round/requests/withdraw',
         'GET /round/rules', 'POST /round/rules', 'POST /round/rules/publish',
         'POST /round/demand/save', 'POST /round/demand/close', 'POST /round/demand/reopen', 'POST /round/demand/copy', 'POST /activity/people',
-        'GET /round/leaders', 'POST /round/leaders/find', 'POST /round/leaders/appoint', 'POST /round/leaders/remove',
+        'POST /round/leaders/find', 'POST /round/leaders/appoint', 'POST /round/leaders/remove',
         'POST /round/selection/run', 'POST /round/selection/decide', 'POST /round/selection/undo', 'POST /round/selection/approve', 'POST /round/publish',
         'POST /round/waitlist/call', 'POST /round/people/decide', 'POST /round/items/mark', 'POST /round/items/document', 'POST /round/items/deadline',
         // The allocation: its reasons and messages, WhatsApp groups, links to complete a registration, the judge area, the history.
@@ -208,6 +208,7 @@ final class ReaderTest extends HrApiTestCase
             'GET /round/demand' => [$round],
             'GET /round/demand/event' => [$round],
             'GET /round/demand/changes' => ["$round&line={$this->line}"],
+            'GET /round/leaders' => [$round],
             'GET /round/selection' => [$round],
             'POST /round/selection/people' => [['selection' => $run] + $list],
             'GET /round/publication' => [$round],
@@ -352,6 +353,47 @@ final class ReaderTest extends HrApiTestCase
         $this->assertSame(200, $this->post($this->callers['Ana'], $item, ['version_id' => $form['version_id'], 'answers' => ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]], 'keep' => false])->status);
         $this->assertStringNotContainsStringIgnoringCase('vegan', $this->everythingRead($this->reader, except: ['GET /round/items/totals']));
         $this->assertStringNotContainsString('Teste', (string) json_encode($this->get($this->reader, "manage/volunteers/round/items/totals?prog=ZZEXEMPLO&round={$this->rodada}&item={$this->item('alimentacao')}")->body));
+    }
+
+    /**
+     * Who leads each activity, and how to reach them. Ana leads Projeto, and got
+     * no access yet: that is for HR to solve, and the reader is not told.
+     */
+    public function testWhoLeads(): void
+    {
+        $this->approved('Ana');
+        $this->banco->inserir('voluntario_atividade_lider', ['atividade_id' => $this->activity('projeto'), 'pessoa_id' => $this->personOf($this->registrations['Ana']), 'criado_em' => '2099-01-10 10:00:00']);
+        $page = fn(Caller $who): array => $this->get($who, "manage/volunteers/round/leaders?prog=ZZEXEMPLO&round={$this->rodada}")->body;
+        $leaders = static fn(array $page): array => array_filter(array_column($page['activities'], 'leaders', 'name'));
+        $ana = ['person' => $this->personOf($this->registrations['Ana']), 'name' => 'Ana Teste', 'phone' => '(11) 91111-1111', 'email' => 'ana@exemplo.invalid'];
+        $this->assertSame([false, ['Projeto' => [$ana + ['problem' => null]]]], [$page($this->reader)['may_change'], $leaders($page($this->reader))]);
+        $this->assertSame([true, ['Projeto' => [$ana + ['problem' => 'no_role']]]], [$page($this->rh)['may_change'], $leaders($page($this->rh))]);
+    }
+
+    /**
+     * From the approval to the publication, the lists already say "Selecionado"
+     * beside the person's phone, and the person knows nothing. The page warns
+     * about it, and "is_unpublished" is how it knows. Before, and after, there is nothing to warn about.
+     */
+    public function testAResultNobodyWasToldAbout(): void
+    {
+        $this->selected();
+        /** @return array<string, array{string, bool}> first name => state, and whether it is unpublished, in one of the three places */
+        $round = fn(): array => array_column(array_map(static fn(array $p): array => [strtok($p['name'], ' '), [$p['state'], $p['is_unpublished']]], $this->manage($this->reader, 'round/people', ['round' => $this->rodada, 'filters' => (object) [], 'page' => 1])->body['items']), 1, 0);
+        $signups = fn(): array => array_column(array_map(static fn(array $p): array => [strtok($p['name'], ' '), [$p['rounds'][0]['state'], $p['rounds'][0]['is_unpublished']]], $this->manage($this->reader, 'event/signups', ['event' => $this->campanha, 'filters' => (object) [], 'page' => 1])->body['items']), 1, 0);
+        $record = fn(string $name): array => array_map(static fn(array $p): array => [$p['state'], $p['is_unpublished']], $this->record($this->reader, $this->registrations[$name])->body['signups'][0]['parts'])[0];
+        $everywhere = function (array $ana, array $bia) use ($round, $signups, $record): void {
+            foreach ([$round(), $signups()] as $list) {
+                $this->assertSame([$ana, $bia], [$list['Ana'], $list['Bia']]);
+            }
+            $this->assertSame([$ana, $bia], [$record('Ana'), $record('Bia')]);
+        };
+        $everywhere(['inscrito', false], ['inscrito', false]);
+        $run = $this->s->selecoes->daRodada($this->rodada, $this->rh->user)[0]['selecao_id'];
+        $this->s->selecoes->aprovar($run, $this->rh->user, $this->s->selecoes->ler($run, $this->rh->user)['impressao']);
+        $everywhere(['selecionado', true], ['lista_de_espera', true]);
+        $this->publicar();
+        $everywhere(['selecionado', false], ['lista_de_espera', false]);
     }
 
     /** The filter and the order of the list must not say it either: "show me who has no CPF" would. */

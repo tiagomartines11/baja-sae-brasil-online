@@ -10,13 +10,14 @@ use Baja\Api\App\Place;
 use Baja\Api\App\Request;
 use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Permission\Permission;
+use Baja\Validacao\Telefone;
 use Baja\Voluntario\AcessoRodada;
 
 /**
  * Who leads each activity of a round: they write its demand (DemandEndpoints).
  * Under /api/app/manage/volunteers/:
  *
- *     GET  round/leaders?round=12
+ *     GET  round/leaders?round=12   with their phone and e-mail. SAE's staff read it too (voluntario.read)
  *     POST round/leaders/find       who may be one: an approved volunteer, by a part of the name
  *     POST round/leaders/appoint    only who decides, and so is the next one
  *     POST round/leaders/remove
@@ -39,7 +40,7 @@ final class LeaderEndpoints
             $method, RegistrationEndpoints::PATH . $path, Access::permission($permission), HrArea::handler($handler), Place::programa(), $query
         );
         return [
-            $endpoint('GET', '/round/leaders', self::leaders(...), Permission::VOLUNTARIO_MANAGE, RoundArea::QUERY),
+            $endpoint('GET', '/round/leaders', self::leaders(...), Permission::VOLUNTARIO_READ, RoundArea::QUERY),
             // A POST, although it saves nothing: a name is never in an address.
             $endpoint('POST', '/round/leaders/find', self::find(...)),
             $endpoint('POST', '/round/leaders/appoint', self::appoint(...)),
@@ -47,16 +48,18 @@ final class LeaderEndpoints
         ];
     }
 
+    /** "problem": only HR can do something about it, so nobody else is told. */
     private static function leaders(HrArea $area, Request $request): array
     {
-        $round = RoundArea::read($area, $request);
+        $round = RoundArea::read($area, $request, Permission::VOLUNTARIO_READ);
+        $isHr = Shown::to($request)->toHr;
         [$id, $user] = [(int) $round['rodada_id'], HrArea::user($request)];
         $leaders = $area->services->lideres->daRodada($id, $user);
         return RoundArea::head($round) + [
             'may_change' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
             'activities' => array_map(static fn(array $a): array => [
                 'id' => $a['atividade_id'], 'name' => $a['nome'], 'level' => $a['nivel'],
-                'leaders' => array_map(static fn(array $l): array => ['person' => $l['pessoa_id'], 'name' => $l['nome'], 'problem' => $l['motivo'] === null ? null : self::PROBLEMS[$l['motivo']]], $leaders[$a['atividade_id']] ?? []),
+                'leaders' => array_map(static fn(array $l): array => ['person' => $l['pessoa_id'], 'name' => $l['nome'], 'phone' => $l['telefone'] === null ? null : Telefone::mostrar($l['telefone']), 'email' => $l['email'], 'problem' => !$isHr || $l['motivo'] === null ? null : self::PROBLEMS[$l['motivo']]], $leaders[$a['atividade_id']] ?? []),
             ], $area->services->demandas->opcoes($id, $user)['atividades']),
         ];
     }

@@ -1,7 +1,11 @@
-<!-- Who leads each activity of a round, and whether they can already open the demand page. -->
+<!--
+	Who leads each activity of a round, how to reach them, and whether they can
+	already open the demand page. SAE's staff read it, without the last part.
+-->
 <script lang="ts">
 	import { ApiError } from '#lib/api/client.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
@@ -40,8 +44,8 @@
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 	{#snippet children(data: Leaders)}
 		<p>Quem lidera uma atividade escreve a demanda dela, em “Atividades que lidero”, no menu do site.</p>
-		<!-- Always as tall: a message moves nothing. -->
-		<p class="outcome" role="status">{outcome}</p>
+		<!-- Always as tall: a message moves nothing. Who changes nothing gets no message. -->
+		{#if data.may_change}<p class="outcome" role="status">{outcome}</p>{/if}
 		<!-- Another answer is another list. -->
 		{#key data}
 			<ul>
@@ -52,6 +56,10 @@
 							<div class="leader">
 								<strong>{leader.name}</strong>
 								{#if data.may_change}<button type="button" class="as-link" disabled={isBusy} onclick={() => (open = { activity, leader })}>Tirar<span class="visually-hidden"> {leader.name} de {activity.name}</span></button>{/if}
+								<div class="contact">
+									{#if leader.phone !== null}<span>{leader.phone}</span><WhatsAppButton phone={leader.phone} name={leader.name} />{:else}<span>Sem telefone</span>{/if}
+									<span>{leader.email ?? 'Sem e-mail'}</span>
+								</div>
 								{#if leader.problem !== null}
 									<p>{NO_ACCESS[leader.problem].text}</p>
 									{#if data.may_change && NO_ACCESS[leader.problem].again}<button type="button" class="as-link" disabled={isBusy} onclick={() => again(activity, leader.person)}>Nomear de novo<span class="visually-hidden"> {leader.name} em {activity.name}</span></button>{/if}
@@ -106,6 +114,13 @@
 	}
 	.leader strong {
 		margin-right: var(--space-3);
+	}
+	.contact {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-3);
+		min-height: 44px;
 	}
 	.leader p {
 		color: var(--ink-muted);

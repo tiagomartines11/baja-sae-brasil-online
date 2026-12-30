@@ -127,6 +127,18 @@ final class Publicacao
             && $banco->valor("SELECT 1 FROM voluntario_item WHERE rodada_id = ? AND tipo = 'confirmacao' AND ativo = 1 LIMIT 1", [$rodada['rodada_id']]) === null;
     }
 
+    /**
+     * Is this a result that the person cannot read yet? It is there from the
+     * moment HR approves the selection, or refuses somebody. A round that is
+     * over is not waiting for anything: old seasons were imported without a date of publication.
+     *
+     * @param array{resultado_publicado_em: ?string, fim: string} $rodada
+     */
+    public static function falta(array $rodada, EstadoCandidatura $estado, string $hoje): bool
+    {
+        return $rodada['resultado_publicado_em'] === null && $rodada['fim'] >= $hoje && !self::semResultado($estado) && $estado !== EstadoCandidatura::DESISTIU;
+    }
+
     /** Not of a round that is already over. */
     private static function mandaEmails(array $rodada, string $hoje): bool
     {

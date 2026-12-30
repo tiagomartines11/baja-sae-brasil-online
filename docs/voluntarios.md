@@ -137,15 +137,22 @@ top of each.
 |---|---|
 | the registrations, each person's page, photos, phones and e-mails, with the WhatsApp button | CPFs, not even that there is one |
 | who signed up, the dates of an event and its counts | what a person answered about food. The totals, without names, are there |
-| the demand, the selection, the result, the waitlist | the reasons and notes HR writes for itself, and head judges' requests |
+| the demand, who leads each activity (name, phone and e-mail), the selection, the result, the waitlist | the reasons and notes HR writes for itself, and head judges' requests |
 | who does what, and who came | links that let somebody in: WhatsApp groups, and the ones to complete a registration |
-| what each person still has to do, and the totals | "Preparar", "Repetidos", the settings and the rules of a selection, who leads, "Avisos", "Depois do evento", the spreadsheet |
+| what each person still has to do, and the totals | "Preparar", "Repetidos", the settings and the rules of a selection, "Avisos", "Depois do evento", the spreadsheet |
 
 - **The server doesn't send what is not for them.** The page only follows. In
   the API, `Baja\Api\App\Hr\Shown` says what each answer may have. A field that
   is not for them is null.
 - When somebody was refused or is waiting, they read what the person reads, not
   HR's reason.
+- **They see a result before it is published, as HR does.** From the moment HR
+  approves the selection, "Selecionado" is in the lists, beside a phone. So
+  every page that shows such a result tells them "Este resultado ainda não foi
+  publicado. Não avise ninguém.": the selection, "Publicação", "Pessoas da
+  rodada", "Inscrições" and the person's page. In the API it is
+  `is_unpublished`, from `Publicacao::falta()`. A page that starts to show
+  somebody's result needs the same line: `Unpublished.svelte`.
 - The kitchen's list is apart, with its own role.
 - HR may give this role itself: it is not a system role. It is given on a
   program, never on a single event.
@@ -2749,7 +2756,7 @@ the contract. In the order HR uses them:
 | the rounds where this user may write the demand | `demandas->minhas($user)`: HR, or who leads an activity |
 | what a line may have: days, activities, ranks, credentials | `demandas->opcoes($rodadaId, $user)`: HR, or who leads an activity of the round |
 | demand: the lines, one line, its changes | `demandas->listar`, `salvar`, `fechar`, `reabrir`, `mudancas`. Before publishing, a line may change or be closed also when an approved selection put people on it: the approval stops counting. After that it is `EM_USO` |
-| who leads each activity | `lideres->daRodada`, `nomear`, `tirar`. `motivo` says why somebody has no access: `sem_conta` (they must sign in with a forum account first), `sem_papel` (they connected one later: appoint them again), `tirado` (taken away on the users' page) or `terminou` (the round is over) |
+| who leads each activity | `lideres->daRodada` (with their phone and main e-mail), `nomear`, `tirar`. `motivo` says why somebody has no access: `sem_conta` (they must sign in with a forum account first), `sem_papel` (they connected one later: appoint them again), `tirado` (taken away on the users' page) or `terminou` (the round is over) |
 | rules: write, try, publish | `regras->fatos`, `ler`, `salvar`, `publicar`, `descartar` (a draft). `RegrasInvalidas::$erros` has a message for each block |
 | the public rules, on the sign-up page | `regras->publicas($rodadaId)`, no login |
 | requests of head judges | `pedidosChefe->listar`, `registrar`, `retirar` |

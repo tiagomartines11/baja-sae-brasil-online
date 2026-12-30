@@ -13,7 +13,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, logIn, test } from './fixtures';
-import { accountOf, linksOf, openAs, roundPicker, slowAnswers, STEPS } from './volunteers';
+import { accountOf, linksOf, openAs, openStep, roundPicker, slowAnswers, STEPS } from './volunteers';
 
 const EVENT_NAME = 'Nacional das Atividades';
 /** How a button that changes something begins. */
@@ -47,6 +47,10 @@ test.afterEach(() => expect(refused).toEqual([]));
 /** The steps of an event, as somebody opens them. Returns what the addresses of its pages end with. */
 async function openSteps(page: Page, info: TestInfo, round = `${EVENT_NAME}: Competição`): Promise<string> {
 	await openAs(page, accountOf('consulta', info), STEPS);
+	return openRound(page, round);
+}
+async function openRound(page: Page, round: string): Promise<string> {
+	await page.goto(STEPS);
 	await roundPicker(page).selectOption({ label: round });
 	await expect(page).toHaveURL(/rodada=\d+/);
 	return new URL(page.url()).search;
@@ -85,6 +89,55 @@ test('the steps, from the demand to the result', async ({ page }, info) => {
 	await onlyReads(page, 'Projeto');
 	await read(page, `selecao/demanda/evento${round}`, 'Cada lugar é uma pessoa em um dia');
 	await read(page, `selecao/publicar${round}`, 'Selecionados');
+});
+
+test('who leads each activity, and how to reach them', async ({ page }, info) => {
+	await openStep(page, 'consulta', info, 'Oficinas', 'Demanda');
+	await page.getByRole('link', { name: 'Quem lidera cada atividade' }).click();
+	await onlyReads(page, `Livia Líder de ${info.project.name}`);
+	const project = page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Projeto', exact: true }) });
+	await expect(project).toContainText('(11) 90000-0000');
+	await expect(project).toContainText(`${accountOf('lider', info)}@exemplo.invalid`);
+	await expect(project.getByRole('link', { name: 'WhatsApp de Livia' })).toBeVisible();
+});
+
+/** "Leitura" has a selection that HR approved and did not publish: Saulo or Selma has a place, and does not know. */
+test('a result that is not published says so, wherever it is', async ({ page, browser }, info) => {
+	// Six pages and two people, one after the other: a long way for the usual 30 seconds.
+	test.slow();
+	await openStep(page, 'consulta', info, 'Leitura');
+	const round = new URL(page.url()).search;
+	const warning = (where: Page) => where.getByText('Este resultado ainda não foi publicado. Não avise ninguém.', { exact: true });
+	const [event, first] = [`Nacional da Seleção de ${info.project.name}`, 'Solicitad'];
+	for (const [address, text] of [[`selecao/resultado${round}`, first], [`selecao/publicar${round}`, 'Selecionados'], [`selecao/pessoas${round}`, 'Selecionado']] as const) {
+		await read(page, address, text);
+		await expect(warning(page)).toBeVisible();
+	}
+	// The same on the page of that person.
+	await page.getByRole('main').getByRole('listitem').filter({ hasText: 'Selecionado' }).getByRole('link', { name: /^S\w+ Solicitad/ }).click();
+	await onlyReads(page, 'O que já aconteceu');
+	await expect(warning(page)).toBeVisible();
+	// Their other result is out (Saulo confirmed, Selma did not yet): only this one is marked.
+	const parts = page.getByRole('main').getByRole('listitem');
+	await expect(parts.filter({ hasText: 'Leitura' })).toHaveText('Leitura: Selecionado, ainda não publicado');
+	await expect(parts.filter({ hasText: 'Oficinas' })).toHaveText(/^Oficinas: (Selecionado|Confirmado)$/);
+	// And in the list of who signed up.
+	await page.getByRole('link', { name: 'Inscrições', exact: true }).click();
+	await page.getByRole('combobox', { name: 'Evento', exact: true }).selectOption({ label: event });
+	await onlyReads(page, 'Leitura: Selecionado, ainda não publicado');
+	await expect(warning(page)).toBeVisible();
+
+	// Once it is published, there is nothing to warn about.
+	await openRound(page, `${event}: Oficinas`);
+	await read(page, `selecao/pessoas${new URL(page.url()).search}`, 'Saulo');
+	await expect(warning(page)).toHaveCount(0);
+
+	// HR knows, and reads no such line.
+	const hr = await (await browser.newContext()).newPage();
+	await openAs(hr, accountOf('rh2', info), `/gestao/voluntarios/selecao/pessoas${round}`);
+	await expect(hr.getByRole('main')).toContainText('Solicitad');
+	await expect(warning(hr)).toHaveCount(0);
+	await hr.context().close();
 });
 
 test('after the result: what is missing, and everybody', async ({ page }, info) => {

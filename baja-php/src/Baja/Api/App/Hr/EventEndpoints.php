@@ -179,7 +179,7 @@ final class EventEndpoints
                 'id' => $i['inscricao_id'], 'name' => $i['nome'], 'nickname' => $i['apelido'], 'photo' => $photos[$i['pessoa_id']] ?? null, 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']),
                 'registration_id' => $registrations[$i['pessoa_id']] ?? null, 'registration' => $i['cadastro'], 'role' => $i['papel']['nome'] ?? null, 'is_out_of_audience' => $i['fora_do_publico'],
                 'rounds' => array_map(static fn(array $r): array => [
-                    'code' => $r['codigo'], 'name' => $r['nome'], 'state' => $r['estado'], 'preferences' => $r['preferencias'],
+                    'code' => $r['codigo'], 'name' => $r['nome'], 'state' => $r['estado'], 'is_unpublished' => $r['falta_publicar'], 'preferences' => $r['preferencias'],
                     'available' => array_map(static fn(array $p): array => ['from' => VolunteerArea::moment($p['inicio']), 'to' => VolunteerArea::moment($p['fim']), 'note' => $p['nota']], $r['disponibilidade']),
                 ], $i['rodadas']),
             ], $page->itens),

@@ -130,7 +130,7 @@ final class RegistrationView
             // The states are the INTERNAL ones: only for HR.
             'signups' => array_map(static fn(array $i): array => [
                 'id' => $i['inscricao_id'], 'event_name' => $i['nome'], 'state' => $i['estado'], 'sent_at' => VolunteerArea::moment($i['enviada_em']), 'has_sensitive_answers' => $shown->sensitive && $i['tem_sigilosas'],
-                'parts' => array_map(static fn(array $r): array => ['name' => $r['nome'], 'state' => $r['estado']], $i['rodadas']),
+                'parts' => array_map(static fn(array $r): array => ['name' => $r['nome'], 'state' => $r['estado'], 'is_unpublished' => $r['falta_publicar']], $i['rodadas']),
             ], $services->analiseInscricoes->daPessoa($person, $program, $user)),
             'relation_record' => $record['relacao'] === null ? null : [
                 'answered_at' => VolunteerArea::moment($record['relacao']['quando']), 'evaluation' => self::evaluation($record['relacao']['avaliacao'], $shown),

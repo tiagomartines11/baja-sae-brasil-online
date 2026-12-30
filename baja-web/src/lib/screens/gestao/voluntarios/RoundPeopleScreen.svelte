@@ -10,6 +10,7 @@
 	import ItemsDialog from './components/ItemsDialog.svelte';
 	import ListToolbar from './components/ListToolbar.svelte';
 	import PersonDecisionDialog from './components/PersonDecisionDialog.svelte';
+	import Unpublished from './components/Unpublished.svelte';
 	import { placeLine } from './demand.ts';
 	import { PagedList } from './pagedList.svelte.ts';
 	import type { RoundHead } from './rounds.ts';
@@ -67,6 +68,7 @@
 </FilterBar>
 <ListToolbar {list} nobody="Ninguém, com esses filtros.">
 	{#snippet button()}<button type="button" class="button" disabled={list.isLoading} onclick={() => show()}>Atualizar a lista</button>{/snippet}
+	<Unpublished mayPrepare={program.may_prepare} isUnpublished={list.current?.items.some((person) => person.is_unpublished) ?? false} />
 	{#key lists}<ul class:is-loading={list.isLoading}>
 		{#each list.current?.items ?? [] as person (person.id)}
 			<li>

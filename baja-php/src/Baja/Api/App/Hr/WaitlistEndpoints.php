@@ -159,7 +159,7 @@ final class WaitlistEndpoints
         $photos = $area->photosOf(array_column($page->itens, 'pessoa_id'));
         return [
             'items' => array_map(static fn(array $p): array => self::person($p, $registrations, $photos) + [
-                'position' => $p['ordem'], 'state' => $p['estado'], 'included' => AllocationView::included($p['incluida'], $isHr), 'places' => array_map(static fn(array $l): array => self::place($l) + ['is_default' => $l['padrao']], $p['lugares']), 'may_become' => $isHr ? self::mayBecome($p['estado']) : [],
+                'position' => $p['ordem'], 'state' => $p['estado'], 'is_unpublished' => $p['falta_publicar'], 'included' => AllocationView::included($p['incluida'], $isHr), 'places' => array_map(static fn(array $l): array => self::place($l) + ['is_default' => $l['padrao']], $p['lugares']), 'may_become' => $isHr ? self::mayBecome($p['estado']) : [],
             ], $page->itens),
             'total' => $page->total, 'page' => $page->pagina, 'pages' => $page->paginas(),
         ];

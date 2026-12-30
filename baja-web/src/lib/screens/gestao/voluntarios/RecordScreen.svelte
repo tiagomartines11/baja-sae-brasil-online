@@ -31,6 +31,7 @@
 	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
 	import RemovePhotoDialog from './components/RemovePhotoDialog.svelte';
+	import Unpublished from './components/Unpublished.svelte';
 	import { photoAddress, teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems, relationState, seatLine } from './words.ts';
 
@@ -252,11 +253,12 @@
 					<section>
 						<h2>Inscrições</h2>
 						{#if data.signups.length === 0}<p class="muted">Nenhuma.</p>{:else}<p class="muted">A pessoa só vê o resultado depois de publicado.</p>{/if}
+						<Unpublished mayPrepare={program.may_prepare} isUnpublished={data.signups.some(({ parts }) => parts.some((part) => part.is_unpublished))} />
 						{#each data.signups as signup (signup.id)}
 							<div class="signup">
 								<strong>{signup.event_name}</strong>
 								<span class="muted">{signup.state === 'cancelada' ? 'Cancelada' : signup.sent_at === null ? 'Importada' : `Enviada em ${momentLabel(signup.sent_at)}`}</span>
-								<ul>{#each signup.parts as part, index (index)}<li>{part.name}: {PART_STATE[part.state]}</li>{/each}</ul>
+								<ul>{#each signup.parts as part, index (index)}<li>{part.name}: {PART_STATE[part.state]}{#if !program.may_prepare && part.is_unpublished}, ainda não publicado{/if}</li>{/each}</ul>
 								{#if signup.has_sensitive_answers && program.may_read_sensitive}
 									<button type="button" class="button" onclick={() => (reveal = readAnswers(signup.id))}>Ver respostas reservadas</button>
 								{/if}

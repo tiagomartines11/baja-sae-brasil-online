@@ -10,6 +10,7 @@
 	import FilterBar from './components/FilterBar.svelte';
 	import ListToolbar from './components/ListToolbar.svelte';
 	import SignupTable from './components/SignupTable.svelte';
+	import Unpublished from './components/Unpublished.svelte';
 	import { signupsOf } from './signupList.svelte.ts';
 	import { API, PART_STATE, STATE, type ManagedEvent, type ManagedProgram } from './words.ts';
 
@@ -122,7 +123,8 @@
 
 		<!-- Everybody's data in one file is HR's: who only reads has the list. -->
 		<ListToolbar {list} nobody="Ninguém, com esses filtros." button={program.may_prepare ? exporting : undefined}>
-			<SignupTable {list} />
+			<Unpublished mayPrepare={program.may_prepare} isUnpublished={list.current?.items.some(({ rounds: parts }) => parts.some((part) => part.is_unpublished)) ?? false} />
+			<SignupTable {list} mayPrepare={program.may_prepare} />
 		</ListToolbar>
 	{/snippet}
 </LoadedPage>
