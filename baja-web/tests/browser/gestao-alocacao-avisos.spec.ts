@@ -168,3 +168,12 @@ test('the limit of e-mails of the day', async ({ page }, info) => {
 	await expect(page.getByText('Por enquanto, só saem os e-mails urgentes')).toBeVisible();
 	await expect(page.getByText(/Avisos de atividades .* continuam saindo na hora/)).toBeVisible();
 });
+
+test('the server was not told who may receive e-mails', async ({ page }, info) => {
+	await open(page, info, 'Avisos', 'Avisos');
+	await serviceIs(page, 'nobody_allowed');
+	await page.getByRole('button', { name: 'Atualizar' }).click();
+	await expect(page.getByText('Este site ainda não pode mandar e-mails para ninguém')).toBeVisible();
+	await expect(page.getByText(/Avise quem cuida do sistema\. Nenhum se perde/)).toBeVisible();
+	await expect(page.getByText(/^Os e-mails estão parados/)).toHaveCount(0);
+});

@@ -122,6 +122,13 @@ final class Regras
              UNION SELECT robo FROM mensagens m WHERE codigo = 'cadastro_novidade' GROUP BY robo HAVING COUNT(*) > (SELECT COUNT(*) FROM mudancas d WHERE d.robo = m.robo)",
             'tem um e-mail repetido na fila',
         ],
+        'Um e-mail novo recebeu 3 links no máximo, e cada pessoa pediu 5 por dia no máximo' => [
+            'SELECT COUNT(*) FROM mensagens WHERE pendente_id IS NOT NULL',
+            'SELECT robo FROM mensagens WHERE pendente_id IS NOT NULL GROUP BY robo, pendente_id HAVING COUNT(*) > 3
+             UNION SELECT robo FROM mensagens m WHERE pendente_id IS NOT NULL
+                   AND (SELECT COUNT(*) FROM mensagens n WHERE n.robo = m.robo AND n.pendente_id IS NOT NULL AND n.criado_em > m.criado_em - INTERVAL 1 DAY AND n.criado_em <= m.criado_em) > 5',
+            'pediu mais links para confirmar um e-mail do que pode',
+        ],
         'Nenhum e-mail dos robôs ficou preso, e nenhum foi barrado' => [
             'SELECT COUNT(*) FROM mensagens',
             "SELECT robo FROM mensagens WHERE estado IN ('pendente', 'enviando', 'incerto', 'falhou', 'bloqueado')",

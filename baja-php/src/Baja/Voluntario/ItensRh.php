@@ -15,12 +15,13 @@ use Baja\Rbac\Permission\Permission;
  * item is going, who is missing what, and what HR writes down. Itens has the
  * rules and does not ask who is asking; this class does.
  *
- * Everything needs voluntario.manage. Everything is empty until the round's
+ * Everything needs voluntario.manage, or voluntario.read to only look. What
+ * people answered about food needs one of the kitchen's as well. Everything is empty until the round's
  * result is published, and only about people who have a place.
  */
 final class ItensRh
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Itens $itens)
+    public function __construct(private Banco $banco, private Clock $relogio, private Itens $itens, private Cozinha $cozinha)
     {
     }
 
@@ -45,6 +46,29 @@ final class ItensRh
             }
         }
         return ['pessoas' => count($pessoas), 'itens' => array_values($itens)];
+    }
+
+    /**
+     * How many people gave each answer to one item, with no names.
+     *
+     * An item with a sensitive question says what people cannot eat. Its answers are only for whoever may open the caterer's list, and each reading
+     * is written down like that one (Cozinha). For the others,
+     * "nao_confirmadas" and "perguntas" are null: they read how many answered and how many are missing.
+     *
+     * @return array{nome: string, da_cozinha: bool, responderam: int, sem_resposta: int, nao_confirmadas: ?int, perguntas: ?array<string, mixed>}|null as Itens::totais(); null: not an item of this round, or one with no questions
+     * @throws Recusado SEM_PERMISSAO
+     */
+    public function totais(int $rodadaId, int $itemId, User $leitor): ?array
+    {
+        $rodada = AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
+        $item = array_column($this->daRodada($rodadaId, $leitor)['itens'], null, 'item_id')[$itemId] ?? null;
+        if (($item['tipo'] ?? null) !== 'perguntas') {
+            return null;
+        }
+        $daCozinha = $this->itens->ehDaCozinha($itemId);
+        return ['nome' => $item['nome'], 'da_cozinha' => $daCozinha] + ($daCozinha && !$this->cozinha->abrirTotais($rodada, $leitor)
+            ? ['responderam' => $item['feitos'], 'sem_resposta' => $item['faltam'], 'nao_confirmadas' => null, 'perguntas' => null]
+            : $this->itens->totais($itemId));
     }
 
     /**

@@ -9,6 +9,7 @@ use Baja\Api\App\Endpoint;
 use Baja\Api\App\Request;
 use Baja\Api\App\Volunteer\Drafts;
 use Baja\Api\App\Volunteer\VolunteerArea;
+use Baja\Perfil\ListasFormacao;
 
 /**
  * "Meu perfil", for everybody with a forum account (BAJAAPP-135). The rules
@@ -61,6 +62,9 @@ final class ProfileEndpoints
         [$field, $text] = [$request->body['field'] ?? null, $request->body['text'] ?? null];
         if (!in_array($field, ['course', 'school'], true) || !is_string($text)) {
             throw ApiError::invalidFields(['field' => 'Diga se é um curso ou uma escola.']);
+        }
+        if (mb_strlen($text) > ListasFormacao::MAXIMO) {
+            throw ApiError::invalidFields(['text' => 'Use até ' . ListasFormacao::MAXIMO . ' letras para procurar.']);
         }
         $education = $area->services->formacao;
         return ['names' => array_column($field === 'course' ? $education->cursos($area->program, $text) : $education->escolas($text), 'nome')];

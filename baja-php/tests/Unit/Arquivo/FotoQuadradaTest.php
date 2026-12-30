@@ -45,15 +45,15 @@ final class FotoQuadradaTest extends TestCase
     }
 
     /**
-     * The largest photo we accept has 12 million pixels, and a request may use
-     * 128 MB of memory. It must fit. This runs in a process of its own, because
+     * The largest photo we accept has 4 million pixels. A request may use 128 MB
+     * of memory, and this one must fit in half of it. This runs in a process of its own, because
      * the memory here is already taken by the tests that ran before.
      */
     #[RunInSeparateProcess]
     public function testTheLargestFitsInOneRequest(): void
     {
-        ini_set('memory_limit', '128M');
-        $this->assertSame([1200, 1200, 'image/jpeg'], self::medidas(FotoQuadrada::fazer(FotoTeste::enorme(4000, 3000))['grande']));
+        ini_set('memory_limit', '64M');
+        $this->assertSame([1200, 1200, 'image/jpeg'], self::medidas(FotoQuadrada::fazer(FotoTeste::enorme(2000, 2000))['grande']));
     }
 
     /** The middle is kept. Here it is red, and the two sides are blue. */
@@ -139,7 +139,7 @@ final class FotoQuadradaTest extends TestCase
             'too small' => [static fn() => FotoTeste::lisa(255, 900), 'pequena demais'],
             // Only the first bytes, which say "100 000 x 100 000". Opening it would need 40 GB.
             'a small file that says it is enormous' => [static fn() => "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', 100000, 100000) . "\x08\x02\0\0\0" . pack('N', 0), 'grande demais'],
-            'one pixel row too many' => [static fn() => FotoTeste::enorme(4000, 3001), 'grande demais'],
+            'one pixel row too many' => [static fn() => FotoTeste::enorme(2000, 2001), 'até 4 megapixels'],
             'only the beginning of a PNG' => [static fn() => substr(FotoTeste::lisa(400, 400, 'png'), 0, 60), 'Não conseguimos abrir'],
             'too many bytes' => [static fn() => FotoTeste::lisa(400, 400) . str_repeat('x', FotoQuadrada::BYTES), 'até 2 MB'],
         ];

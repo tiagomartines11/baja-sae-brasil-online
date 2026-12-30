@@ -82,6 +82,7 @@ export const REGRAS = {
   cozinha_certa: 'A lista da cozinha tem cada restrição com o número certo em cada dia, também quando é de uma pessoa só',
   cozinha_sem_nomes: 'A lista da cozinha não tem o nome de ninguém, nem o que a pessoa escreveu',
   cozinha_fechada: 'Quem é do RH e não tem o papel da cozinha não abriu a lista, e quem cozinha só abriu os números do evento dela',
+  totais_sem_comida: 'Quem é do RH e não tem o papel da cozinha leu quantas pessoas responderam sobre comida, e não o que elas responderam',
 
   recado_certo: 'O recado que o RH mandou junto chegou à pessoa, no e-mail e na página',
 } as const

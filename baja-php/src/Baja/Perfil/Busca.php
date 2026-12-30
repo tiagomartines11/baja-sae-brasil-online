@@ -13,6 +13,9 @@ use Normalizer;
  * Every word typed must be the beginning of another word of the name, in any
  * order. The initials of the name count as one of its words, and so do the
  * short names the list has for it.
+ *
+ * One Busca is one text that somebody typed. It is prepared once, when the
+ * Busca is made, and then compared with every name of the list.
  */
 final class Busca
 {
@@ -20,6 +23,19 @@ final class Busca
     private const PEQUENAS = ['a', 'as', 'o', 'os', 'e', 'de', 'da', 'das', 'do', 'dos', 'em', 'na', 'no'];
     /** Short forms that are not the beginning of the word. */
     private const ABREVIADAS = ['sta' => 'santa', 'sto' => 'santo'];
+
+    /** What was typed, without what people write differently. */
+    private readonly string $digitado;
+    /** @var string[] its words, the longest first: in "m mec", the "m" must not take the only word that "mec" fits */
+    private readonly array $procuradas;
+
+    public function __construct(string $digitado)
+    {
+        $this->digitado = self::chave($digitado);
+        $procuradas = array_diff(explode(' ', $this->digitado), self::PEQUENAS) ?: [$this->digitado];
+        usort($procuradas, static fn(string $a, string $b) => strlen($b) <=> strlen($a));
+        $this->procuradas = $procuradas;
+    }
 
     /** The name without what people write differently: capitals, accents, dots, other signs, more than one space. */
     public static function chave(string $texto): string
@@ -41,23 +57,19 @@ final class Busca
      * @param string[] $siglas its short names
      * @return int|null 0 is it exactly; then the smaller the better; null: it does not
      */
-    public static function distancia(string $digitado, string $nome, array $siglas = []): ?int
+    public function distancia(string $nome, array $siglas = []): ?int
     {
-        $digitado = self::chave($digitado);
-        $nome = self::chave($nome);
-        $curtos = array_filter([self::iniciais($nome), ...array_map(self::chave(...), $siglas)], static fn(string $s) => $s !== '');
-        if ($digitado === '') {
+        if ($this->digitado === '') {
             return null;
         }
-        if ($digitado === $nome || in_array($digitado, $curtos, true)) {
+        $nome = self::chave($nome);
+        $curtos = array_filter([self::iniciais($nome), ...array_map(self::chave(...), $siglas)], static fn(string $s) => $s !== '');
+        if ($this->digitado === $nome || in_array($this->digitado, $curtos, true)) {
             return 0;
         }
-        $procuradas = array_diff(explode(' ', $digitado), self::PEQUENAS) ?: [$digitado];
         $palavras = [...explode(' ', $nome), ...array_merge(...array_map(static fn(string $c) => explode(' ', $c), array_values($curtos)))];
         $primeira = $palavras[0];
-        // The longest first: in "m mec", the "m" must not take the only word that "mec" fits.
-        usort($procuradas, static fn(string $a, string $b) => strlen($b) <=> strlen($a));
-        foreach ($procuradas as $p) {
+        foreach ($this->procuradas as $p) {
             $servem = array_filter($palavras, static fn(string $palavra) => str_starts_with($palavra, $p) || $palavra === (self::ABREVIADAS[$p] ?? null));
             if ($servem === []) {
                 return null;
@@ -65,7 +77,7 @@ final class Busca
             unset($palavras[array_key_first($servem)]);
         }
         return match (true) {
-            str_starts_with($nome, $digitado) => 1,
+            str_starts_with($nome, $this->digitado) => 1,
             !in_array($primeira, $palavras, true) => 2, // One of the words typed is the first of the name.
             default => 3,
         };

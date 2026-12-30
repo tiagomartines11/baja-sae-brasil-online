@@ -181,10 +181,50 @@ final class KitchenTest extends HrApiTestCase
         $this->assertRefused(409, 'out_of_date', $this->giveNames($this->reader, ['Amendoim'], ['form' => 999999999]));
     }
 
-    /** "Ver totais" of the food leads HR to this list, because it hides what few people answered. The shirts have nothing to do with it. */
-    public function testTheTotalsSayThatThereIsAnotherList(): void
+    /**
+     * "Ver totais", on HR's page of what is still to do. Ana said what she
+     * cannot eat, and Bia said nothing.
+     *
+     *     who                                    how many answered   what they answered
+     *     HR, or who only reads                  yes                 no
+     *     the same, and the caterer's role
+     *       on another event                     yes                 no
+     *       on this event                        yes                 yes
+     *     the same, and who reads the answers    yes                 yes
+     *     only the caterer's role                no: HR's pages are not for them
+     *
+     * Each time somebody reads the answers it is written down, as with the
+     * caterer's list. The shirts have nothing to do with it: whoever orders
+     * them sees every size.
+     */
+    public function testWhoReadsTheTotalsAboutFood(): void
     {
-        $totals = fn(string $item): bool => $this->get($this->hr(), "manage/volunteers/round/items/totals?prog=ZZEXEMPLO&round={$this->rodada}&item={$this->item($item)}")->body['is_for_kitchen'];
-        $this->assertSame([true, false], [$totals('alimentacao'), $totals('camiseta')]);
+        $totals = fn(Caller $who, string $item = 'alimentacao'): Answer => $this->get($who, "manage/volunteers/round/items/totals?prog=ZZEXEMPLO&round={$this->rodada}&item={$this->item($item)}");
+        $readings = fn(): array => array_map(intval(...), $this->banco->coluna("SELECT autor_id FROM voluntario_registro WHERE acao = 'cozinha.ver' ORDER BY registro_id"));
+        $also = function (Caller $who, string $role, ScopeNode $where): Caller {
+            return $this->caller(substr((string) $who->user->getUsername(), strlen('zzrbac_')), $role, $where);
+        };
+
+        [$hr, $staff] = [$this->hr(), $this->with('volunteer_reader')];
+        $elsewhere = $also($this->hr('outro'), 'volunteer_kitchen_reader', ScopeNode::programa('AERO'));
+        foreach ([$hr, $staff, $elsewhere] as $who) {
+            $body = $totals($who)->body;
+            $this->assertSame([1, 1, null, null, true], [$body['answered'], $body['silent'], $body['unconfirmed'], $body['questions'], $body['is_for_kitchen']]);
+            $this->assertStringNotContainsStringIgnoringCase('vegan', (string) json_encode($body));
+        }
+        $this->assertSame([], $readings(), 'Nobody read an answer.');
+        $this->assertRefused(403, 'forbidden', $totals($this->caterer));
+
+        $hr = $also($hr, 'volunteer_kitchen_reader', ScopeNode::evento('96ZX'));
+        $staff = $also($staff, 'volunteer_sensitive_reader', ScopeNode::programa('ZZEXEMPLO'));
+        foreach ([$hr, $staff] as $who) {
+            $body = $totals($who)->body;
+            $this->assertSame([1, 1, 0, true], [$body['answered'], $body['silent'], $body['unconfirmed'], $body['is_for_kitchen']]);
+            $this->assertSame(['restricao', 'restricao-outra'], array_column($body['questions'], 'code'));
+        }
+        $this->assertSame([(int) $hr->user->getUserId(), (int) $staff->user->getUserId()], $readings());
+
+        $shirts = $totals($elsewhere, 'camiseta')->body;
+        $this->assertSame([false, []], [$shirts['is_for_kitchen'], $shirts['questions']], 'Nobody answered this one yet, and that is not a secret.');
     }
 }

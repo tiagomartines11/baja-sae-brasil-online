@@ -84,6 +84,9 @@ final class ImportarComando extends Comando
         if ($r->linhas(Relatorio::PENDENTE) !== []) {
             $this->dizer("\nAs linhas pendentes esperam uma decisão sua: preencha a coluna \"decisao\" do arquivo de detalhes e passe-o em --decisoes.\n");
         }
+        if ($r->linhas(Relatorio::E_MAIL_A_CONFERIR) !== []) {
+            $this->dizer("\nHá e-mails que o cadastro da pessoa não tem, e eles não foram importados. Se forem dela, copie o código da coluna \"pessoas\" para a coluna \"decisao\" e passe o arquivo em --decisoes. O código aceita a linha inteira.\n");
+        }
         $this->dizer("\nO arquivo de detalhes tem dados pessoais: apague-o quando terminar.\n");
         return self::OK;
     }

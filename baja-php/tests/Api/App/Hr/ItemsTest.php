@@ -131,8 +131,11 @@ final class ItemsTest extends HrApiTestCase
     /**
      * Ana said that she is vegan when she signed up. Once she has a place, the
      * page comes filled in, says where that comes from, and she confirms it.
-     * The kitchen orders from the totals, so she counts there from the start,
-     * marked as not confirmed. The totals never have a name in them.
+     * She counts in the totals from the start, marked as not confirmed. The
+     * totals never have a name in them.
+     *
+     * What they eat is only for who has the role for it (KitchenTest has the
+     * whole table). So HR reads twice here: first without it, then with it.
      */
     public function testWhatSheSaidWhenSigningUpCountsForTheKitchen(): void
     {
@@ -150,6 +153,10 @@ final class ItemsTest extends HrApiTestCase
 
         $page = $this->get($this->ana, self::ITEM . 'alimentacao')->body;
         $this->assertSame([['restricao' => ['vegana']], 'signup', false], [(array) $page['answers'], $page['filled_from'], $page['item']['is_done']]);
+        // Without the role: one person is missing, and that is all.
+        $this->assertSame([[0, null, 1], null], [$people($totals($item)), $totals($item)->body['questions']]);
+
+        $this->rh = $this->with('volunteer_sensitive_reader', name: 'rh');
         $before = $totals($item);
         $this->assertSame([200, [0, 1, 0]], [$before->status, $people($before)]);
         // One vegan person would be easy to find, so the answer itself is not said.

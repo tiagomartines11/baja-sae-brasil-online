@@ -23,10 +23,15 @@ use Throwable;
  *
  * WHO IS THIS ROW ABOUT? By CPF, then e-mail, then forum username. Never by
  * name: the same name only adds the two people to the list of possible
- * duplicates. When the signs disagree, or there is only a name, the row is
- * PENDING: nothing of it is written until a person decides. The username is
- * the weakest sign, typed by hand ("não tenho" is typed by many), so it is
- * enough only when the row says nothing that disagrees.
+ * duplicates. When the signs disagree (the CPF is of somebody with another
+ * name), or there is only a name, the row is PENDING: nothing of it is
+ * written until a person decides. The username is the weakest sign, typed by
+ * hand ("não tenho" is typed by many), so it is enough only when the row says
+ * nothing that disagrees.
+ *
+ * AN E-MAIL ADDRESS IS HOW PEOPLE LOG IN, so nobody who was already there
+ * gets a new one from a spreadsheet alone. The rest of the row goes in, and
+ * the address waits for a decision (E_MAIL_A_CONFERIR).
  *
  * SAFE TO REPEAT. What is already in the system is not written again, and a
  * value that is there is never replaced: if the spreadsheet says something
@@ -208,12 +213,11 @@ final class Importador
         }
         // The row's key belongs to the person a "nova" decision created: that is how a second run finds them again.
         $chaveCompleta = hash('sha256', $this->tipo . "\n" . $chave);
-        $pessoaId = $pessoas->porChaveImportacao($chaveCompleta);
+        $decidida = in_array($decisao, ['', 'nova'], true) ? null : $this->pessoaDaLinha[$decisao] ?? $pessoas->porCodigo($decisao)
+            ?? throw new Recusado(Recusado::NAO_EXISTE, 'A decisão aponta para uma pessoa que não existe, ou para uma linha que vem depois desta ou não foi importada.');
+        $pessoaId = $pessoas->porChaveImportacao($chaveCompleta) ?? $decidida;
         $parecidas = [];
-        if ($pessoaId === null && !in_array($decisao, ['', 'nova'], true)) {
-            $pessoaId = $this->pessoaDaLinha[$decisao] ?? $pessoas->porCodigo($decisao)
-                ?? throw new Recusado(Recusado::NAO_EXISTE, 'A decisão aponta para uma pessoa que não existe, ou para uma linha que vem depois desta ou não foi importada.');
-        } elseif ($pessoaId === null) {
+        if ($pessoaId === null) {
             $achado = $this->procurar($cpf, $emails, (string) ($dados['usuario_forum'] ?? ''), $nome);
             if (is_string($achado) && $decisao === '') {
                 $this->anotar(Relatorio::PENDENTE, $achado, $this->codigos($this->candidatos));
@@ -230,7 +234,8 @@ final class Importador
         }
 
         $nova = $pessoaId === null;
-        $this->s->registro->pessoa($pessoaId, Quem::usuario($autorId), function () use ($pessoas, $nova, $pessoaId, $dados, $importacaoId, $decisao, $chaveCompleta, $chave, $parecidas, $emails, $cpf, $gravarOResto): int {
+        $aceitarEmails = $nova || $pessoaId === $decidida;
+        $this->s->registro->pessoa($pessoaId, Quem::usuario($autorId), function () use ($pessoas, $nova, $aceitarEmails, $pessoaId, $dados, $importacaoId, $decisao, $chaveCompleta, $chave, $parecidas, $emails, $cpf, $gravarOResto): int {
             if ($nova) {
                 $pessoaId = $pessoas->criar($dados, 'importacao', $importacaoId, $decisao === 'nova' ? $chaveCompleta : null);
                 $this->criadas[$pessoaId] = $chave;
@@ -251,7 +256,11 @@ final class Importador
             $this->anotar($nova ? Relatorio::NOVA : Relatorio::CONHECIDA);
 
             foreach ($emails as $email) {
-                $this->contar('e-mails', (int) $pessoas->adicionarEmail($pessoaId, $email));
+                if ($aceitarEmails) {
+                    $this->contar('e-mails', (int) $pessoas->adicionarEmail($pessoaId, $email));
+                } elseif (!in_array($pessoaId, $pessoas->porEmail($email), true)) {
+                    $this->anotar(Relatorio::E_MAIL_A_CONFERIR, "O cadastro não tem este e-mail, e ele não foi importado: $email.", $this->codigos([$pessoaId]));
+                }
             }
             if ($cpf !== null) {
                 $dono = $this->s->cpf->buscar($cpf);
@@ -283,11 +292,15 @@ final class Importador
         $this->candidatos = [];
 
         if ($porCpf !== null) {
-            if ($porEmail === [] || in_array($porCpf, $porEmail, true)) {
+            if ($porEmail !== [] && !in_array($porCpf, $porEmail, true)) {
+                $this->candidatos = [$porCpf, ...$porEmail];
+                return 'O CPF é de uma pessoa e o e-mail é de outra.';
+            }
+            if ($this->temONome($porCpf, $nome)) {
                 return $porCpf;
             }
-            $this->candidatos = [$porCpf, ...$porEmail];
-            return 'O CPF é de uma pessoa e o e-mail é de outra.';
+            $this->candidatos = [$porCpf];
+            return 'O CPF é de uma pessoa com outro nome.';
         }
         $this->candidatos = $porEmail !== [] ? $porEmail : $porUsuario;
         // With a CPF or an e-mail of their own, whoever shares only a username may be anybody.
@@ -303,7 +316,7 @@ final class Importador
         if ($candidato === null) {
             return $cpf === null && $emails === [] && $usuario === '' ? 'A linha só tem o nome: um nome não identifica ninguém.' : null;
         }
-        $mesmoNome = array_filter($pessoas->nomes($candidato), static fn(string $n) => Nome::matches($nome, $n) || Tabela::chave($nome) === Tabela::chave($n)) !== [];
+        $mesmoNome = $this->temONome($candidato, $nome);
         $outroCpf = $cpf !== null && $this->s->cpf->tem($candidato);
         $outroEmail = $porEmail === [] && $emails !== [] && $pessoas->emailPrincipal($candidato) !== null;
         if ($mesmoNome && !$outroCpf && !$outroEmail) {
@@ -317,6 +330,12 @@ final class Importador
             return 'O nome e o usuário do fórum são os de uma pessoa que tem outro e-mail.';
         }
         return $outroCpf ? 'O e-mail ou usuário do fórum é de uma pessoa com outro CPF.' : 'O e-mail ou usuário do fórum é de uma pessoa com outro nome.';
+    }
+
+    /** Whether the row's name is one of this person's, written in another way or in part. */
+    private function temONome(int $pessoaId, #[\SensitiveParameter] string $nome): bool
+    {
+        return array_filter($this->s->pessoas->nomes($pessoaId), static fn(string $n) => Nome::matches($nome, $n) || Tabela::chave($nome) === Tabela::chave($n)) !== [];
     }
 
     private function gravarFicha(int $pessoaId, #[\SensitiveParameter] array $celulas, ?int $autorId): void

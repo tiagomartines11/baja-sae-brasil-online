@@ -24,14 +24,14 @@ export function goingLine({ done, missing, late, deadline }: RoundItem): string 
 
 const people = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** Of everybody with a place: who answered, who only did when signing up, and who said nothing. */
+/** Of everybody with a place: who answered, who only did when signing up, and who said nothing. Who may not read the answers about food is not told that second part, and "silent" has them too. */
 export const totalLines = ({ answered, unconfirmed, silent }: ItemTotals): string[] => [
 	people(answered, 'pessoa respondeu', 'pessoas responderam'),
-	`${people(unconfirmed, 'pessoa disse', 'pessoas disseram')} na inscrição e ainda não ${unconfirmed === 1 ? 'confirmou' : 'confirmaram'}`,
-	`${people(silent, 'pessoa ainda não respondeu', 'pessoas ainda não responderam')} nada`
+	...(unconfirmed === null ? [] : [`${people(unconfirmed, 'pessoa disse', 'pessoas disseram')} na inscrição e ainda não ${unconfirmed === 1 ? 'confirmou' : 'confirmaram'}`]),
+	`${people(silent, 'pessoa ainda não respondeu', 'pessoas ainda não responderam')}${unconfirmed === null ? '' : ' nada'}`
 ];
 
-type Answer = ItemTotals['questions'][number]['answers'][number];
+type Answer = NonNullable<ItemTotals['questions']>[number]['answers'][number];
 /** The name of an answer in the totals. Few people: shown one by one, they would point at somebody. */
 export const answerName = ({ kind, label }: Answer): string => ({ option: label, blank: 'Deixou em branco', text: 'Escreveu uma resposta', few: 'Outras, de poucas pessoas' })[kind];
 

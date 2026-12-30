@@ -80,6 +80,8 @@ final class Modelos
         self::EMAIL_CORRIGIDO => ['contato' => ['voluntarios@exemplo.invalid', true]],
     ];
 
+    private const LINK_SOZINHO = 'Deixe cada link sozinho: antes dele, um espaço ou o começo da linha; depois dele, um espaço ou o fim da linha. Um ponto colado no link faz com que ele não abra.';
+
     /** The ones a campaign cannot open without. @return string[] */
     public static function obrigatorios(): array
     {
@@ -103,8 +105,34 @@ final class Modelos
         return array_map(static fn(string $nome, array $c) => ['nome' => $nome, 'exemplo' => $c[0], 'obrigatorio' => $c[1] ?? false], array_keys($campos), $campos);
     }
 
+    /**
+     * Whether every link of a text stands alone: a space or the start of the
+     * line before it, a space or the end of the line after it.
+     *
+     * An e-mail is plain text, and the program that shows it decides where a
+     * link begins and ends. With "{link}." some take the full stop as part of
+     * the address, and the link does not open.
+     */
+    private static function linksSozinhos(string $corpo): bool
+    {
+        return preg_match('/(?<![ \r\n])(?<!\A)\{link[a-z_]*\}|\{link[a-z_]*\}(?![ \r\n]|\z)/', $corpo) !== 1;
+    }
+
+    /** @throws Recusado ESTADO when this e-mail, as saved, has a link that does not stand alone: it was written before that was asked */
+    public function conferirLinks(string $programaId, string $codigo, int $campanhaId): void
+    {
+        try {
+            $id = $this->id($programaId, $codigo, $campanhaId);
+        } catch (Recusado) {
+            return; // There is no text: whether it is needed is another question.
+        }
+        if (!self::linksSozinhos((string) $this->banco->valor('SELECT corpo FROM voluntario_email_modelo WHERE modelo_id = ?', [$id]))) {
+            throw new Recusado(Recusado::ESTADO, 'Corrija o texto do e-mail "' . self::NOMES[$codigo] . "\" ($codigo). " . self::LINK_SOZINHO);
+        }
+    }
+
     /** @throws Recusado VALOR_INVALIDO, with what to correct in this text */
-    private static function conferir(string $codigo, string $assunto, string $corpo): void
+    private static function conferir(string $codigo, string $assunto, string $corpo, bool $copia = false): void
     {
         $campos = self::CAMPOS[$codigo] ?? throw new Recusado(Recusado::VALOR_INVALIDO, 'Não existe esse e-mail. Os que existem: ' . implode(', ', self::codigos()) . '.');
         if ($assunto === '' || trim($corpo) === '' || mb_strlen($assunto) > 200 || preg_match('/[\r\n]/', $assunto) === 1 || strlen($corpo) > 60000) {
@@ -121,16 +149,22 @@ final class Modelos
         if (preg_match('/\{link[a-z_]*\}/', $assunto) === 1) {
             throw new Recusado(Recusado::VALOR_INVALIDO, "E-mail $codigo: um link não pode ir no assunto.");
         }
+        if (!$copia && !self::linksSozinhos($corpo)) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, "E-mail $codigo. " . self::LINK_SOZINHO);
+        }
         if (str_contains($assunto, '{mensagem}')) { // It may have several lines.
             throw new Recusado(Recusado::VALOR_INVALIDO, "E-mail $codigo: a mensagem não pode ir no assunto.");
         }
     }
 
-    /** @param int|null $campanhaId the text of this campaign only; null: the program's */
-    public function salvar(string $programaId, string $codigo, string $assunto, string $corpo, ?int $autorId, ?int $campanhaId = null): void
+    /**
+     * @param int|null $campanhaId the text of this campaign only; null: the program's
+     * @param bool $copia it is a copy of a text already saved. An old one may have a link that does not stand alone: it is copied as it is, and conferirLinks() says so before the sign-up opens
+     */
+    public function salvar(string $programaId, string $codigo, string $assunto, string $corpo, ?int $autorId, ?int $campanhaId = null, bool $copia = false): void
     {
         $assunto = trim($assunto);
-        self::conferir($codigo, $assunto, $corpo);
+        self::conferir($codigo, $assunto, $corpo, $copia);
         if ($campanhaId !== null && !in_array($codigo, self::DA_CAMPANHA, true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, "O e-mail $codigo não é sobre uma campanha. Os que ela pode ter: " . implode(', ', self::DA_CAMPANHA) . '.');
         }

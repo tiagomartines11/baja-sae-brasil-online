@@ -26,6 +26,7 @@ use Baja\Validacao\Telefone;
  *
  * "person" is the number of their candidacy in this round. What somebody
  * answered is not here: HR sees only whether they did, and totals without names.
+ * The totals about food have no answers for who may not open the kitchen's list.
  *
  * WHAT WAS ON THE SCREEN. Each item goes out with a "mark", and a change sends
  * it back in "seen". If a colleague changed the item meanwhile, nothing is done.
@@ -67,20 +68,15 @@ final class ItemEndpoints
         ];
     }
 
-    /** For ordering food and shirts. The service leaves out the names, and puts together the sensitive answers of too few people. */
+    /** For ordering shirts, and for knowing who still has to say what they cannot eat. The service leaves out the names, and gives no answers about food to who may not read them. */
     private static function totals(HrArea $area, Request $request): array
     {
         $round = RoundArea::read($area, $request, Permission::VOLUNTARIO_READ);
-        // Looked up in this round, so that nobody reads another program's by its number.
-        $item = array_column($area->services->itensRh->daRodada((int) $round['rodada_id'], HrArea::user($request))['itens'], null, 'item_id')[(int) $request->query['item']] ?? null;
-        if (($item['tipo'] ?? null) !== 'perguntas') {
-            throw ApiError::notFound('Este item não tem respostas para somar.');
-        }
-        $totals = $area->services->itens->totais($item['item_id']);
+        $totals = $area->services->itensRh->totais((int) $round['rodada_id'], (int) $request->query['item'], HrArea::user($request)) ?? throw ApiError::notFound('Este item não tem respostas para somar.');
         $kinds = ['(em branco)' => 'blank', '(texto)' => 'text', 'outros' => 'few'];
         return [
-            'name' => $item['nome'], 'answered' => $totals['responderam'], 'unconfirmed' => $totals['nao_confirmadas'], 'silent' => $totals['sem_resposta'], 'is_for_kitchen' => $area->services->itens->ehDaCozinha($item['item_id']),
-            'questions' => array_map(static fn(string $code, array $q): array => [
+            'name' => $totals['nome'], 'answered' => $totals['responderam'], 'unconfirmed' => $totals['nao_confirmadas'], 'silent' => $totals['sem_resposta'], 'is_for_kitchen' => $totals['da_cozinha'],
+            'questions' => $totals['perguntas'] === null ? null : array_map(static fn(string $code, array $q): array => [
                 'code' => $code, 'text' => $q['enunciado'], 'unconfirmed' => $q['nao_confirmadas'],
                 'answers' => array_map(static fn(string $label, int $people): array => ['kind' => $kinds[$label] ?? 'option', 'label' => $label, 'people' => $people], array_map(strval(...), array_keys($q['respostas'])), $q['respostas']),
             ], array_map(strval(...), array_keys($totals['perguntas'])), $totals['perguntas']),

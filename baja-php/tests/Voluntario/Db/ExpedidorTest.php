@@ -5,6 +5,8 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Tests\Support\WritableTestDatabase;
 use Baja\Util\Entrega;
+use Baja\Voluntario\Cli\Comando;
+use Baja\Voluntario\Cli\EmailsComando;
 use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\Email\Modelos;
 use Baja\Voluntario\EstadoCandidatura;
@@ -123,6 +125,35 @@ final class ExpedidorTest extends ServicoEmailDbTestCase
         $this->servico(5);
         $this->assertSame(['ultima'], $this->quem());
         $this->assertSame('bloqueado nao_permitido', $this->estadoDe('Convidada1'));
+    }
+
+    /**
+     * The line that says who may receive is empty. The invitation is not given
+     * up: it waits, HR reads why, and the command by hand does not send it
+     * either. Once the server says who may receive, it goes by itself.
+     */
+    public function testNobodyMayReceive(): void
+    {
+        $this->ambiente('VOLUNTARIO_EMAIL_PERMITIDOS', '');
+        $this->naFila(Modelos::CONVITE, 'Ana');
+        $this->servico(60);
+        $this->assertSame([[], 'pendente'], [$this->quem(), $this->estadoDe('Ana')]);
+        $this->assertStringContainsString('VOLUNTARIO_EMAIL_PERMITIDOS is empty', implode("\n", $this->anotado));
+        $this->assertSame(['situacao' => EstadoServico::NINGUEM, 'desde' => null], $this->s->estadoEmails->ler());
+
+        $saida = '';
+        $comando = new EmailsComando($this->s, static function (string $texto) use (&$saida): void {
+            $saida .= $texto;
+        }, $this->carteiro, static fn() => null);
+        $this->assertSame(Comando::FALHOU, $comando->rodar(['--enviar']));
+        $this->assertSame(Comando::OK, $comando->rodar(['--situacao']));
+        $this->assertSame(2, substr_count($saida, 'VOLUNTARIO_EMAIL_PERMITIDOS está vazio'));
+        $this->assertSame('pendente', $this->estadoDe('Ana'));
+
+        $this->ambiente('VOLUNTARIO_EMAIL_PERMITIDOS', '*');
+        $this->servico(20);
+        $this->assertSame(['ana'], $this->quem());
+        $this->assertSame(EstadoServico::FUNCIONANDO, $this->s->estadoEmails->ler()['situacao']);
     }
 
     // --- The mail server refuses ---

@@ -16,6 +16,8 @@ final class EstadoServico
 {
     public const FUNCIONANDO = 'funcionando';
     public const PARADO = 'parado';
+    /** This server may write to nobody (Permitidos), so the service sends nothing. */
+    public const NINGUEM = 'ninguem';
     /** It runs, but the mail server refuses everything. */
     public const RECUSADO = 'recusado';
     /** It runs, but today's limit was reached: ours (CotaDiaria), or the mail server's. */
@@ -34,9 +36,12 @@ final class EstadoServico
     {
     }
 
-    /** @return array{situacao: string, desde: ?string} desde: null when it works, or was never started here */
+    /** @return array{situacao: string, desde: ?string} desde: null when it works, was never started here, or may write to nobody */
     public function ler(): array
     {
+        if (Permitidos::ninguem()) { // Before anything else: starting the service would not help.
+            return ['situacao' => self::NINGUEM, 'desde' => null];
+        }
         $linha = $this->linha();
         if ($linha === null || $this->calado($linha)) {
             return ['situacao' => self::PARADO, 'desde' => $linha['visto_em'] ?? null];

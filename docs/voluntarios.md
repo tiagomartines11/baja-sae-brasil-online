@@ -166,7 +166,7 @@ top of each.
 | They see | They don't |
 |---|---|
 | the registrations, each person's page, photos, phones and e-mails, with the WhatsApp button | CPFs, not even that there is one |
-| who signed up, the dates of an event and its counts | what a person answered about food. The totals, without names, are there |
+| who signed up, the dates of an event and its counts | what people answered about food, not even in totals: only how many answered and how many are missing |
 | the demand, who leads each activity (name, phone and e-mail), the selection, the result, the waitlist | the reasons and notes HR writes for itself, and head judges' requests |
 | who does what, and who came | links that let somebody in: WhatsApp groups, and the ones to complete a registration |
 | what each person still has to do, and the totals | "Preparar", "Repetidos", the settings and the rules of a selection, "Avisos", "Depois do evento", the spreadsheet |
@@ -469,6 +469,9 @@ nothing in it is written.
 A volunteer sends one photo, in the profile. We keep it square, in two sizes: up
 to 1200 px, about 250 KB, and 256 px for lists, about 20 KB. The file they sent
 is not kept, and neither is what the phone had written in it, such as the place.
+The page makes the photo smaller before sending it: 700 KB at most, because a
+whole request has up to 1 MB. The server takes up to 4 megapixels. At most two are opened at the same moment, and the
+others wait for some seconds.
 
 **Who sees it:** the person; HR; and, once the result is published and until the
 event's last day, whoever has a place in the same event now. The browser always
@@ -1294,9 +1297,13 @@ changes either: another wording needs another `versao`.
 
 **Sensitive questions** (diet) are encrypted in a table of their own. Only who
 has `voluntario.read_sensitive` reads them, one person at a time, and each
-reading is written down. The totals of an item, which anybody who manages the
-volunteers sees, have no names, and an answer given by fewer than 5 people is
-only counted under "outros". [The kitchen](#the-kitchen) has a list of its own.
+reading is written down. The totals of an item with such a question need
+`voluntario.read_kitchen` or `voluntario.read_sensitive`, on the program or on
+the event, and are written down too. HR and SAE's staff, without those, see only
+how many answered and how many are missing. The totals have no names, and an
+answer given by fewer than 5 people is only counted under "outros". The totals
+of the other items (shirts) are for whoever sees the round.
+[The kitchen](#the-kitchen) has a list of its own.
 Do not ask about health in a free text question that is not `sensivel`: that is
 an ordinary answer.
 
@@ -1361,7 +1368,8 @@ account is made for them. On the site: `/gestao/cozinha`, for whoever has the ro
 below. "Copiar para o WhatsApp" makes a text with the event, the time it was
 copied, and for each day how many people eat and how many have each restriction,
 also those whose answer has no name yet or is missing. It also prints as one table. "Ver totais" of an item is not this list: it hides what few people
-answered, and leads here when the item is about food.
+answered, and leads here when the item is about food. Who may not open this list
+gets no answers there either.
 
 ### The kitchen's names
 
@@ -1425,19 +1433,27 @@ as it arrives (add `--campanha=<code>` for the texts of one campaign):
 docker compose exec baja-app php scripts/voluntarios-emails.php --previa=convite --programa=EXEMPLO
 ```
 
+**A link stands alone.** Before `{link}` and `{link_parar}` there is a space or
+the start of the line, and after them a space or the end of the line. With
+`{link}.` some e-mail programs take the full stop as part of the address, and it
+doesn't open. Such a text is refused, on the page and in the JSON file. One that
+was saved before this rule stays, and the sign-up does not open until it is
+corrected: "Falta" says which e-mail it is.
+
 The name of the sender and the address for replies (`remetente`) are the
 program's. The sending address is the server's `SMTP_FROM_EMAIL`: another one
 would be taken for spam.
 
 **Who can receive** (`VOLUNTARIO_EMAIL_PERMITIDOS`, in the `.env`):
 
-| Setting | `ENV=prod` | any other |
-|---|---|---|
-| empty | everybody | **nobody** |
-| `@saebrasil.example, ana@example.org` | only these | only these |
+| Setting | Who, on any server |
+|---|---|
+| `*` | everybody. **Only in production** |
+| `@saebrasil.example, ana@example.org` | only these. A message for somebody else is given up: `bloqueado` |
+| empty | **nobody**. The messages wait in the queue, and HR reads it in "Avisos" and in "Evento" |
 
-**A test server that also says `ENV=prod` must have a list.** Otherwise it
-writes to the real people in its copy of the database.
+A test server has real people in its copy of the database, so its list has only
+the team. The service writes in its log, when it starts, who may receive.
 
 **Within seconds.** Pages and commands only put messages in a queue. A service
 that is always running, `email-worker`, looks at it every two seconds and sends
@@ -1459,6 +1475,12 @@ certificates may use the same account, and this queue only counts its own.
 | 1500 | nobody |
 
 With less than 600 a day, half of them are for urgent ones.
+
+`confirmar_email` goes to whatever address somebody typed on their profile, so
+it has a small share of its own: 100 in 24 hours (a tenth of the day's number,
+when that is less), and never one of the last 300. The others wait, and what is
+behind them in the queue goes. One address gets at most three of these messages
+while it waits, and one person can ask for five in 24 hours.
 
 **Who goes first.** Before each message the service chooses again, so an urgent
 one waits for one other at most, even with 300 invitations in the queue:
@@ -1657,8 +1679,13 @@ send at a time, and the other one does nothing.
 ```
 VOLUNTARIO_EMAIL_POR_MINUTO=60
 VOLUNTARIO_EMAIL_POR_DIA=1500
+VOLUNTARIO_EMAIL_PERMITIDOS=*
 KUMA_PUSH_URL_EMAIL=
 ```
+
+**`VOLUNTARIO_EMAIL_PERMITIDOS=*` means everybody. Without it production sends
+nothing.** If production is already sending with this line empty, see [Saying who
+may receive](#saying-who-may-receive).
 
 Google accepts 2000 in 24 hours from each account. If the forums or the
 certificates use the same account (the same `SMTP_USER`) and send more than 500 a
@@ -1701,7 +1728,8 @@ dc up -d --no-deps baja-app email-worker
 dc logs --tail 20 email-worker
 ```
 
-Expected: `email-worker: started`, and **no** line with `NO HEARTBEAT WHILE THIS
+Expected: `email-worker: started`, `email-worker: who may receive: everybody` (on
+staging, `only` and the list), and **no** line with `NO HEARTBEAT WHILE THIS
 LASTS`. If the old line is sending at that moment, there is one that says
 `another program is sending the e-mails`, and then `all is well again`.
 
@@ -1754,6 +1782,7 @@ The reason is after `NO HEARTBEAT WHILE THIS LASTS:`.
 | nothing, and `ps` does not say `Up` | `dc up -d --no-deps email-worker` |
 | `the mail server says that the limit of the day was reached` | nothing: it tries by itself every 15 minutes, and goes on when one is accepted. **Do not restart it to hurry.** Something else used the same account, or it was used by hand: find out what, and lower `VOLUNTARIO_EMAIL_POR_DIA` by as much as that sends in a day |
 | `VOLUNTARIO_EMAIL_POR_DIA was reached` | nothing: the messages go by themselves as the older ones turn 24 hours. Raise it only if you know that nothing else uses the account, and never above 1900 |
+| `VOLUNTARIO_EMAIL_PERMITIDOS is empty` | say who may receive in the `.env`: `*` in production, the team on staging. Then `dc up -d --no-deps baja-app email-worker` |
 | `VOLUNTARIO_EMAIL_POR_... is` or `SMTP_...` | fix it in the `.env`, then `dc up -d --no-deps email-worker` |
 | `the mail server refuses every message` | the line above it that begins with `Mailer:` ends with the step and the code, such as `[AUTH LOGIN: 535 5.7.8]`, which is a wrong `SMTP_USER` or `SMTP_PASS`. [Google explains each code](https://support.google.com/a/answer/3726730). No message is lost, and it goes on by itself when the server accepts again. If the code is `4.7.28` or it says that there were too many, lower `VOLUNTARIO_EMAIL_POR_MINUTO` |
 | `another program is sending the e-mails` for more than some minutes | the old line is still in the crontab, or somebody is sending by hand |
@@ -1763,13 +1792,37 @@ The reason is after `NO HEARTBEAT WHILE THIS LASTS:`.
 | `message(s) were on their way when the last one died` | they are `incerto`: [what to do](#each-command-and-what-to-do) |
 
 **Another number a minute, or another list**: change the `.env`, then
-`dc up -d --no-deps email-worker`.
+`dc up -d --no-deps baja-app email-worker`. The site also reads the list, to tell
+HR when nobody may receive.
 
 **To stop sending**, for as long as you want: `dc stop email-worker`. Messages
 wait in the queue, and go when it starts again. Those that no longer make sense
 by then do not go.
 
 **New code** is read within 15 minutes. At once: `dc restart email-worker`.
+
+### Saying who may receive
+
+Until December 2026 an empty `VOLUNTARIO_EMAIL_PERMITIDOS` meant everybody on a
+server with `ENV=prod`. Now it means nobody, and everybody is `*`. The order
+matters, because **the old code does not know `*`**: it would give up every
+message (`bloqueado`), and those do not go later.
+
+1. Bring the new code. In up to 15 minutes the service reads it and stops sending.
+   Messages wait, and none is lost.
+2. In the `.env` of production: `VOLUNTARIO_EMAIL_PERMITIDOS=*`. Then:
+
+   ```
+   grep VOLUNTARIO_EMAIL_PERMITIDOS .env
+   dc up -d --no-deps baja-app email-worker
+   dc logs --tail 20 email-worker
+   ```
+
+   Expected: `who may receive: everybody`, and what was waiting goes at once.
+3. Staging already has a list, and nothing changes there.
+
+To go back to the old code: `dc stop email-worker`, empty the line in the `.env`,
+bring the old code, and only then `dc up -d --no-deps baja-app email-worker`.
 
 ### Going back
 
@@ -1934,6 +1987,7 @@ to that round. If empty has a meaning in your spreadsheet, say so in `valores`:
      ignorada                  1   linhas 6
      erro                      0
      aviso                     0
+     e-mail a conferir         0
      código desconhecido       0
    Seria gravado:
      CPFs                      2
@@ -1948,10 +2002,15 @@ to that round. If empty has a meaning in your spreadsheet, say so in `valores`:
    file, fill in the column `decisao` with `nova` (someone new), `ignorar`, or
    the code of the person, copied from the column `pessoas`. Then pass that
    file as `--decisoes`. Do not change the spreadsheet in between: a decision
-   is about the row as it was.
+   is about the row as it was. The code of a person accepts the whole row, its
+   e-mails too.
 5. **`erro`**: that row was left out, and the reason is in the details file.
    **`aviso`**: the row goes in, without the part that was not understood or
    that is different from what the system already has.
+   **`e-mail a conferir`**: the person was already here and does not have that
+   address. The row goes in without it. If the address is theirs, the code of
+   the person in `decisao`, as in step 4, adds it. An address is how people log
+   in, so look at who the row is about first.
 6. **Write**: the same command, with a new `--detalhes`, the same `--decisoes`
    if there was one, and `--gravar --autor=<your username>`.
 7. Run step 6 once more, with another `--detalhes`. It must say `nada: tudo já
@@ -1961,11 +2020,15 @@ to that round. If empty has a meaning in your spreadsheet, say so in `valores`:
 ### How it recognises people
 
 By CPF, then e-mail, then forum username. Never by name. It stops and asks when
-the CPF and the e-mail point at different people, when the e-mail belongs to
+the CPF and the e-mail point at different people, when the CPF belongs to
+someone with another name, when the e-mail belongs to
 someone with another name or another CPF, when only the username and the name
 agree and the e-mail does not, and when the row has only a name.
 Someone new with the name of somebody already there is created, and the pair
 goes to `pessoa_duplicata`, [to be decided by you](#two-records-of-one-person).
+
+Somebody who is already here gets no new e-mail address without a decision:
+the row goes in, and the address is listed in `e-mail a conferir`.
 
 What is already in the system is never replaced. If the phone, the rank, a
 result or the days are different, the ones in the system stay, and the row gets
@@ -2339,7 +2402,7 @@ remover($pessoaId, $email): void               // any but the main one, which is
 
 One that waits is in `emails` with `esperando: true`, and counts for nothing.
 The link works only for the account that asked for it, for two days. One person
-may ask for five addresses a day, and what nobody proved is deleted after a
+may ask for five messages a day, and one address gets three at most, and what nobody proved is deleted after a
 week. The text of this e-mail is `confirmar_email`. It cannot have the person's
 name, because it may reach a stranger. Until HR writes it, `pedir()` refuses
 (`ESTADO`), and nothing else is affected.
@@ -2679,13 +2742,16 @@ It is a question of the sign-up form like the others: see
 
 ```php
 itens->preenchimento(...)['sigilosas_de']      // new value: 'inscricao'
-itens->totais($itemId): array                  // + nao_confirmadas
+itensRh->totais($rodadaId, $itemId, $user): ?array   // for a page: it asks who may read the answers
+itens->totais($itemId): array                  // + nao_confirmadas. It does not ask
 envios->lerSigilosasDaInscricao($inscricaoId, $user, $finalidade): array   // new, for HR
 ```
 
 - `totais()`: `responderam` (confirmed in the item), `nao_confirmadas` (said it
   at the sign-up, and did not confirm yet) and `sem_resposta` (said nothing in
-  either place). The three together are everybody with a place.
+  either place). The three together are everybody with a place. In the one for a
+  page, `nao_confirmadas` and `perguntas` are null for who may not read answers
+  about food, and `sem_resposta` is everybody who has not answered the item.
 - In `perguntas`, the answers not confirmed yet are already counted, so that no
   allergy is missed. Each question has its own `nao_confirmadas`: show it as
   "ainda não confirmada". It is not given for each answer, because one
@@ -2722,7 +2788,8 @@ dados    codigo      null: no photo
 ```
 
 - `salvar()` takes the content of the file, not its name or type. JPEG, PNG or WebP,
-  up to 2 MB and 12 million pixels, and at least 256 px on each side. Phones make larger ones, so
+  up to 2 MB and 4 million pixels, and at least 256 px on each side. In the app the whole
+  request has up to 1 MB (`BodySize`), so about 750 KB for the file. Phones make larger ones, so
   **the page should make it smaller, and cut the square, before sending it**: 1200 px is
   enough. The server cuts the middle of what is not square, and turns a photo that
   the phone kept on its side. What is refused: `RespostasInvalidas`, key `foto`.
@@ -2846,7 +2913,7 @@ the contract. In the order HR uses them:
 | after publishing: everybody, in any state | `candidatos->daRodada($rodadaId, $filtros, $user, $pagina)`. Filters `estado` and `texto`. With `estado` `lista_de_espera`, in the order of the waitlist |
 | open places and who fits | `candidatos->vagas`, `quemCabe` |
 | call from the waitlist, refuse, register a withdrawal | `candidatos->chamar`, `decidir`, `mudancas`. On `Recusado::CONFIRMAR`, show the message, ask, and send again with `mesmoAssim: true` |
-| what is still to do: how each item is going, who is missing what | `itensRh->daRodada`, `pendentes` (filters `item` and `atrasado`), `dePessoa` |
+| what is still to do: how each item is going, how many gave each answer, who is missing what | `itensRh->daRodada`, `totais`, `pendentes` (filters `item` and `atrasado`), `dePessoa` |
 | a signed document, a shirt handed over, a deadline for one person | `itensRh->documento`, `marcar`, `mudarPrazo`. Do not call `itens->...` from HR's pages: it does not ask who is asking |
 | for who leads an activity | `demandas->listar`, `candidatos->daAtividade`. `telefone` is null while the person has not confirmed their place; whoever has `voluntario.read` or `voluntario.manage` always gets it |
 
