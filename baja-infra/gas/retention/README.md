@@ -15,9 +15,16 @@ can only fail to help; this can actively destroy. Read
 2. In `monthly/<run_id>/` older than **6 months** → trash each forum's
    dump and its attachments (`phpbb_*.sql.gz.age`,
    `phpbb_*-files.tar.gz.age`) and their sidecars, leaving
-   `baja_resultados`, the timer sounds, the erasure log and the manifest.
+   `baja_resultados-reduced`, the timer sounds, the erasure log and the
+   manifest. (Older folders have `baja_resultados` instead. It stays too.)
 3. `monthly/<run_id>/` older than **24 months** → trash the whole folder.
 4. `yearly/` → **never touched.** Manual review only.
+
+People's rows are in `daily/` alone, so rule 1 is what takes an erased person out
+of the backups: a pruner that stops for a month keeps them a month longer.
+`baja_resultados-reduced`, the copy without those rows, is what `monthly/` and
+`yearly/` have. See
+[Two copies of `baja_resultados`](../../../docs/backup-restore.md#two-copies-of-baja_resultados).
 
 `events/` (the archives of finished events' results, BAJAAPP-67) is never
 even listed: those are kept for good.
@@ -32,7 +39,7 @@ timestamp resets on a copy or a re-upload.
 |---|---|
 | Trash, never permanent-delete | Drive's 30-day trash is a second net. "Expires at 35 days" really means gone at ~65 |
 | Floor per tier | Never below 7 `daily/` runs or 6 `monthly/` runs. Breaching one **aborts the whole run** |
-| Hard cap | At most 30 files per run. A runaway is a bug; this makes it a small one |
+| Hard cap | At most 60 files per run. A runaway is a bug; this makes it a small one. The busiest ordinary day trashes 34, and 53 after a day without a run. Three backups made on one day (57 files) fit, 35 days later; with more, as in an event, the run stops and somebody clears that day by hand |
 | Dry run by default | Real deletion needs `DRY_RUN` set to exactly the string `false` |
 | Plan, then execute | Nothing is trashed until the full plan has passed every guardrail |
 | Never trash a manifest | Except as part of removing its whole folder — it is the record of what a run contained |
@@ -63,6 +70,11 @@ cd baja-infra/gas/retention
 cp .clasp.json.example .clasp.json     # then fill in scriptId
 clasp push
 ```
+
+**A change to `Code.js` in this repository does nothing until somebody pushes
+it.** Without `clasp`, open the project in the Apps Script editor as the role
+account, paste the whole of `Code.js` over the old one, and save. Then run
+`previewOnly()`, and read what it would do in the execution log.
 
 `.claspignore` limits the push to `Code.js` and `appsscript.json`.
 Without it `clasp push` also uploads `test/prune.test.js`, and Apps Script

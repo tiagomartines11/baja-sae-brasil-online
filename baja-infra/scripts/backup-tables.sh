@@ -11,7 +11,7 @@
 #   daily only      daily/ alone, which is kept for 35 days
 #   no backup       nowhere (backup_excluded_tables in backup-lib.sh)
 #
-# MADE A NEW TABLE? Put it on one list. tests/backup/dump-with-backup-user.sh
+# MADE A NEW TABLE? Put it on one list. tests/backup/daily-only-tables.sh
 # fails in CI until you do. To choose, ask: "somebody is erased today. May a
 # copy of this table still have them in two years?" If not: daily only.
 #
@@ -27,12 +27,15 @@
 # Neither needs the other, so a restore is always one file and one moment.
 
 # Rows kept in every tier: events, results, teams, queues, certificates, the
-# judge area's logins and roles. exclusao_pessoa is here on purpose: it says
-# which records were erased, by a random code, and nothing about the person.
+# judge area's logins and roles. Two that look as if they belonged below:
+#   exclusao_pessoa            says which records were erased, by a random code,
+#                              and nothing about the person
+#   certificado_lote_correcao  what the CPF of a certificate was corrected from.
+#                              The certificate itself is kept, with the CPF
 backup_every_tier_tables() {
     printf '%s\n' \
         area_atuacao atividade_catalogo \
-        campus cargo comite comite_funcao config_historico \
+        campus cargo certificado_lote_correcao comite comite_funcao config_historico \
         contagem_arquivo contagem_decisao contagem_dispositivo contagem_fonte \
         contagem_fonte_usuario contagem_ocorrencia contagem_passagem \
         contagem_total contagem_volta \
@@ -50,14 +53,19 @@ backup_every_tier_tables() {
         user user_role
 }
 
-# Rows kept only in daily/. Three groups:
+# Rows kept only in daily/. Four groups:
 #   pessoa*         a person's record and everything that hangs from it
 #   voluntario_*    the volunteers' area, its settings included: one rule for
 #                   the whole area is one that nobody gets wrong
 #   push_*          the addresses of people's devices, and what follows from
 #                   them. An old address is of no use.
+#   certificado_requerimento
+#                   what somebody wrote because their certificate was wrong:
+#                   CPF, name, e-mail, telephone. The site deletes the closed
+#                   ones after some time, and a copy kept for years would undo it
 backup_daily_only_tables() {
     printf '%s\n' \
+        certificado_requerimento \
         pessoa pessoa_acesso_restrito pessoa_area pessoa_cargo pessoa_comite \
         pessoa_conta_mudanca pessoa_credencial pessoa_documento \
         pessoa_duplicata pessoa_email pessoa_email_pendente pessoa_formacao \

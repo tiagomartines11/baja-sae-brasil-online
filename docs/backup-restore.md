@@ -10,6 +10,10 @@ sounds generated on the server, volunteers' photos, the LGPD erasure log, and, o
 is finished, a frozen copy of its published results. What is not, and
 why, is in [What is not in the backups](#what-is-not-in-the-backups).
 
+The rows about people, the volunteers' area, people's devices and what people
+wrote about their certificates are **only in the daily copies**, for 35 days. The
+monthly and yearly ones have those tables, empty: [Two copies of `baja_resultados`](#two-copies-of-baja_resultados).
+
 ---
 
 ## Something is broken right now
@@ -57,13 +61,14 @@ instead. `scripts/backup-run.sh` adds it by itself whenever `ENV` is not
 | Volunteer e-mails leave (not a backup: [voluntarios.md](voluntarios.md#when-something-is-wrong)) | about every minute | the `email-worker` container | `KUMA_PUSH_URL_EMAIL` |
 | Secondary copy (optional) | whatever its operator chooses | outside the VPS, read-only account | a check that does not run on the same machine — see [Secondary copies](#secondary-copies) |
 
-Each nightly run produces **one artifact per database, one per file set,
-one for the erasure log**, a `.sha256` sidecar for each, and **one
-manifest** covering all of them:
+Each nightly run produces **one artifact per database (two for
+`baja_resultados`), one per file set, one for the erasure log**, a `.sha256`
+sidecar for each, and **one manifest** covering all of them:
 
 ```
 daily/20261025T070000Z/
     baja_resultados.sql.gz.age        baja_resultados.sql.gz.age.sha256
+    baja_resultados-reduced.sql.gz.age    baja_resultados-reduced.sql.gz.age.sha256
     phpbb_baja.sql.gz.age             phpbb_baja.sql.gz.age.sha256
     phpbb_formula.sql.gz.age          phpbb_formula.sql.gz.age.sha256
     phpbb_baja-files.tar.gz.age       phpbb_baja-files.tar.gz.age.sha256
@@ -94,6 +99,39 @@ The run id is UTC (`T070000Z` is 04:00 in São Paulo).
 **The manifest is uploaded last, and its presence is what marks the run
 complete.** A folder without one is a partial upload, not a backup. The
 same rule holds for each event archive under `events/`.
+
+### Two copies of `baja_resultados`
+
+| File | What it has | Where it goes |
+|---|---|---|
+| `baja_resultados.sql.gz.age` | every table | `daily/` only |
+| `baja_resultados-reduced.sql.gz.age` | the same tables and triggers. Those on the "only daily" list come **empty** | `daily/`, `monthly/`, `yearly/` |
+
+**Each one is enough by itself.** A restore uses one of them, never both: the
+complete one if there is a daily copy, the reduced one if not. The reduced one is
+in `daily/` too so that the weekly check restores it.
+
+The "only daily" list, `backup_daily_only_tables` in
+[`scripts/backup-tables.sh`](../baja-infra/scripts/backup-tables.sh), has:
+
+- `pessoa*`: a person's record, and what hangs from it;
+- `voluntario_*`: the whole volunteers' area, **its settings included**;
+- `push_aparelho`, `push_segue` and `push_envio`: the addresses of people's
+  devices, and what follows from them;
+- `certificado_requerimento`: what people wrote because their certificate was
+  wrong, with their CPF, e-mail and telephone.
+
+**A new table must go on one of the lists of that file.** CI fails until it does.
+If one reaches production on no list, its rows are only in the complete copy, the
+run finishes and uploads, and then fails with the table's name, so the monitor
+alerts.
+
+**The long copies never get the complete file.** Without the reduced one, the run
+fails before it uploads anything.
+
+> **On the 1st of a month, a run that fails must be repeated the same day.** The
+> monthly copy, and in January the yearly one, are made only by a run of that day
+> (in UTC: until 21:00 in São Paulo).
 
 Production's push monitors are on Healthchecks.io; the variables keep the
 `KUMA_` names they were built with.
@@ -186,7 +224,7 @@ What is in the `.env` and why each matters:
 
 | Secret | Why it cannot be lost |
 |---|---|
-| `STORAGE_ENCRYPTION_KEY` | `Baja\Util\Encryption` cannot decrypt anything without it, and there is no key versioning. Nothing on `develop` encrypts with it yet, but the first feature that does makes losing it a data loss no backup can repair. The `.env` copy is what protects it |
+| `STORAGE_ENCRYPTION_KEY` | `Baja\Util\Encryption` cannot decrypt anything without it, and there is no key versioning. **People's CPFs and the volunteers' sensitive answers are encrypted with it.** Without it a restored database has the CPFs and nobody can read them, and no backup repairs that. The `.env` copy is what protects it |
 | the MySQL passwords | the restored databases and the forums' `config.php` (rendered at boot) expect them |
 | `CERT_BACKOFF_SECRET`, `STAFF_COOKIE_VALUE`, Turnstile, SMTP, `REMOTE_KEY` | rotatable, but every one of them is a separate chore (`STAFF_COOKIE_VALUE` also lives in the Cloudflare cache rule) |
 | `PUSH_VAPID_PRIVATE_KEY` | without production's, every device's notifications stop, and each person has to turn them on again ([notificacoes.md](notificacoes.md)). Staging's can be made again |
@@ -312,6 +350,11 @@ Drive, and an age private key. No repo checkout, no VPS.
 
 ### 1. Get the artifact
 
+**Take a run from `daily/` if there is one that serves.** One from `monthly/` or
+`yearly/` brings back the events and results, and **nobody's record**: read
+[After restoring a monthly or yearly copy](#after-restoring-a-monthly-or-yearly-copy)
+before choosing it.
+
 With `rclone` configured for the Shared Drive (the reader account is
 enough):
 
@@ -335,14 +378,21 @@ artifact is — try again, and if it fails twice use the previous run.
 Cross-check against the manifest, which records the same hashes:
 
 ```
-jq -r '(.artifacts, .file_sets // {}) | to_entries[] | "\(.value.sha256)  \(.value.file)"' manifest.json | sha256sum -c
+jq -r '(.artifacts, .file_sets // {}) | to_entries[] | "\(.value.sha256)  \(.value.file)"' manifest.json | sha256sum -c --ignore-missing
 ```
+
+`--ignore-missing` because the manifest names every file of that night, and a
+folder in `monthly/` or `yearly/` has only some of them.
 
 ### 3. Decrypt and decompress
 
 ```
 age -d -i /path/to/escrow.key baja_resultados.sql.gz.age | gunzip -c > baja_resultados.sql
 ```
+
+In `monthly/` and `yearly/` the file is `baja_resultados-reduced.sql.gz.age`.
+(Folders written before the two copies existed have `baja_resultados.sql.gz.age`
+there too. They restore as they always did.)
 
 Confirm the dump is complete before you import it — this is the check that
 catches truncation, which imports without error:
@@ -394,7 +444,10 @@ docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < baj
 ```
 
 On the server, `scripts/restore-db.sh baja_resultados.sql --into baja_resultados --replace`
-does the same import after checking the trailer and the dump.
+does the same import after checking the trailer and the dump. **Prefer it:** given
+a reduced copy, it refuses to empty the live tables about people unless you add
+`--accept-empty-tables`, and it names the tables that came back empty. The plain
+`mysql` command says nothing.
 
 Old dumps from before the containerised stack may need
 `SET FOREIGN_KEY_CHECKS=0;` prepended; see `migrate.sh` for the historical
@@ -527,6 +580,49 @@ if an event is near:
    unless the restored database already has that reminder as sent. For the
    others, HR sets a new deadline, which has reminders of its own.
 
+### After restoring a monthly or yearly copy
+
+Its `baja_resultados` is the reduced one. **Complete:** events, provas, results,
+teams, queues, lap counts, certificates, and the judge area's logins and roles.
+**Empty:** the tables of the
+["only daily" list](#two-copies-of-baja_resultados). Nothing that came back points
+at a row that did not, so the site works, and new sign-ups work once the settings
+are there again. After steps 5 to 8:
+
+1. **Tell HR.** Every volunteer's record, sign-up, allocation and e-mail is gone.
+   People have to sign up again, and send their photo again: photos are not in
+   these copies either.
+2. **Load the volunteers' settings again:** campaigns, forms, texts, e-mails and
+   items. They come from the files of
+   [Setting up a program](voluntarios.md#setting-up-a-program), **which are not in
+   any backup, so keep them**. Whatever was changed on screen has to be changed
+   again.
+3. **Review the judge area's roles by hand.** The ones given because of an
+   allocation are still there, but the system no longer knows that, so it no longer
+   offers to take them away when somebody's place changes. This lists every role
+   that is in force and ends by itself:
+
+   ```
+   docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -t baja_resultados' <<'SQL'
+   SELECT u.username, r.name AS role, g.scope_type, g.scope_id, g.granted_at, g.valid_until
+   FROM user_role g JOIN user u USING (user_id) JOIN role r USING (role_id)
+   WHERE g.revoked_at IS NULL AND g.valid_until > NOW()
+   ORDER BY g.scope_id, u.username;
+   SQL
+   ```
+
+   Expected: one line for each such role, or nothing when no event is near. Take
+   away, in the judge area, the ones that no longer apply. The others end on their
+   `valid_until`. A role with `scope_type` `atividade` is on an activity that is
+   gone. It gives access to nothing: new activities never get an old number.
+4. **Notifications:** people turn them on, and choose their teams, again.
+5. **Reports about certificates** that were open are gone, and their status page
+   says "Protocolo não encontrado". The e-mails the staff got have only the
+   protocol and the event, not who wrote: people have to write again.
+
+The erasure replay (step 5) finds nobody to erase in the empty tables. That is
+expected: run it all the same, for the tables that did come back.
+
 ### Restore into a scratch database (to inspect or compare)
 
 To look at what a backup holds without replacing anything (what a row
@@ -557,7 +653,8 @@ imports. It refuses, with nothing imported:
   live database;
 - a dump in which anything else that MySQL would run still names the
   original database (it prints the line numbers), or that drops, creates
-  or switches to any other database.
+  or switches to any other database;
+- a reduced copy with `--replace`, unless you add `--accept-empty-tables`.
 
 At the end it prints each restored table's row count beside the
 manifest's and flags any that differ:
@@ -636,7 +733,8 @@ so on its next start.)
 
 Volunteers' photos belong with `baja_resultados`, whose rows say which file is
 whose. Restore the database first, **from the same run**, and replay the
-erasures. Then:
+erasures. Photos are only in `daily/`: after a monthly copy there is none to
+restore. Then:
 
 ```
 sudo mkdir -p /srv/baja/arquivos
@@ -680,8 +778,9 @@ The order matters; each step needs the previous one.
    loads the dev seed and creates the application users with the
    passwords from `.env`.
 3. **Every database**: [Restore a database](#restore-a-database), steps
-   1–4, from **one** run. Each artifact drops the seeded database it
-   replaces by itself.
+   1–4, from **one** run, the newest of `daily/`. Each artifact drops the seeded
+   database it replaces by itself. Of the two copies of `baja_resultados`, use the
+   complete one.
 4. **The MySQL backup user**: the init script created it with `.env`'s
    password, but check the grants as in [MySQL backup user](#mysql-backup-user).
 5. **The files**: [Restore files](#restore-files), from the same run.
@@ -740,6 +839,9 @@ own message:
 | `is not mounted into the backup container` | A forum folder is missing: run without the prod overlay, or `/srv/baja` moved |
 | `erasure log folder ... is not mounted` | `ERASURE_LOG_DIR` in `.env` is wrong, or the folder was never created |
 | `another backup-run.sh is still running` | Yesterday's run has not finished. Find out why before killing it |
+| `belongs in monthly/, was not made` | The reduced copy of `baja_resultados` is missing. The complete one is never sent in its place. Read the first ERROR above it |
+| `the reduced dump has rows of` | It has a table that must be empty there, so nothing was uploaded. A bug in the backup scripts: report it |
+| `these tables are on no list` | The backup **was** uploaded. A new table is on no list: see [Two copies of `baja_resultados`](#two-copies-of-baja_resultados) |
 
 **The archive monitor** (`KUMA_PUSH_URL_ARCHIVE`) alerts when a pending
 event archive failed. The reason is on the event's page in the judge area,
@@ -928,6 +1030,7 @@ healthy `baja_resultados`:
 ```
 [verify] ----- results -----
 [verify]   baja_resultados: OK (restored in 1s)
+[verify]   baja_resultados-reduced: OK (restored in 1s)
 [verify]   phpbb_baja: OK (restored in 2s)
 [verify]   phpbb_formula: CHECKSUM MISMATCH
 [verify]   phpbb_baja-files: OK (1843 files, 412.7 MiB)
@@ -946,6 +1049,7 @@ healthy `baja_resultados`:
 | `TRUNCATED` | The dump died mid-write. The backup job is failing silently |
 | `DECRYPT FAILED` | Wrong verifier key, or a damaged artifact |
 | `row counts differ` | Data changed in transit, **or** the backup user lost SELECT |
+| `baja_resultados-reduced: ... has N rows and must be empty` | The copy kept for years has rows about people. Do not wait for the next month: find out which run wrote them, and have a Manager of the Drive delete that file from `monthly/` and `yearly/` |
 | `CHARSET CANARY MISMATCH` | Accents did not survive. Do **not** restore from this |
 | `participantes has N rows, floor is M` | The backup holds far fewer certificates than production has ever had: it is not the database we think it is, or the backup user lost SELECT. `VERIFY_MIN_ROWS_PARTICIPANTES` (default 20000; production has about 31,000) is the one floor that does not trust the manifest. Lower it only on dev and staging |
 | `certificate lookup is missing ...` / `query failed` | The restore imports but cannot produce a PDF, or the schema moved away from what the check reads |
@@ -985,7 +1089,8 @@ the whole round trip this way; see [Acceptance tests](#acceptance-tests).
 
 | | `daily/` | `monthly/` | `yearly/` |
 |---|---|---|---|
-| `baja_resultados` | 35 days | 24 months | indefinite |
+| `baja_resultados` (complete, with the rows of the ["only daily" list](#two-copies-of-baja_resultados)) | 35 days | not written | not written |
+| `baja_resultados-reduced` (the same without those rows) | 35 days | 24 months | indefinite |
 | `phpbb_baja`, `phpbb_formula` and their `-files` | 35 days | 6 months | not written |
 | `baja-app-sons`, `erasure-log` | 35 days | 24 months | not written |
 | `baja-arquivos` (photos) | 35 days | not written | not written |
@@ -994,21 +1099,55 @@ the whole round trip this way; see [Acceptance tests](#acceptance-tests).
 
 Deletion is to **Drive's trash**, never permanent, so "expires at 35 days"
 really means "recoverable for about 65". Look in the Shared Drive's trash
-before concluding something is gone.
+before concluding something is gone. The trash stays as it is on purpose: it is
+what undoes a wrong clean-up.
 
-Why these numbers, so nobody lengthens them without a reason: long
+### How long an erased person stays in the backups
+
+From the day a person is [erased](voluntarios.md#erasing-a-person), or deletes or
+changes something of theirs:
+
+| Where | Until |
+|---|---|
+| `daily/` | 35 days |
+| Drive's trash, where only the Drive's managers see it | about **65 days** |
+| the snapshots of a [secondary copy](#secondary-copies), if there is one | 35 days plus how long that copy keeps its snapshots. With the ones made each week and kept for 3 months, about **130 days**. This is the longest |
+| `monthly/`, `yearly/` | never there |
+
+A folder of `monthly/` or `yearly/` with `baja_resultados.sql.gz.age` in it is from
+before the two copies. It has what people had written about their certificates
+until then, for as long as the folder is kept.
+
+All of them are encrypted, and the [erasure log](#erasure-log) repeats every erasure
+after a restore.
+
+**What an erasure does not reach today**, neither in the site nor in the backups:
+
+- **certificates** (`participantes`): the name and CPF stay in the database, in
+  `monthly/` for 24 months and in `yearly/` for good. The database is the only
+  archive of the certificates;
+- **the forum account**, its posts and messages: in the forums' dumps, in `monthly/`
+  for 6 months;
+- **the login of the judge area** (`user`, its roles and what it did): in every tier.
+
+They are looked at by hand, case by case.
+
+### Why these periods
+
+So that nobody lengthens them without a reason: long
 retention only ever recovers data that was deleted or modified and *not
 noticed at the time*. Forum deletions are rare, and the Tuesday verifier
 closes the detection gap to days. Extra copies of near-identical data buy
 almost nothing, and because holding personal data past its purpose is an
 Art. 15/16 liability rather than mere waste, shortening these is better
-compliance as well as less to lose in a breach. `baja_resultados` keeps
+compliance as well as less to lose in a breach. That is why people's rows stop at
+35 days. The rest of `baja_resultados` keeps
 the long tail because a scoring correction discovered years later is a
 real scenario, and **certificates are generated on demand — the database
 is the certificate archive.** A lost row is a credential a former student
 can no longer verify. A forum's attachments go with its posts.
 
-`yearly/` holds `baja_resultados` alone. The certificate justification
+`yearly/` holds `baja_resultados-reduced` alone. The certificate justification
 does not extend to forum history. The erasure log needs no yearly copy:
 it is append-only, so the newest `daily/` copy always holds everything an
 older one does.
@@ -1032,8 +1171,9 @@ rclone copy gdrive:yearly/20270101T070000Z ./restore/ --progress
 ```
 
 A manifest in `monthly/` or `yearly/` describes the run **as created**, so
-it may reference artifacts that tier no longer holds. That is by design,
-not corruption.
+it names artifacts that tier does not hold, such as the complete
+`baja_resultados`. That is by design, not corruption. `artifacts.<name>.empty_tables`
+lists the tables that a dump brings back empty.
 
 ### What enforces this
 
@@ -1045,7 +1185,7 @@ student who graduates is exactly the failure this work package exists to
 prevent.
 
 It trashes rather than deletes, refuses to take `daily/` below 7 runs or
-`monthly/` below 6, caps itself at 30 files per run, is dry-run by
+`monthly/` below 6, caps itself at 60 files per run, is dry-run by
 default, never lists `events/`, and logs every action to `retention-log/`
 in the Shared Drive. If it aborts, do not just re-run it: an abort means
 either the backup job has stopped producing runs or the pruner has a bug.
@@ -1075,8 +1215,10 @@ rclone sync gdrive: /path/to/copy --drive-scope drive.readonly
 Because Drive has no write-once storage, such a copy should keep **its own
 snapshots or versions** (filesystem snapshots, object versioning), and
 those are the real retention floor: a plain mirror faithfully copies a
-deletion. It should be watched by a check that does **not** run on the
-same machine as the copy, since a machine cannot report its own absence.
+deletion. They are also how long an erased person stays there
+([the table](#how-long-an-erased-person-stays-in-the-backups)): keep them for 3
+months at most, or correct that table. The copy should be watched by a check that
+does **not** run on the same machine as the copy, since a machine cannot report its own absence.
 The artifacts are encrypted, so the copy needs no key — and should not
 hold one. A secondary copy also doubles as proof that the artifacts are
 readable from somewhere that is not the VPS.
@@ -1153,7 +1295,8 @@ annotated list. Three things about it are load-bearing:
 An append-only record of LGPD subject erasure requests, replayed after any
 restore. It is the mitigation for the fact that backups make deletion less
 final than it looks: historical artifacts are **not** rewritten, so the
-restore procedure has to know what must not come back.
+restore procedure has to know what must not come back. For how long they last, see
+[How long an erased person stays in the backups](#how-long-an-erased-person-stays-in-the-backups).
 
 It **contains personal data** and therefore lives outside this repository —
 the repo is public. It is backed up every night like everything else,
@@ -1208,10 +1351,8 @@ docker compose --profile tools run --rm erasure-log verify
 | The verify stack's scratch volume | Decrypted production data, destroyed after every run, on purpose |
 | Mailpit | Dev only; holds whatever you typed into the forms |
 
-If a feature starts writing files somewhere else — `STORAGE_ENCRYPTION_KEY`
-was introduced for encrypted file storage that `develop` does not use yet —
-add that folder as a file set in `scripts/backup-lib.sh`
-(`BACKUP_FILE_SETS`), mount it read-only into the backup service, and add
+If a feature starts writing files somewhere else, add that folder as a file set
+in `scripts/backup-lib.sh` (`BACKUP_FILE_SETS`), mount it read-only into the backup service, and add
 it to the pruner's rules if its retention differs.
 
 ---
@@ -1264,7 +1405,8 @@ registration landing mid-run can end up on one side of the boundary. The
 symptom is the known unprovisioned-user path: the user is bounced to login
 and an admin adds the row. The file sets are taken after the dumps, so an
 attachment uploaded in between is in the files and not in the posts (an
-orphan file, harmless). Do **not** "fix" it by dumping all three in one
+orphan file, harmless). The two copies of `baja_resultados` are also seconds
+apart, which changes nothing: a restore uses one of them. Do **not** "fix" it by dumping all three in one
 transaction and splitting the file on `-- Current Database:` markers; that
 puts dump-parsing on the critical path of recovery.
 
@@ -1325,7 +1467,11 @@ see the top of the script) it also covers
 its rows untouched, refusing a live name without `--replace`, a truncated
 dump, and a dump naming the original elsewhere; the `/*!40000 DROP` line
 being rewritten (and, renamed by hand, really dropping the database); and
-the verifier's `participantes` floor. The pruner's tests are
+the verifier's `participantes` floor. `tests/backup/daily-only-tables.sh`, also with
+a throwaway MySQL, makes a real dump of each copy with a row in every table,
+restores both, and compares every table and trigger: the complete one is the same,
+the reduced one has the "only daily" tables empty and no row of theirs anywhere in
+the file. The pruner's tests are
 `node baja-infra/gas/retention/test/prune.test.js`. The event archive queue
 is `vendor/bin/phpunit --testsuite results-archive-db` (BAJA_TEST_DB=1),
 including "the queue table is missing: the event is still saved".
@@ -1338,7 +1484,7 @@ including "the queue table is missing: the event is still saved".
 By hand:
 
 1. **A run produces the full set.** `scripts/backup-run.sh`, then confirm
-   `daily/<run_id>/` holds seven artifacts, seven `.sha256` sidecars and a
+   `daily/<run_id>/` holds nine artifacts, nine `.sha256` sidecars and a
    `manifest.json`.
 
 2. **The writer cannot trash a file.** As `baja-backup-writer`:
@@ -1374,12 +1520,14 @@ By hand:
 
 10. **Tier branches.** `BACKUP_RUN_ID=20260101T040000Z` must write
     `daily/`, `monthly/` and `yearly/`, with `yearly/` holding
-    `baja_resultados` only. `BACKUP_RUN_ID=20260201T040000Z` must write
-    `daily/` and `monthly/` but not `yearly/`.
+    `baja_resultados-reduced` only. `BACKUP_RUN_ID=20260201T040000Z` must write
+    `daily/` and `monthly/` but not `yearly/`. **`baja_resultados.sql.gz.age` must be
+    in neither `monthly/` nor `yearly/`.** (`run-tests.sh` checks the exact files of
+    each folder.)
 
 11. **The pruner is correct in dry-run** across all four rules, including
     refusing to breach a floor, and pruning `phpbb_*` dumps and files from
-    a six-month-old monthly folder while leaving `baja_resultados`.
+    a six-month-old monthly folder while leaving `baja_resultados-reduced`.
 
 12. **One full manual restore on a different machine**, from the artifacts
     alone — databases and files.

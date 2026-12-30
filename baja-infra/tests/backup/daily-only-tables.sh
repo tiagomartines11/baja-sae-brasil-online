@@ -18,8 +18,8 @@
 # This script makes both, with the backup's own code and its own restricted
 # MySQL user, restores each with scripts/restore-db.sh, and checks that:
 #
-#   1. every table of the database is on exactly one list of
-#      scripts/backup-tables.sh. IF THIS FAILED, you probably made a table:
+#   1. every table of the database, and every table that a migration creates,
+#      is on exactly one list of scripts/backup-tables.sh. IF THIS FAILED, you probably made a table:
 #      open that file, it says how to choose;
 #   2. restoring the complete copy gives back every table exactly as it was:
 #      the rows, the columns, the keys and the triggers;
@@ -80,6 +80,36 @@ echo
 echo "what is kept for years, and what is not"
 echo
 
+mysqldump --defaults-file="${TMP}/root.cnf" --single-transaction --add-drop-database --triggers --routines --events \
+    --no-tablespaces --set-gtid-purged=OFF --databases baja_resultados > "${TMP}/start.sql"
+
+# ----- The tables that only the migrations create -----
+#
+# mysql/init/ does not have every table: some exist only after `propel
+# migration:migrate`, which production ran and this database did not. They are
+# made here from the migrations' own CREATE TABLE, and dropped at the end with
+# the rest. (Without the columns that later migrations add, which change nothing
+# in what is checked here.)
+cat "${HERE}"/../../../baja-php/generated-migrations/*.php > "${TMP}/migrations.php"
+as_root -e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'baja_resultados'" > "${TMP}/from-init"
+# perl, for a statement of many lines. In some files it is inside a PHP string
+# with single quotes, where a quote of the SQL is written \'.
+perl -0777 -ne '
+    BEGIN { local $/ = "\n"; open(my $f, "<", shift @ARGV) or die; %have = map { chomp; $_ => 1 } <$f> }
+    while (/^(CREATE TABLE (?:IF NOT EXISTS )?`(\w+)`\s*\(.*?;)\s*$/gms) {
+        my ($sql, $table) = ($1, $2);
+        $sql =~ s/\\\x27/\x27/g;
+        print "$sql\n" unless $have{$table}++;
+    }' "${TMP}/from-init" "${TMP}/migrations.php" > "${TMP}/only-in-migrations.sql"
+grep -q 'CREATE TABLE' "${TMP}/only-in-migrations.sql" || fail "found no table that only a migration creates: did the files move, or change their form?"
+{ echo "SET FOREIGN_KEY_CHECKS = 0;"; cat "${TMP}/only-in-migrations.sql"; } | as_root baja_resultados
+# Every CREATE TABLE of the migrations must have been understood.
+# shellcheck disable=SC2016  # the ` are MySQL's
+while read -r t; do
+    [[ -n "$(as_root -e "SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'baja_resultados' AND TABLE_NAME = '${t}'")" ]] \
+        || fail "a migration creates ${t}, and this test could not"
+done < <(grep -oE 'CREATE TABLE (IF NOT EXISTS )?`[a-z_0-9]+`' "${TMP}/migrations.php" | grep -oE '`[a-z_0-9]+`' | tr -d '`' | sort -u)
+
 # ----- 1. The lists -----
 
 { backup_every_tier_tables; backup_daily_only_tables; backup_excluded_tables baja_resultados; } | LC_ALL=C sort > "${TMP}/listed"
@@ -87,17 +117,14 @@ twice="$(uniq -d "${TMP}/listed")"
 [[ -z "$twice" ]] || fail "on two lists of scripts/backup-tables.sh: ${twice//$'\n'/ }"
 
 backup_existing_tables baja_resultados > "${TMP}/existing"
-missing="$(LC_ALL=C comm -13 "${TMP}/listed" "${TMP}/existing")"
-[[ -z "$missing" ]] \
-    || fail "on NO list: ${missing//$'\n'/ }. Is there a person in it? Then its rows must not be kept for years. Open scripts/backup-tables.sh, which says how to choose, and add it to a list"
+on_none="$(LC_ALL=C comm -13 "${TMP}/listed" "${TMP}/existing")"
+[[ -z "$on_none" ]] \
+    || fail "on NO list: ${on_none//$'\n'/ }. Is there a person in it? Then its rows must not be kept for years. Open scripts/backup-tables.sh, which says how to choose, and add it to a list"
 gone="$(LC_ALL=C comm -23 "${TMP}/listed" "${TMP}/existing")"
 [[ -z "$gone" ]] || fail "on a list of scripts/backup-tables.sh and not in the database: ${gone//$'\n'/ }"
 ok "each of the $(wc -l < "${TMP}/existing") tables is on exactly one list"
 
 # ----- A row in every "daily only" table -----
-
-mysqldump --defaults-file="${TMP}/root.cnf" --single-transaction --add-drop-database --triggers --routines --events \
-    --no-tablespaces --set-gtid-purged=OFF --databases baja_resultados > "${TMP}/start.sql"
 
 # row_for TABLE: an INSERT with a value in each column, made from the columns
 # themselves, so that a new table needs nothing here. Every column that takes
@@ -152,9 +179,11 @@ rows_of() {
     tables="$(as_root -e "SELECT GROUP_CONCAT('\`$1\`.\`', TABLE_NAME, '\`' ORDER BY TABLE_NAME) FROM information_schema.TABLES WHERE TABLE_SCHEMA='$1'" --init-command="SET SESSION group_concat_max_len = 1000000")"
     as_root -e "CHECKSUM TABLE ${tables}" | sed "s/^$1\.//" | LC_ALL=C sort
 }
+# (After a restore MySQL also writes a column's character set beside its
+# collation. The collation already says it, so it is left out here.)
 structure_of() {
     mysqldump --defaults-file="${TMP}/root.cnf" --no-data --triggers --routines --events --skip-comments \
-        --no-tablespaces --set-gtid-purged=OFF "$1"
+        --no-tablespaces --set-gtid-purged=OFF "$1" | sed 's/ CHARACTER SET [a-z0-9]* COLLATE / COLLATE /g'
 }
 # The food tables are in no copy, so they are left out of the comparison.
 without() { LC_ALL=C awk -v names="$1" 'BEGIN { n = split(names, a, /[ \n]+/); for (i = 1; i <= n; i++) skip[a[i]] = 1 } !($1 in skip)'; }

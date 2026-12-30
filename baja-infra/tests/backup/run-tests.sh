@@ -450,9 +450,12 @@ holds() {
          "$(LC_ALL=C sort <<< "$expected")" "files in $1/"
 }
 
+# The folders at the top of the Drive, in one line.
+drive_folders() { find "$FAKE_DRIVE" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' '; }
+
 test_files_on_1_january() {
     upload_on 20270101T040000Z "${TMP}/tier-january"
-    same "$(ls "$FAKE_DRIVE" | tr '\n' ' ')" "daily monthly yearly " "folders on the Drive"
+    same "$(drive_folders)" "daily monthly yearly " "folders on the Drive"
     holds daily "$DAILY_FILES"
     holds monthly "$MONTHLY_FILES"
     holds yearly "$YEARLY_FILES"
@@ -466,14 +469,14 @@ test_files_on_1_january() {
 
 test_files_on_the_first_of_another_month() {
     upload_on 20270201T040000Z "${TMP}/tier-february"
-    same "$(ls "$FAKE_DRIVE" | tr '\n' ' ')" "daily monthly " "folders on the Drive"
+    same "$(drive_folders)" "daily monthly " "folders on the Drive"
     holds daily "$DAILY_FILES"
     holds monthly "$MONTHLY_FILES"
 }
 
 test_files_on_any_other_day() {
     upload_on 20270202T040000Z "${TMP}/tier-other"
-    same "$(ls "$FAKE_DRIVE" | tr '\n' ' ')" "daily " "folders on the Drive"
+    same "$(drive_folders)" "daily " "folders on the Drive"
     holds daily "$DAILY_FILES"
     # Nothing that a run makes is forgotten: a new dump or file set must be
     # given a tier.
