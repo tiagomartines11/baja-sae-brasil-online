@@ -7,12 +7,13 @@
 	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { browser } from '$app/env';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { navigating } from '$app/state';
 	import { fetchPublicTeams, teamsProblem } from '#lib/api/client.ts';
 	import type { PublicTeamInList } from '#lib/api/types.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import RegistryTable from '../equipes/RegistryTable.svelte';
-	import { countText, filterChoices, filtersIn, filterTeams, listAddress, publicTeamAddress, schoolOf, stateOf, type Filters } from './publicTeams.ts';
+	import { countText, filterChoices, filtersIn, filterTeams, isListAt, listAddress, publicTeamAddress, schoolOf, stateOf, type Filters } from './publicTeams.ts';
 
 	const COLUMNS = [
 		{ id: 'name', label: 'Equipe', width: 220, value: ({ name }: PublicTeamInList) => name },
@@ -49,13 +50,22 @@
 	});
 
 	// Once the person stops typing: browsers refuse an address that changes at every key.
+	// Never while another page opens: this goto() would cancel it, and the tap would do nothing.
+	let wait: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
-		const address = listAddress(filters);
+		const wanted = { ...filters };
 		if (!browser || teams === null) return;
-		const wait = setTimeout(() => {
-			if (location.pathname + location.search !== address) void goto(address, { replace: true, shallow: true });
+		wait = setTimeout(() => {
+			if (navigating.to === null && !isListAt(location, wanted)) void goto(listAddress(wanted), { replace: true, shallow: true });
 		}, 250);
 		return () => clearTimeout(wait);
+	});
+
+	// Leaving before that: the address is written now, for "back", in a way that
+	// cancels nothing. With "back" itself the browser is already at the other address.
+	beforeNavigate(({ type }) => {
+		clearTimeout(wait);
+		if ((type === 'link' || type === 'goto') && !isListAt(location, filters)) history.replaceState(history.state, '', listAddress(filters));
 	});
 
 	function tryAgain() {
