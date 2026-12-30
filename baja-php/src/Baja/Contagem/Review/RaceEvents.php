@@ -53,6 +53,8 @@ final class RaceEvents
         Ocorrencia::BANDEIRA_VERMELHA => 'Bandeira vermelha',
         Ocorrencia::RELARGADA => 'Relargada',
         Ocorrencia::ENCERRAMENTO => 'Encerramento',
+        Ocorrencia::MUDANCA_PISTA => 'Mudança de pista',
+        Ocorrencia::PISTA_NAO_MUDOU => 'Resposta "a pista não mudou"',
     ];
 
     /**

@@ -370,6 +370,16 @@ once. The person leaving then presses **Encerrar meu turno**.
   agora" of a race asks nothing. Red flag, restart and finish are on the
   same page; a restart needs a red flag in force, a red flag needs the race
   to be running, and neither is accepted after the finish.
+- **Mudança de pista** (same page, "Durante a corrida"): press it when a lap
+  became much slower or faster for everybody: mud, a new obstacle, a detour.
+  It can be used during a red flag and more than once. Before storing it,
+  the page says which cars' best lap would change, from what to what. See
+  [When the track changes](#when-the-track-changes).
+- **"Quase todos os carros atrasaram juntos. A pista mudou?"** on the review
+  page or on Controle da corrida: answer **Mudança de pista** or **Não
+  mudou**. The cars are not shown as late meanwhile, for ten minutes at most.
+  On a computer the review page asks in the bottom right corner of the
+  window, so that the question moves no button when it comes or goes.
 - **After the finish** every car crosses the line once more, and that pass
   counts; keep counting until each car has taken the flag. If a car crosses
   twice on its way in, only the first counts (`apos_encerramento`).
@@ -543,10 +553,17 @@ made for 360 px and never slides sideways. From top to bottom:
   pages.
 - **The notice**: one line, always there. Connection first, then the answer to
   the last action, an ended event whose published values differ from the
-  count (said shorter here, with what a decision would change), publishing
-  and points, corrected counts. "+2" means two more behind the ⓘ.
+  count (said shorter here, with what a decision would change), "A pista
+  mudou?", publishing and points, corrected counts, a new pace being
+  learned. "+2" means two more behind the ⓘ.
 
   ![An ended event: the notice in two lines, and in full after a tap](img/contagem-revisao-evento-terminado.jpg)
+
+  "A pista mudou?" waits ten minutes at most, so it comes before the notices
+  that can stay all day. A tap on it opens the two answers
+  (see [When the track changes](#when-the-track-changes)).
+
+  ![The question in the notice line, its answers after a tap, and the notice while the new pace is learned](img/contagem-revisao-pista-mudou.jpg)
 
 - **Four tabs**: *Alertas*, *Detalhe* (the timeline, the open flag, car or
   entry), *Carros* (car table, sources, history) and *Corrida*, which opens
@@ -851,10 +868,10 @@ Shown on the review screen and in the overlay feed: `correndo`, `atrasado`
 started; the screens say "aguardando"). There is no status for a car that
 retired: nothing records it. A car logged in both areas
 shows the one it entered last. "Expected lap" follows the pace of the field
-in the last 15 minutes and the car's own speed. The clock behind it stops
-during a red flag; in a red flag longer than those 15 minutes the pace itself
-becomes unknown, and until it is known again nobody is `atrasado` or
-`parado`. A long gap is never treated as proof of a missed pass.
+in the last 15 minutes of racing and the car's own speed. Both clocks, the
+one behind the status and the one behind the pace, stop during a red flag:
+however long it is, the pace is the one before it, and a car that had broken
+down is still `parado`. A long gap is never treated as proof of a missed pass.
 
 **After the finish** every car still has to come round once more, so a car
 keeps the status it had at the finish, with its "desde", until its pass
@@ -871,12 +888,13 @@ out on every read.
 |---|---|---|---|
 | Before the start | `aguardando` | `fora` | null |
 | Running, red flag | `correndo`, `bandeira_vermelha` | by the rule above | the model's (null while the pace is unknown) |
+| The track just changed, new pace not known | `correndo`, `bandeira_vermelha` | nobody becomes late; who already was, stays | null |
 | After the finish, not crossed yet | `encerrada` | as at the finish | as at the finish |
 | After the finish, its pass counted | `encerrada` | `finalizou` | null |
 
 **Two yardsticks, not one.** The *field pace* is the median of the clean
-laps the whole field finished in the last `janela_ritmo_s` (unknown under
-eight laps); a car's *expected lap* is that pace times how the car compares
+laps the whole field finished in the last `janela_ritmo_s` of racing (unknown
+under eight laps; time under a red flag does not count); a car's *expected lap* is that pace times how the car compares
 with the field (the median of its last six laps against the pace, 1.0 until
 it has three). They drive the car status above, the "too short to be real"
 test (`volta_curta`, and the lone-entry and swap suggestions that lean on it) and which
@@ -886,9 +904,73 @@ lap, use **the car's own laps** ([the hold rule](#the-hold-rule)), so the
 count of one car never depends on the others. The pace is shown on Controle
 da corrida ("Ritmo da corrida": the pace now, the laps behind it, and a chart
 of it minute by minute since the start, against race time written 1h30; a
-minute with too few laps is a gap in the line, and the filled dot of the
-current pace is left out while the pace is unknown now) and is in the
-[public feed](#public-feed).
+minute with too few laps is a gap in the line, a track change is a dashed
+vertical line, and the filled dot of the current pace is left out while the
+pace is unknown now) and is in the [public feed](#public-feed).
+
+### When the track changes
+
+When a lap takes much longer than it did a quarter of an hour ago, the pace
+is wrong for a while, and every car looks late. The event **mudança de
+pista** says "forget the old lap times". It never changes how many laps a
+car has, nor any lap time.
+
+**What it does to the pace.** From the mark on, the pace is taken only from
+laps that began after it. A lap under way at that moment is on both tracks
+and is left out. The new pace is known once there are eight such laps from
+at least three cars.
+
+**What it does to the statuses**, until the new pace is known and for at most
+15 minutes of racing ("the hold"):
+
+- a car that was already `atrasado` or `parado` when the track changed stays
+  so, judged by the old pace, until it passes again;
+- no other car becomes late;
+- after the hold, a car last seen before its end is judged by the slower of
+  the two paces until its next pass, because part of its lap was on each
+  track;
+- if the new pace is still unknown after the 15 minutes, the slower of the old
+  pace and the median of the few new laps stands in for it. Too few laps may
+  excuse a car, never accuse it.
+
+**What it does to best laps.** A lap is a best lap only when it is plausible
+for the pace (see `fracao_volta_minima` and `fator_parado`), so a new pace can
+let a lap in or leave one out. That is why recording, correcting, cancelling
+or restoring a track change always asks first, with the list of cars whose
+`BEST` would change. The race is counted twice for that, without and with the
+change, while the count is locked. If passes arrive between the question and
+the "Confirmar" and the list becomes another one, it asks again.
+
+**When nobody presses the button** the engine notices by itself. A car is
+*running* when it is not in the pits or fueling and was seen in the last
+three expected laps. It is *slow* when it is late now, or when its last lap
+took over `fator_atrasado` times what was expected. (Lateness alone is not
+enough: on a track twice as slow each car is late only in the last quarter of
+its lap, and hardly ever are all of them late at once.) While at least four
+cars are running and more than 75% of them are slow:
+
+- the cars that became late with the others are shown as `correndo`. Those
+  already late when the slowdown began (at most about a quarter of them) stay
+  as they are until they pass;
+- the review page and Controle da corrida ask **"Quase todos os carros
+  atrasaram juntos. A pista mudou?"**;
+- **Mudança de pista** proposes the moment the slowdown began (when more than
+  a quarter of the cars were slow) and asks about best laps like the button;
+- **Não mudou** ends the hold at once. It is an event like the others
+  (`pista_nao_mudou`) and can be cancelled in the list;
+- without an answer the hold ends after ten minutes of racing. It does not
+  start again for the same slowdown: the cars must first go back below the
+  limit, for two minutes.
+
+Neither this hold nor "Não mudou" can change a best lap: they do not touch
+the pace. A phone without a connection cannot cause the question, because a
+car is only late once every counter has uploaded past that moment.
+
+In 20 made-up races for each case, with 8 to 30 cars, the question never
+appeared on a track that stayed the same or got 1.3 times slower, and it
+appeared in all but one on a track 1.7 times slower or more, usually 5 to 8
+minutes after the change (about two old laps). The question is the safety net; the
+button is faster.
 
 ## When things go wrong
 
@@ -944,6 +1026,7 @@ and a cancelled event has **restaurar**.
 | A correction was itself wrong | "cancelar" the correction: the time before it is back in force. Or "corrigir" again |
 | An event was cancelled by mistake | "restaurar" it |
 | Red flag or restart by mistake, or at the wrong time | "cancelar", or "corrigir" its time |
+| "Mudança de pista" or "Não mudou" by mistake | "cancelar" it in the same list; a track change can also be corrected. For a track change the page first shows which best laps move |
 | "Encerrar" by mistake | "cancelar" the finish; the race is running again and nothing was lost |
 
 Cancelling the **only** start asks for a specific confirmation: without a
@@ -1000,7 +1083,7 @@ effective immediately.
 | `janela_ms` | 20000 | Entries for the same car within this window are the same crossing |
 | `duplicata_ms` | 5000 | A repeat from the same source inside this is a double tap, voided automatically |
 | `fracao_volta_minima` | 0.5 | Below this fraction of the expected lap, a lap is "too short to be real" (at most 1) |
-| `janela_ritmo_s` | 900 | How far back the field pace looks |
+| `janela_ritmo_s` | 900 | How far back the field pace looks, in racing time (a red flag stops this clock) |
 | `fator_atrasado` / `fator_parado` | 1.5 / 2.0 | Car status thresholds, in expected laps. A lap longer than `fator_parado` expected laps is never a best lap |
 | `dispersao_max_ms` | 2000 | Sources must agree within this for a lap to qualify as best lap |
 | `dispersao_alerta_ms` | 4000 | Entries of one pass further apart than this raise `dispersao_alta`; with only two counters the pass is held |
@@ -1848,8 +1931,9 @@ entry points: `Engine::countCars()` (the official passes of a few cars) and
 | 4 | `PublishRule`, `PassRoles`, `LapBuilder` | Which groups are official passes; leaves out the start crossing and late finishers; numbers pass zero and the laps |
 | — | *(up to here is `LapCounter`: all the fast path needs)* | |
 | 5 | `PassTimeFuser::removeHabits`, `PaceModel` | Lap durations with each counter's habit removed; expected lap per car; the field pace now and once a minute since the start (`ritmo`, `ritmoHistorico`) |
+| 5b | `MassSlowdown` | The times nearly all the cars became late together. Writes periods on the timeline and nothing else |
 | 6 | `FlagDetector`, `SwapFinder`, `LateFirstPass`, `UnreadFlags` | The flags and their suggestions |
-| 7 | `CarStatus`, `SourceStatsBuilder` | Status of each car now; statistics per source |
+| 7 | `CarStatus` (with `LatenessRule`: which pace a car is judged by around a track change), `SourceStatsBuilder` | Status of each car now; statistics per source |
 
 Supporting classes: `RaceTimeline` (start, red flags, finish, pit and
 fueling stays; corrections and cancellations are resolved newest to oldest,
@@ -2145,7 +2229,8 @@ not a stay. The same numbers per car are in the CSV export "paradas" on Controle
 da corrida.
 
 And the pace (see [Car status](#car-status)). Per car, `volta_esperada_ms`:
-what the pace model expects of it; during a red flag it is still given, and
+what the pace model expects of it; during a red flag it is still given, right
+after a track change it is null until the new pace is known, and
 after the finish it stays as it was at the finish until the car is
 `finalizou`. Null while the field pace is unknown, before the start, and for
 a car that is `finalizou`. After the finish a car in the pits keeps the

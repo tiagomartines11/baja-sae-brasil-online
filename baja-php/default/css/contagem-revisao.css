@@ -107,6 +107,7 @@
 .ritmo-grafico { display: block; width: 100%; max-width: 720px; height: auto; }
 .ritmo-grade { stroke: var(--cor-borda); stroke-width: 1; }
 .ritmo-eixo { fill: var(--cor-fraca); font-size: 11px; }
+.ritmo-mudanca { stroke: var(--cor-ambar); stroke-width: 2; stroke-dasharray: 4 3; }
 .ritmo-linha { fill: none; stroke: var(--cor-azul); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .ritmo-alvo { fill: transparent; }
 .ritmo-alvo:hover { fill: var(--cor-azul); fill-opacity: 0.3; }
@@ -182,6 +183,24 @@ body.revisao {
 .aviso-resultados p { margin: 0; }
 .revisao-aviso.erro { background: var(--fundo-vermelho); color: var(--cor-vermelha); font-weight: bold; }
 .revisao-aviso.sucesso { background: var(--fundo-verde); color: var(--cor-verde); }
+
+/* "A pista mudou?", with its two answers right beside the text. */
+.aviso-pista { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.aviso-pista.oculto { display: none; }
+.aviso-pista strong { flex: 0 1 auto; }
+.resposta-pista { display: inline-block; margin: 0; }
+.resposta-pista button { min-height: 36px; }
+.aviso-pista .respostas-pista { display: inline-flex; gap: 8px; }
+.aviso-pista .respostas-pista.oculto { display: none; }
+/* On a computer, on the review page: a card in the corner of the window. The
+   notice comes and goes by itself in the middle of a race; above the page it
+   would push the decision buttons away from under the mouse. The space below
+   the page lets the last lines be scrolled clear of the card. (On a phone it
+   has the line of notices, which is always there.) */
+@media (min-width: 901px) {
+  #aviso-pista { position: fixed; right: 16px; bottom: 16px; z-index: 6; max-width: 420px; border: 2px solid var(--cor-ambar); border-radius: 6px; box-shadow: 0 2px 10px rgb(0 0 0 / 25%); }
+  main.revisao-zonas { padding-bottom: 110px; }
+}
 
 .revisao-abas { display: none; }
 /* Only on a phone (the last section but one of this file). The wrapper of the
@@ -837,6 +856,11 @@ body:has(> .contagem-pagina), body:has(.contagem-pagina) { min-width: 0; }
   .revisao-situacao { display: none; }
   .situacao-aberta .revisao-situacao { display: block; position: fixed; inset: 48px 0 0; z-index: 20; overflow-y: auto; background: var(--cor-fundo); }
   .revisao-situacao .contagem-nav { gap: 0 16px; }
+  .aviso-pista .respostas-pista { flex: 1 1 100%; }
+  .resposta-pista { flex: 1 1 50%; }
+  .resposta-pista button { width: 100%; min-height: 44px; }
+  .contagem-pergunta button { min-height: 44px; }
+  .contagem-pergunta a { display: inline-block; padding: 12px 0; }
   .revisao-situacao .contagem-nav a { padding: 12px 0; }
   .revisao-barra { position: static; }
   .barra-linha { flex-wrap: wrap; gap: 6px 12px; height: auto; min-height: 30px; white-space: normal; }

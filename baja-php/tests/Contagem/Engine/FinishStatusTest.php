@@ -267,19 +267,22 @@ final class FinishStatusTest extends EngineTestCase
 
     /**
      * SITUATION: the same, but the red flag lasts half an hour before race
-     * control ends the race. The pace looks at the last 15 minutes of the
-     * clock, and in those nobody completed a lap: it is unknown, so already
-     * during the red flag nobody is called stopped, not even car 2.
+     * control ends the race. The pace looks at the last 15 minutes of
+     * race, and the time the race was stopped is not part of them: the laps
+     * done before the red flag still say what a lap takes.
      *
-     * EXPECTED: that is how the cars stood at the finish, so that is what
-     * they keep: the finish itself changes no status.
+     * EXPECTED: car 2, which broke down long before the red flag, is still
+     * "parado", during the red flag, at the finish and after it. (When the
+     * window was measured in plain time it had emptied by then: the pace was
+     * unknown and car 2 went back to "correndo".)
      */
-    public function testAfterAVeryLongRedFlagThePaceIsUnknownBeforeAndAfterTheFinish(): void
+    public function testAVeryLongRedFlagDoesNotMakeTheEngineForgetThePace(): void
     {
         $race = $this->raceEndedDuringARedFlag('60:00');
 
         foreach (['59:59', '60:00', '90:00'] as $now) {
-            $this->assertSame([CarState::CORRENDO, null], $this->statusOf($race->run($now), self::BROKE_DOWN_LONG_AGO), "At $now.");
+            $this->assertSame([CarState::PARADO, RaceScenario::ms('18:00')], $this->statusOf($race->run($now), self::BROKE_DOWN_LONG_AGO), "At $now.");
+            $this->assertSame([CarState::CORRENDO, null], $this->statusOf($race->run($now), self::ON_TRACK), "At $now.");
         }
     }
 

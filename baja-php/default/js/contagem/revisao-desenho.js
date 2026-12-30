@@ -14,6 +14,7 @@ import { encontrarAlerta } from './revisao-fila.js';
 import { chaveDoHistorico as chaveDasLinhasDoHistorico } from './revisao-historico.js';
 import { criarLegenda } from './revisao-legenda.js';
 import { acompanharFila, conteudoDoDetalhe, detalheMudou, fraseDaFila } from './revisao-parada.js';
+import { desenharAvisoDaPista, recadoDaPista } from './revisao-pista.js';
 import { encontrarEntrada } from './revisao-raias-logica.js';
 import { desenharFontes, desenharHistorico, desenharTabelaDeCarros } from './revisao-tabela.js';
 import {
@@ -276,12 +277,16 @@ export function criarDesenho(ganchos) {
         simulacao: estado.simulacao, predefinicao: estado.predefinicao_de_teste,
       });
     }
+    const pista = recadoDaPista(estado?.corrida);
     desenharRecado(pagina.celular.recado, escolherRecado([
       { texto: avisoDeConexao(tela.falhas, tela.sessaoExpirada), classe: 'erro' },
       { texto: tela.mensagem?.texto, classe: tela.mensagem?.classe },
       { texto: recadoDeDiferencas(estado?.diferencas_nao_corrigidas), classe: 'erro' },
+      // Before the notices that can stay all day: this question waits ten minutes only.
+      pista.pergunta,
       ...avisosDosResultados(estado).map((texto) => ({ texto, classe: 'erro' })),
       { texto: estado ? avisoDeReconciliacao(estado.correcoes_da_reconciliacao, agoraServidorMs()) : null, classe: 'erro' },
+      pista.aprendendo,
     ]), ganchos.abrirSituacao);
   }
 
@@ -365,6 +370,8 @@ export function criarDesenho(ganchos) {
       pagina.avisoDiferencas.textContent = diferencas ?? '';
       pagina.avisoDiferencas.className = diferencas ? 'revisao-aviso erro' : 'revisao-aviso oculto';
     }
+    // Nearly all the cars late together, or a track change being learned.
+    desenharAvisoDaPista(pagina, tela.estado.corrida);
     // Publishing off, points that look wrong: the bar has a short pill, this says it all.
     desenharAvisoDosResultados(pagina.avisoPontuacao, tela.estado);
 

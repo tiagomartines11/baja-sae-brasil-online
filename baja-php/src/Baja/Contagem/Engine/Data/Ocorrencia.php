@@ -17,6 +17,13 @@ final class Ocorrencia
     public const BANDEIRA_VERMELHA = 'bandeira_vermelha';
     public const RELARGADA = 'relargada';
     public const ENCERRAMENTO = 'encerramento';
+    /** The track changed (a new obstacle, mud, a detour): from here on the pace is learned again. */
+    public const MUDANCA_PISTA = 'mudanca_pista';
+    /**
+     * The answer "no" to "nearly all the cars became late together: did the
+     * track change?". It ends the automatic hold (see MassSlowdown).
+     */
+    public const PISTA_NAO_MUDOU = 'pista_nao_mudou';
     public const BOX_ENTRADA = 'box_entrada';
     public const BOX_SAIDA = 'box_saida';
     /** The fueling station is a second area, logged exactly like the pit lane and independent of it. */
@@ -28,6 +35,8 @@ final class Ocorrencia
         self::BANDEIRA_VERMELHA,
         self::RELARGADA,
         self::ENCERRAMENTO,
+        self::MUDANCA_PISTA,
+        self::PISTA_NAO_MUDOU,
         self::BOX_ENTRADA,
         self::BOX_SAIDA,
         self::ABASTECIMENTO_ENTRADA,

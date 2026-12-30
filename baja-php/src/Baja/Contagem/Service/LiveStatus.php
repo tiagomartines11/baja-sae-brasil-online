@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Contagem\Service;
 
 use Baja\Contagem\Engine\CarStatus;
+use Baja\Contagem\Engine\RaceTimeline;
 use Baja\Contagem\Engine\Settings;
 
 /**
@@ -40,7 +41,8 @@ final class LiveStatus
                 isset($car['volta_esperada_ms']) ? (int) $car['volta_esperada_ms'] : null,
                 $timeline,
                 $settings,
-                $allSyncedThrough
+                $allSyncedThrough,
+                $car['voltas_esperadas_antes_ms'] ?? []
             );
             $statusByCar[(int) $carro] = ['status' => $status, 'status_desde_ms' => $sinceMs];
         }
@@ -51,7 +53,7 @@ final class LiveStatus
      * The race clock and state now.
      *
      * @param array<string, mixed> $live
-     * @return array{largada_ms: ?int, encerramento_ms: ?int, estado: string, decorrido_ms: ?int, bandeiras_vermelhas: array}
+     * @return array{largada_ms: ?int, encerramento_ms: ?int, estado: string, decorrido_ms: ?int, bandeiras_vermelhas: array, pista: array}
      */
     public static function ofRace(array $live, int $nowMs): array
     {
@@ -62,6 +64,26 @@ final class LiveStatus
             'estado' => $timeline->stateAt($nowMs),
             'decorrido_ms' => $timeline->elapsedMs($nowMs),
             'bandeiras_vermelhas' => $timeline->redFlagIntervals,
+            'pista' => self::ofTrack($timeline, $nowMs),
+        ];
+    }
+
+    /**
+     * What the pages say about the track now. Both are null in a normal
+     * moment, and once the race is over.
+     *
+     * @return array{atraso_em_massa_desde_ms: ?int, aprendendo_desde_ms: ?int}
+     *   atraso_em_massa_desde_ms  nearly all the cars became late together, since
+     *                             then, and nobody answered "did the track change?" yet
+     *   aprendendo_desde_ms       the track changed then and its new pace is not known yet
+     */
+    private static function ofTrack(RaceTimeline $timeline, int $nowMs): array
+    {
+        $slowdown = $timeline->isRunningAt($nowMs) ? $timeline->openMassSlowdownAt($nowMs) : null;
+        $isLearning = $timeline->isRunningAt($nowMs) && $timeline->isHeldByTrackChangeAt($nowMs);
+        return [
+            'atraso_em_massa_desde_ms' => $slowdown['inicio_ms'] ?? null,
+            'aprendendo_desde_ms' => $isLearning ? $timeline->trackChanges[$timeline->trackChangesBy($nowMs) - 1] : null,
         ];
     }
 }

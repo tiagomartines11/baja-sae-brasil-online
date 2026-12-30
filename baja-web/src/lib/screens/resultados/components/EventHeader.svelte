@@ -1,8 +1,9 @@
 <!--
 	The event's name, where and when it happens, and whether it is running. At
 	the top of the results and of the event's own page.
-	The block has a fixed minimum height, so the page under it stays where it
-	is while the event loads.
+	The block is always as tall, with any event and while it loads, so the page
+	under it stays where it is. For that, the name and the dates and place have
+	a number of lines they never go over: a longer text is cut with "…".
 -->
 <script lang="ts">
 	import type { EventAnswer } from '#lib/api/types.ts';
@@ -51,19 +52,28 @@
 			{/if}
 			{#if linksToEventPage}<a href={eventPageAddress(event.event.id)}>Página do evento</a>{/if}
 			<!-- Old events may have no recorded dates or place: show what there is. -->
-			{#if whenAndWhere}<span>{whenAndWhere}</span>{/if}
+			{#if whenAndWhere}<span class="when-and-where">{whenAndWhere}</span>{/if}
 		</div>
 	{/if}
 </header>
 
 <style>
 	header {
-		/* Room, on a phone, for a two-line title, the flag, and the dates and
-		   place on a line of their own under the flag. */
-		min-height: 128px;
+		/* Two lines of name (68px), the space under it (8px), the flag (24px),
+		   the gap (8px) and two lines of dates and place (40px). */
+		min-height: 148px;
 	}
 	h1 {
 		font: 700 30px/34px var(--font-display);
+	}
+	h1,
+	.when-and-where {
+		/* The browsers' only way to cut a text after some lines. */
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
 	}
 	.facts {
 		display: flex;
@@ -81,18 +91,26 @@
 		padding: 12px 0;
 		color: var(--link);
 	}
-	@media (max-width: 411px) {
-		header {
-			/* There the dates and place take two lines. */
-			min-height: 148px;
-		}
-	}
-	@media (min-width: 600px) {
+	/* 960px is the design system's "desk" breakpoint (bp-desk). From there up
+	   the name takes one line, and everything else shares another. */
+	@media (min-width: 960px) {
 		header {
 			min-height: 84px;
 		}
 		h1 {
 			font: 700 40px/44px var(--font-display);
+		}
+		h1,
+		.when-and-where {
+			-webkit-line-clamp: 1;
+			line-clamp: 1;
+		}
+		.facts {
+			flex-wrap: nowrap;
+		}
+		/* Only the dates and place give way when there is no room for all. */
+		.facts > :global(:not(.when-and-where)) {
+			flex: none;
 		}
 	}
 </style>

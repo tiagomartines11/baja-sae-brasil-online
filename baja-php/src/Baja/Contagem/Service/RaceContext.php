@@ -133,6 +133,10 @@ final class RaceContext
             $timeline->fuelIntervals[(int) $carro] = $intervals;
         }
         $timeline->assumedExits = $context['saidas_presumidas'] ?? [];
+        $timeline->trackChanges = $context['mudancas_pista'] ?? [];
+        $timeline->newPaceKnownMs = $context['ritmo_novo_desde_ms'] ?? [];
+        $timeline->trackUnchangedAnswers = $context['pista_nao_mudou'] ?? [];
+        $timeline->massSlowdowns = $context['atrasos_em_massa'] ?? [];
         return $timeline;
     }
 
@@ -150,6 +154,14 @@ final class RaceContext
             // Exits nobody logged, which the count assumed (see HoldRule).
             // The stays above already end there; the list says which ones.
             'saidas_presumidas' => $timeline->assumedExits,
+            // The track: when it changed and when somebody said it did not,
+            // then two things only a whole-race count works out: since when
+            // the pace after each change is known, and when nearly all the
+            // cars became late together (see MassSlowdown).
+            'mudancas_pista' => $timeline->trackChanges,
+            'pista_nao_mudou' => $timeline->trackUnchangedAnswers,
+            'ritmo_novo_desde_ms' => $timeline->newPaceKnownMs,
+            'atrasos_em_massa' => $timeline->massSlowdowns,
         ];
     }
 

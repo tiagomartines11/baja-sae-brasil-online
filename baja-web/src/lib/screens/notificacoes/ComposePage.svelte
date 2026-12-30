@@ -281,6 +281,10 @@
 		color: var(--danger);
 		font: 600 14px/20px var(--font-data);
 	}
+	/* This one takes two lines on a phone. */
+	#link-wrong {
+		min-height: 40px;
+	}
 	.help {
 		color: var(--ink-muted);
 		font-size: 15px;
