@@ -14,9 +14,11 @@ use Baja\Util\Mailer;
  *                                 the queue.
  *   VOLUNTARIO_EMAIL_POR_DIA      how many in 24 hours, from 1 to 10000.
  *                                 Missing: 1500. See CotaDiaria.
+ *   VOLUNTARIO_EMAIL_PERMITIDOS   who may receive: see Permitidos. Missing:
+ *                                 nobody, so NOTHING IS SENT, and the messages
+ *                                 wait until somebody says who may.
  *
- * Misspelled, either of them: nothing is sent. Who may receive is another
- * setting: see Permitidos.
+ * Misspelled, either of the numbers: nothing is sent.
  */
 final class AjustesServico
 {
@@ -37,6 +39,9 @@ final class AjustesServico
         $porDia = self::numero('VOLUNTARIO_EMAIL_POR_DIA', self::MAXIMO_POR_DIA, self::POR_DIA, $problemas);
         if (!Mailer::configurado()) {
             $problemas[] = 'SMTP_HOST, SMTP_PORT or SMTP_FROM_EMAIL is missing: nothing is sent';
+        }
+        if (Permitidos::ninguem()) {
+            $problemas[] = 'VOLUNTARIO_EMAIL_PERMITIDOS is empty, so nobody may receive: nothing is sent';
         }
         return new self($porMinuto, $porDia, $problemas);
     }

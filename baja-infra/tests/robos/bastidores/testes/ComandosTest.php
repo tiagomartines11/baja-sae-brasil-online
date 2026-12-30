@@ -33,7 +33,7 @@ final class ComandosTest extends ComBanco
     ];
     private const PRODUCAO_COM_A_MARCA = [
         'ROBOS_PERMITIDOS' => 'staging', 'ENV' => 'prod', 'BAJA_DOMAIN' => 'bajasaebrasil.net', 'LISTEN_MODE' => 'listen-tls',
-        'SMTP_HOST' => 'smtp.exemplo.invalid', 'VOLUNTARIO_EMAIL_PERMITIDOS' => '',
+        'SMTP_HOST' => 'smtp.exemplo.invalid', 'VOLUNTARIO_EMAIL_PERMITIDOS' => '*',
     ];
 
     /**

@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class AjustesServicoTest extends TestCase
 {
-    private const NOMES = ['VOLUNTARIO_EMAIL_POR_MINUTO', 'VOLUNTARIO_EMAIL_POR_DIA', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_FROM_EMAIL'];
+    private const NOMES = ['VOLUNTARIO_EMAIL_POR_MINUTO', 'VOLUNTARIO_EMAIL_POR_DIA', 'VOLUNTARIO_EMAIL_PERMITIDOS', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_FROM_EMAIL'];
     /** @var array<string, string|false> */
     private array $antes = [];
 
@@ -24,7 +24,7 @@ final class AjustesServicoTest extends TestCase
         foreach (self::NOMES as $nome) {
             $this->antes[$nome] = getenv($nome);
         }
-        $this->com(['VOLUNTARIO_EMAIL_POR_MINUTO' => '60', 'VOLUNTARIO_EMAIL_POR_DIA' => false, 'SMTP_HOST' => 'nenhum.invalid', 'SMTP_PORT' => '25', 'SMTP_FROM_EMAIL' => 'teste@exemplo.invalid']);
+        $this->com(['VOLUNTARIO_EMAIL_POR_MINUTO' => '60', 'VOLUNTARIO_EMAIL_POR_DIA' => false, 'VOLUNTARIO_EMAIL_PERMITIDOS' => '*', 'SMTP_HOST' => 'nenhum.invalid', 'SMTP_PORT' => '25', 'SMTP_FROM_EMAIL' => 'teste@exemplo.invalid']);
     }
 
     protected function tearDown(): void
@@ -70,6 +70,15 @@ final class AjustesServicoTest extends TestCase
             $this->com(['VOLUNTARIO_EMAIL_POR_DIA' => $escrito]);
             $this->assertStringContainsString('VOLUNTARIO_EMAIL_POR_DIA', AjustesServico::doAmbiente()->problemas[0] ?? 'nothing is wrong', $escrito);
         }
+    }
+
+    /** Nobody said who may receive. The messages must wait for that, and not be given up one by one. */
+    public function testWithoutWhoMayReceive(): void
+    {
+        $this->com(['VOLUNTARIO_EMAIL_PERMITIDOS' => false]);
+        $this->assertStringContainsString('VOLUNTARIO_EMAIL_PERMITIDOS', AjustesServico::doAmbiente()->problemas[0]);
+        $this->com(['VOLUNTARIO_EMAIL_PERMITIDOS' => '@exemplo.invalid']);
+        $this->assertSame([], AjustesServico::doAmbiente()->problemas);
     }
 
     /** Without a mail server each message would be refused, and use up its attempts. */

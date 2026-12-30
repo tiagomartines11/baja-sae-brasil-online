@@ -28,20 +28,49 @@ final class PermitidosTest extends TestCase
         putenv($lista === false ? 'VOLUNTARIO_EMAIL_PERMITIDOS' : "VOLUNTARIO_EMAIL_PERMITIDOS=$lista");
     }
 
-    private function pode(?string $env, ?string $lista, string $email): bool
+    private function servidor(?string $env, ?string $lista): void
     {
         unset($_ENV['ENV'], $_ENV['VOLUNTARIO_EMAIL_PERMITIDOS']);
         putenv($env === null ? 'ENV' : "ENV=$env");
         putenv($lista === null ? 'VOLUNTARIO_EMAIL_PERMITIDOS' : "VOLUNTARIO_EMAIL_PERMITIDOS=$lista");
+    }
+
+    private function pode(?string $env, ?string $lista, string $email): bool
+    {
+        $this->servidor($env, $lista);
         return Permitidos::pode($email);
     }
 
-    public function testWithoutAListOnlyProductionSends(): void
+    /**
+     * Somebody forgot the line. A server that says nothing writes to nobody,
+     * whatever it says it is: staging also runs with ENV=prod. The same when
+     * what is written cannot be anybody.
+     */
+    public function testAnEmptyListMeansNobody(): void
     {
-        $this->assertTrue($this->pode('prod', null, 'ana@exemplo.invalid'));
-        foreach (['dev', 'staging', 'PROD ', '', null] as $env) {
-            $this->assertFalse($this->pode($env, null, 'ana@exemplo.invalid'), var_export($env, true));
+        foreach (['prod', 'dev', 'staging', '', null] as $env) {
+            foreach ([null, '', ' , ', 'todos', '*@exemplo.invalid'] as $lista) {
+                $this->assertFalse($this->pode($env, $lista, 'ana@exemplo.invalid'), var_export([$env, $lista], true));
+                $this->assertTrue(Permitidos::ninguem());
+                $this->assertStringContainsString('NOBODY', Permitidos::descricao());
+            }
         }
+    }
+
+    /** Production says it: a star alone is everybody. */
+    public function testAStarMeansEverybody(): void
+    {
+        foreach (['*', ' * ', '@equipe.invalid, *'] as $lista) {
+            $this->assertTrue($this->pode('prod', $lista, 'ana@exemplo.invalid'));
+            $this->assertSame([false, 'everybody'], [Permitidos::ninguem(), Permitidos::descricao()]);
+        }
+    }
+
+    /** The log says who may receive, and keeps nobody's address. */
+    public function testTheLogHasNobodysAddress(): void
+    {
+        $this->servidor('prod', 'ana@exemplo.invalid, @equipe.invalid, bia@exemplo.invalid');
+        $this->assertSame('only @equipe.invalid, 2 other address(es)', Permitidos::descricao());
     }
 
     /** With a list, only the list: also in production. A domain does not include other domains that end like it. */

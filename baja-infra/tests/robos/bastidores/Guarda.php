@@ -50,8 +50,8 @@ final class Guarda
             'Quem responde no endereço do Mailpit não é o Mailpit, ou ele está desligado.' => ($fatos['mailpit_responde'] ?? null) !== true,
             'O Mailpit repassa mensagens para outro servidor.' => ($fatos['mailpit_repassa'] ?? null) !== false,
             'Os e-mails do fórum não vão para o Mailpit.' => ($fatos['forum_email'] ?? null) !== 'mailpit' && ($fatos['forum_email'] ?? null) !== 'desligado',
-            'VOLUNTARIO_EMAIL_PERMITIDOS está vazio: qualquer pessoa poderia receber e-mail.' => $permitidos === [],
-            'VOLUNTARIO_EMAIL_PERMITIDOS não tem ' . Robo::DOMINIO . ': os e-mails dos robôs ficariam bloqueados.' => $permitidos !== [] && !in_array(Robo::DOMINIO, $permitidos, true),
+            'VOLUNTARIO_EMAIL_PERMITIDOS tem "*": qualquer pessoa poderia receber e-mail.' => in_array('*', $permitidos, true),
+            'VOLUNTARIO_EMAIL_PERMITIDOS não tem ' . Robo::DOMINIO . ': os robôs não receberiam os e-mails.' => array_intersect(['*', Robo::DOMINIO], $permitidos) === [],
         ];
         return array_keys(array_filter($recusas));
     }
