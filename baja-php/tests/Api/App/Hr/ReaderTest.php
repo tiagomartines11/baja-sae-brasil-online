@@ -243,10 +243,17 @@ final class ReaderTest extends HrApiTestCase
         return $text;
     }
 
-    /** One number for everything in the database. It is another one as soon as any row is. @return array<string, string> table => its number */
+    /**
+     * One number for each table. It is another one as soon as any row is.
+     *
+     * Not of the two tables where the services that are always running write,
+     * every few seconds, that they are alive: nobody's request does that.
+     *
+     * @return array<string, string> table => its number
+     */
     private function database(): array
     {
-        $tables = array_column($this->banco->linhas("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'"), 't');
+        $tables = array_column($this->banco->linhas("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME NOT IN ('push_processo', 'voluntario_email_servico')"), 't');
         return array_column($this->banco->linhas('CHECKSUM TABLE ' . implode(', ', array_map(static fn(string $t): string => "`$t`", $tables))), 'Checksum', 'Table');
     }
 
