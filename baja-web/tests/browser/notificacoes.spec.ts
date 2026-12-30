@@ -8,7 +8,7 @@
  * baja-infra/tests/app-stack/notifications.sql.
  */
 import type { Page } from '@playwright/test';
-import { expect, logIn, test } from './fixtures';
+import { expect, logIn, movesOnly, test, type Problems } from './fixtures';
 import { Phone } from './push.ts';
 
 const EVENT = '98NA';
@@ -23,11 +23,23 @@ async function choose(page: Page, name: string) {
 /** Titles are different in each run, because both runs share the event. */
 const unique = (title: string) => `${title} ${test.info().project.name} ${Date.now() % 1_000_000}`;
 
+/** Presses "Ligar". What there is to follow then appears, over the place of the help for iPhones. */
+const pressOn = (page: Page, problems: Problems) =>
+	movesOnly(page, problems, '<details>', async () => {
+		await button(page, 'Ligar as notificações').click();
+		await expect(page.getByText('Ligadas', { exact: true })).toBeVisible();
+	});
+/** Presses "Desligar", and the help for iPhones comes back up. */
+const pressOff = (page: Page, problems: Problems) =>
+	movesOnly(page, problems, '<details>', async () => {
+		await button(page, 'Desligar').click();
+		await expect(page.getByText('Desligadas', { exact: true })).toBeVisible();
+	});
+
 /** Opens the page and turns them on, as a person does. */
-async function turnOn(page: Page, event = EVENT) {
-	await page.goto(`/notificacoes?evt=${event}`);
-	await button(page, 'Ligar as notificações').click();
-	await expect(page.getByText('Ligadas', { exact: true })).toBeVisible();
+async function turnOn(page: Page, problems: Problems) {
+	await page.goto(`/notificacoes?evt=${EVENT}`);
+	await pressOn(page, problems);
 }
 
 /** Sends one as an organiser, by the API, and expects it to be taken. */
@@ -40,7 +52,7 @@ async function send(page: Page, body: Record<string, unknown>) {
 	expect(response.status(), await response.text()).toBe(200);
 }
 
-test('from turning on to turning off', async ({ page, context, isMobile }) => {
+test('from turning on to turning off', async ({ page, context, isMobile, problems }) => {
 	const phone = await Phone.in(context);
 	await page.goto('/resultados');
 	await button(page, 'Menu').click();
@@ -48,8 +60,7 @@ test('from turning on to turning off', async ({ page, context, isMobile }) => {
 	await expect(page).toHaveURL('/notificacoes');
 	await expect(page.getByText('Desligadas', { exact: true })).toBeVisible();
 
-	await button(page, 'Ligar as notificações').click();
-	await expect(page.getByText('Ligadas', { exact: true })).toBeVisible();
+	await pressOn(page, problems);
 	// The event of the page is followed from the start; the teams are chosen.
 	await expect(team(page, 'Avisos gerais do evento')).toBeChecked();
 	const [number, name] = isMobile ? [2, 'Capivara'] : [3, 'Minuano'];
@@ -72,22 +83,39 @@ test('from turning on to turning off', async ({ page, context, isMobile }) => {
 	expect(await phone.tap('Teste')).toEqual({ toTheFront: 'http://app.baja.local/notificacoes' });
 	await expect.poll(() => phone.shown()).toEqual([]);
 
-	await button(page, 'Desligar').click();
-	await expect(page.getByText('Desligadas', { exact: true })).toBeVisible();
+	await pressOff(page, problems);
 	await page.reload();
 	await expect(button(page, 'Ligar as notificações')).toBeVisible();
 	// And the server forgot what it followed: turned on again, it starts anew.
-	await button(page, 'Ligar as notificações').click();
+	await pressOn(page, problems);
 	await expect(team(page, 'Avisos gerais do evento')).toBeChecked();
 	await expect(team(page, `${number} · ${name}`)).not.toBeChecked();
 });
 
-test('an organiser writes one, and it arrives', async ({ page, browser, isMobile }) => {
+test('with a slow server, nothing moves but the help for iPhones, when it is asked for', async ({ page, context, problems }) => {
+	await Phone.in(context);
+	await page.route('**/api/**', async (route) => {
+		// Longer than the half second in which the browser forgives what moves.
+		await new Promise((done) => setTimeout(done, 700));
+		await route.continue();
+	});
+	await page.goto(`/notificacoes?evt=${EVENT}`);
+	await expect(page.getByText('Desligadas', { exact: true })).toBeVisible();
+	await pressOn(page, problems);
+	// The second team comes to the first place: an answer to who types.
+	await page.getByRole('searchbox', { name: 'Buscar equipe' }).fill('capivara');
+	await choose(page, '2 · Capivara');
+	await button(page, 'Enviar um teste para mim').click();
+	await expect(page.getByText('Teste pedido.')).toBeVisible();
+	await pressOff(page, problems);
+});
+
+test('an organiser writes one, and it arrives', async ({ page, browser, isMobile, problems }) => {
 	// The audience: somebody else, with a browser of their own.
 	const theirs = await browser.newContext({ ...test.info().project.use });
 	const phone = await Phone.in(theirs);
 	const theirPage = await theirs.newPage();
-	await turnOn(theirPage);
+	await turnOn(theirPage, problems);
 	// Each run has a team of its own, or they would count each other's phones.
 	const mine = isMobile ? '1 · Tucano' : '12 · Jangada';
 	await choose(theirPage, mine);
@@ -137,9 +165,23 @@ test('an organiser writes one, and it arrives', async ({ page, browser, isMobile
 	await theirs.close();
 });
 
-test('a message is shown once, also when it comes twice, and only our own pages open', async ({ page, context }) => {
+test('with a slow server, what is wrong in a notification moves nothing', async ({ page, isMobile }) => {
+	await logIn(page, isMobile ? 'capitao1' : 'capitao2');
+	await page.route('**/api/**', async (route) => {
+		await new Promise((done) => setTimeout(done, 700));
+		await route.continue();
+	});
+	await page.goto(`/notificacoes/enviar?evt=${EVENT}`);
+	await page.getByLabel('Outra página dos nossos sites').check();
+	await page.getByLabel('Endereço da página').fill('https://example.com/');
+	await button(page, 'Revisar').click();
+	await expect(page.getByText('Preencha este campo.')).toHaveCount(2);
+	await expect(page.getByText('Só uma página dos nossos sites')).toBeVisible();
+});
+
+test('a message is shown once, also when it comes twice, and only our own pages open', async ({ page, context, problems }) => {
 	const phone = await Phone.in(context);
-	await turnOn(page);
+	await turnOn(page, problems);
 	await phone.deliver(page, { id: 900, title: 'Primeira', text: 'a', link: 'http://app.baja.local/relogio' });
 	await phone.deliver(page, { id: 900, title: 'Primeira', text: 'a', link: 'http://app.baja.local/relogio' });
 	await phone.deliver(page, { id: 901, title: 'De fora', text: 'b', link: 'https://example.com/' });
@@ -154,9 +196,9 @@ test('a message is shown once, also when it comes twice, and only our own pages 
 	expect(await phone.tap('Parecida')).toEqual({ opened: 'http://app.baja.local/notificacoes' });
 });
 
-test('the browser replaces the address: the new one follows the same', async ({ page, context }) => {
+test('the browser replaces the address: the new one follows the same', async ({ page, context, problems }) => {
 	const phone = await Phone.in(context);
-	await turnOn(page);
+	await turnOn(page, problems);
 	await choose(page, '2 · Capivara');
 
 	// 1. With no page open, the browser tells our worker, with both addresses or with none.
@@ -221,9 +263,9 @@ test('on an iPhone outside its icon, how to make the icon', async ({ browser }) 
 	await context.close();
 });
 
-test('the two workers do not touch each other', async ({ page, context }) => {
+test('the two workers do not touch each other', async ({ page, context, problems }) => {
 	await Phone.in(context);
-	await turnOn(page);
+	await turnOn(page, problems);
 	const scopes = () => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(({ scope }) => new URL(scope).pathname).sort());
 	expect(await scopes()).toEqual(['/notificacoes']);
 	// The score screens' one, which APP_OFFLINE=off removes.
