@@ -88,6 +88,12 @@ export function useText(use: Use, isField: boolean): string {
 	return `${used} ${use.cars === 0 ? 'Nenhum carro tem nota nele.' : `${count(use.cars, 'carro tem', 'carros têm')} nota nele.`}`;
 }
 
+/** "Usada em 2 fórmulas, na classificação e em 1 premiação." */
+export function columnUseText({ formulas, ranking }: { formulas: unknown[]; ranking: boolean }, awards: number): string {
+	const places = [formulas.length > 0 && `em ${count(formulas.length, 'fórmula', 'fórmulas')}`, ranking && 'na classificação', awards > 0 && `em ${count(awards, 'premiação', 'premiações')}`];
+	return places.some(Boolean) ? `Usada ${list(places)}.` : 'Nada usa esta coluna.';
+}
+
 export type FormulaResults = NonNullable<Preview['formulas'][number]['results']>;
 
 /** "Carro 12: 24,3" */

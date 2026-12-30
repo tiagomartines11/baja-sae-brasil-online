@@ -6,10 +6,12 @@
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { siblingSite } from '#lib/site/siblingSites.ts';
-	import type { Kind, Problem } from './configApi.ts';
+	import type { ConfigPage, Kind, Problem } from './configApi.ts';
 	import type { Ask, Checked } from './liveCheck.svelte.ts';
 	import ProvaEditor from './ProvaEditor.svelte';
 	import type { Preview } from './provaModel.ts';
+	import ResultadoEditor from './ResultadoEditor.svelte';
+	import type { ResultadoPreview } from './resultadoModel.ts';
 	import JsonEditor from './JsonEditor.svelte';
 	import Problems from './Problems.svelte';
 
@@ -44,14 +46,14 @@
 		checked: Checked | null;
 		note: string;
 		nameError: string;
-		/** For a prova: what the editor shows next to it, and how it asks while somebody types. */
-		preview: Preview | null;
+		/** For a prova and a resultado: what the editor shows next to it, of that kind, and how it asks while somebody types. */
+		preview: ConfigPage['preview'];
 		ask: Ask;
 		onlive: (problems: Problem[], about: Checked) => void;
 	} = $props();
 
 	let editor = $state<JsonEditor>();
-	let provaEditor = $state<ProvaEditor>();
+	let drawn = $state<ProvaEditor | ResultadoEditor>();
 	const oldPages = $derived(`${siblingSite('juiz', browser ? window.location : null)}/${event}`);
 	/** The help on what each config may have, which the old pages use too. */
 	const help = $derived(`${oldPages}/ajuda_${kind}.php`);
@@ -68,18 +70,18 @@
 		...eventProvas.map((prova) => ({ id: prova.id, label: `${prova.id} · ${prova.name}` })),
 		...missing.map((prova) => ({ id: prova, label: `${prova} (não existe neste evento)` }))
 	]);
-	/** The order counts when two provas give a car the same name, so the others keep theirs. */
+	/** The others keep their place: a prova ticked and unticked again changes nothing. */
 	function tick(prova: string, isOn: boolean) {
 		provas = isOn ? [...provas, prova] : provas.filter((one) => one !== prova);
 	}
 
 	const goToLine = (line: number) => editor?.goToLine(line);
 	export function goToProblem(problem: Problem) {
-		if (provaEditor) provaEditor.goToProblem(problem);
+		if (drawn) drawn.goToProblem(problem);
 		else if (problem.line !== null) goToLine(problem.line);
 	}
 	export function focusText() {
-		if (provaEditor) void provaEditor.focusText();
+		if (drawn) void drawn.focusText();
 		else editor?.focus();
 	}
 </script>
@@ -105,17 +107,19 @@
 {/if}
 {#if kind === 'prova'}
 	<ProvaEditor
-		bind:this={provaEditor}
+		bind:this={drawn}
 		bind:text
 		{problems}
 		{checked}
 		{note}
-		{preview}
+		preview={preview as Preview | null}
 		{ask}
 		{onlive}
 		summaryId="{id}-summary"
 		countingPage={code === null ? null : `${oldPages}/contagem.php?p=${code}`}
 	/>
+{:else if kind === 'resultado'}
+	<ResultadoEditor bind:this={drawn} {event} bind:text bind:provas {eventProvas} {problems} {checked} {note} preview={preview as ResultadoPreview | null} {ask} {onlive} summaryId="{id}-summary" />
 {:else}
 	<div class="work">
 		<div class="text"><JsonEditor bind:this={editor} bind:text problems={problems ?? []} describedBy="{id}-summary" /></div>

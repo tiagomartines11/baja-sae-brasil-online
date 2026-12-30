@@ -228,14 +228,14 @@
 	<Notice kind="warn" title="Este evento está finalizado">Salvar muda resultados já publicados. Cada vez que você salvar, será preciso dizer o motivo.</Notice>
 {/if}
 
-<div class="tools" class:withSave={kind === 'prova'}>
+<div class="tools" class:withSave={kind !== 'menu'}>
 	<button type="button" class="button" onclick={() => (window_ = 'history')}>Histórico</button>
 	{#if kind !== 'menu'}
 		<button type="button" class="button" onclick={() => ((backupMessage = ''), (window_ = 'backups'))}>Backups</button>
 		<a class="button" href={newAddress(config.event.id, kind, source)}>Fazer uma cópia</a>
 	{/if}
-	<!-- The prova editor is taller than most screens: its button stays on top. -->
-	{#if kind === 'prova'}{@render saving()}{/if}
+	<!-- These editors are taller than most screens: their button stays on top. -->
+	{#if kind !== 'menu'}{@render saving()}{/if}
 </div>
 
 {#snippet saving()}
@@ -261,7 +261,7 @@
 	{ask}
 	{onlive}
 />
-{#if kind !== 'prova'}{@render saving()}{/if}
+{#if kind === 'menu'}{@render saving()}{/if}
 
 <ReviewDialog answer={review} {kind} before={base} after={typed} finished={config.event.finished} bind:reason busy={busy === 'save'} error={saveError} onsave={save} onclose={() => (review = null)} />
 <ConflictDialog {conflict} opened={base} {typed} onkeep={keepMine} ondiscard={openStored} onclose={() => (conflict = null)} />

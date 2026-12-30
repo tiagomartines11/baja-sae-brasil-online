@@ -37,7 +37,7 @@
 		json: JsonDocument;
 		/** Whether the text can be drawn as something else than JSON. */
 		isDrawn: boolean;
-		/** What to say of a text that is right as JSON and still cannot be drawn. */
+		/** What to say of a text that is right as JSON and still cannot be drawn. Whole sentences. */
 		notThis: string;
 		problems: Problem[];
 		summaryId: string;
@@ -62,7 +62,7 @@
 		const after = `${names} ${views.length === 1 ? 'volta' : 'voltam'} quando isso for corrigido.`;
 		if (json.errorLine !== null) return `O JSON tem um erro na linha ${json.errorLine}. ${after}`;
 		if (json.duplicates.length > 0) return `"${json.duplicates[0].name}" aparece duas vezes no mesmo lugar (linha ${json.duplicates[0].line}). ${after}`;
-		return `${notThis} ${after}`;
+		return notThis;
 	});
 
 	/** Why the views are not there; '' when they are. */

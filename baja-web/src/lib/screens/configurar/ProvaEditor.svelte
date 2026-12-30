@@ -416,7 +416,7 @@
 	bind:view
 	{json}
 	{isDrawn}
-	notThis={'O texto não é a configuração de uma prova: ela começa com { e termina com }.'}
+	notThis={'O texto não é a configuração de uma prova: ela começa com { e termina com }. "Campos" e "Fórmulas" voltam quando isso for corrigido.'}
 	problems={found}
 	{summaryId}
 	canUndo={changes.length > 0}
@@ -570,30 +570,14 @@
 <RenameDialog change={pending} onclose={() => (pending = null)} />
 
 <style>
-
-
-
-
-
-
-
-
-
-
-
 	.type {
 		min-height: 24px;
 		overflow-wrap: anywhere;
 	}
-
-
-
-
 	.scrolls {
 		overflow-y: auto;
 		scrollbar-gutter: stable;
 	}
-
 	.fill {
 		flex: 1;
 		min-height: 0;
@@ -648,7 +632,6 @@
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
-
 	.hidden {
 		flex: none;
 		margin: var(--space-2) 0 0;
