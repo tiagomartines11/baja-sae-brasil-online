@@ -1110,9 +1110,15 @@ changes something of theirs:
 | Where | Until |
 |---|---|
 | `daily/` | 35 days |
-| Drive's trash, where only the Drive's managers see it | about **65 days** |
-| the snapshots of a [secondary copy](#secondary-copies), if there is one | 35 days plus how long that copy keeps its snapshots. With the ones made each week and kept for 3 months, about **130 days**. This is the longest |
+| Drive's trash, where only the Drive's managers see it | about **65 days**. This is the longest |
 | `monthly/`, `yearly/` | never there |
+
+**A [secondary copy](#secondary-copies) must mirror the Drive and keep its snapshots
+for 4 weeks at most** (35 days and 28 more), or this table has to be corrected. A
+copy that keeps each file for a time of its own keeps people for that time too.
+
+After days with very many backups, the clean-up can need
+[a few days more](../baja-infra/gas/retention/README.md#many-backups-at-once).
 
 A folder of `monthly/` or `yearly/` with `baja_resultados.sql.gz.age` in it is from
 before the two copies. It has what people had written about their certificates
@@ -1185,10 +1191,13 @@ student who graduates is exactly the failure this work package exists to
 prevent.
 
 It trashes rather than deletes, refuses to take `daily/` below 7 runs or
-`monthly/` below 6, caps itself at 60 files per run, is dry-run by
-default, never lists `events/`, and logs every action to `retention-log/`
-in the Shared Drive. If it aborts, do not just re-run it: an abort means
-either the backup job has stopped producing runs or the pruner has a bug.
+`monthly/` below 6, is dry-run by default, never lists `events/`, and logs
+every action to `retention-log/` in the Shared Drive. If it aborts, do not
+just re-run it: an abort means either the backup job has stopped producing
+runs or the pruner has a bug.
+
+It takes at most 200 files a day, about ten backups, the oldest first. The
+rest [waits for the next day](../baja-infra/gas/retention/README.md#many-backups-at-once).
 
 **Do not substitute a deduplicating backup tool** (restic and similar) to
 shorten these tiers further. Dedup operates on the uncompressed stream, so
@@ -1215,10 +1224,14 @@ rclone sync gdrive: /path/to/copy --drive-scope drive.readonly
 Because Drive has no write-once storage, such a copy should keep **its own
 snapshots or versions** (filesystem snapshots, object versioning), and
 those are the real retention floor: a plain mirror faithfully copies a
-deletion. They are also how long an erased person stays there
-([the table](#how-long-an-erased-person-stays-in-the-backups)): keep them for 3
-months at most, or correct that table. The copy should be watched by a check that
-does **not** run on the same machine as the copy, since a machine cannot report its own absence.
+deletion. People's data is in the copy too, so it **must mirror the Drive**, also
+when a file is deleted there (`rclone sync`, not `rclone copy`), and **keep its
+snapshots for 4 weeks at most**. Otherwise correct
+[the table](#how-long-an-erased-person-stays-in-the-backups) of how long an erased
+person stays.
+
+The copy should be watched by a check that does **not** run on the same machine as
+the copy, since a machine cannot report its own absence.
 The artifacts are encrypted, so the copy needs no key — and should not
 hold one. A secondary copy also doubles as proof that the artifacts are
 readable from somewhere that is not the VPS.

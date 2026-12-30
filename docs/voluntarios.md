@@ -2104,8 +2104,7 @@ restored. The log gets a random code, not the person's name.
 `--pendentes` lists what was erased and is not in the log yet.
 
 **In the backups** the person stays for 35 days, only in the daily ones, and about 30
-more in Drive's trash: about **65 days**, or about 130 where a secondary copy keeps
-snapshots. They are never in the monthly and yearly ones
+more in Drive's trash: about **65 days**. They are never in the monthly and yearly ones
 ([the periods](backup-restore.md#how-long-an-erased-person-stays-in-the-backups)).
 
 Not erased, so check them by hand: certificates, the forum account, and the

@@ -39,7 +39,7 @@ timestamp resets on a copy or a re-upload.
 |---|---|
 | Trash, never permanent-delete | Drive's 30-day trash is a second net. "Expires at 35 days" really means gone at ~65 |
 | Floor per tier | Never below 7 `daily/` runs or 6 `monthly/` runs. Breaching one **aborts the whole run** |
-| Hard cap | At most 60 files per run. A runaway is a bug; this makes it a small one. The busiest ordinary day trashes 34, and 53 after a day without a run. Three backups made on one day (57 files) fit, 35 days later; with more, as in an event, the run stops and somebody clears that day by hand |
+| Limit per run | At most 200 files, about ten backups. With more, it takes the oldest run folders up to the limit, each whole or not at all, and leaves the rest for the next day. See [Many backups at once](#many-backups-at-once) |
 | Dry run by default | Real deletion needs `DRY_RUN` set to exactly the string `false` |
 | Plan, then execute | Nothing is trashed until the full plan has passed every guardrail |
 | Never trash a manifest | Except as part of removing its whole folder — it is the record of what a run contained |
@@ -47,7 +47,32 @@ timestamp resets on a copy or a re-upload.
 
 An abort is not a retry-next-time condition. It means either the backup
 job has stopped producing runs or this script has a bug, and both need a
-human before anything else is trashed.
+human before anything else is trashed. The floors are checked against
+everything that is old enough to go, before the limit chooses a part of it.
+It also aborts if one folder alone has more than 200 files, because that is
+not a backup.
+
+### Many backups at once
+
+An ordinary day trashes 19 files, and the busiest day of a month 34. An event has
+a backup before and after each scoring session, and all of a day's backups reach
+35 days together: 8 of them are 152 files, and go in one run.
+
+What does not fit stays until the next day, or a few days more. The log and the
+message to Kuma say how many files that is:
+
+```
+left for the next day: 380 file(s), day 2 in a row over the limit of 200
+```
+
+**If it is still over the limit on the 7th day in a row, Kuma gets no sign and
+alerts.** The pruner goes on taking the oldest ones, but more is arriving than it
+takes, or nobody noticed that it had stopped for a long time. Read the log and look
+at `daily/`: if the folders are real backups and there are fewer each day, wait. The
+sign comes back by itself on the first day that everything fits.
+
+The first of those days is in the script property `OVER_LIMIT_SINCE`. The pruner
+writes and deletes it.
 
 ## Who it runs as
 
@@ -89,6 +114,7 @@ Properties):
 | `SHARED_DRIVE_ID` | ID of the `baja-backups` Shared Drive |
 | `KUMA_PUSH_URL_PRUNE` | Uptime Kuma push URL for this job |
 | `DRY_RUN` | `true` to start. Only the exact string `false` enables deletion |
+| `OVER_LIMIT_SINCE` | Not yours to set: see [Many backups at once](#many-backups-at-once) |
 
 Then add a **daily time-driven trigger** on `pruneBackups`.
 
@@ -109,9 +135,8 @@ You can preview at any time without changing the property — run
 `previewOnly()` from the editor. It forces a dry run and restores the
 property afterwards.
 
-If the first live run aborts on the cap, that is correct: enabling this
-against a long backlog would trash hundreds of files in one go. Clear the
-backlog by hand, then let the daily run keep up with it.
+With a long backlog, the first live runs take about ten folders a day, the
+oldest first. If that lasts a week, Kuma alerts on the 7th day, as above.
 
 ## Tests
 
@@ -122,12 +147,14 @@ Drive. No dependencies, no framework:
 node baja-infra/gas/retention/test/prune.test.js
 ```
 
-Covers all four rules, both floors, the cap, dry-run-by-default, the
+Covers all four rules, both floors, the limit and what waits for the next
+day, the 7th day without a heartbeat, dry-run-by-default, the
 "anything but the literal string `false` is a dry run" property, that an
 abort sends no heartbeat, that folders which are not run ids are left
-strictly alone, that `events/` is never touched, and that the heaviest
-ordinary day stays under the cap with today's artifact set. Run it after
-any change to `Code.js`, and after adding an artifact to the backup.
+strictly alone, that what is in the trash is not counted, that `events/` is
+never touched, and that the heaviest ordinary day goes in one run with
+today's artifact set. Run it after any change to `Code.js`, and after adding
+an artifact to the backup.
 
 ## Secondary copies
 
