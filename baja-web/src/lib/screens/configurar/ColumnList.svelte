@@ -86,9 +86,10 @@
 				<tr data-row={key} class:selected={key === selected} aria-current={key === selected ? 'true' : undefined} onclick={() => onselect(item.path)}>
 					<td class="title">
 						<button type="button">{item.header || '(sem título)'}</button>
-						{#if marked(item)}<span class="mark" role="img" aria-label="Tem um problema">!</span>{/if}
+						<!-- Its place is always there: the row does not move when it comes. -->
+						<span class="mark" class:none={!marked(item)} role="img" aria-label="Tem um problema">!</span>
 					</td>
-					<td class="kind">{shows(item)}{#if ranking !== '' && item.header === ranking}<strong> · classifica</strong>{/if}</td>
+					<td class="kind">{shows(item)}{#if ranking !== '' && item.header === ranking}&nbsp;· <strong>classifica</strong>{/if}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -180,6 +181,10 @@
 	.mark {
 		color: var(--danger);
 		font-weight: 700;
+		vertical-align: middle;
+	}
+	.none {
+		visibility: hidden;
 	}
 	p {
 		padding: var(--space-4);

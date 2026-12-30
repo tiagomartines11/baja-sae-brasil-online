@@ -19,6 +19,8 @@
 	$effect.pre(() => {
 		if (typeof sortChoice.column === 'object' && sortChoice.column.valueColumn >= columns) sortChoice = OFFICIAL_ORDER;
 	});
+	/** A new table starts where somebody had slid the one before to. */
+	let scrolledBy = $state(0);
 	const rows = $derived(shown === null ? [] : sortRowKeys(shown.rowsByKey, shown.rankingOrder, sortChoice).map((key) => shown.rowsByKey.get(key)!));
 </script>
 
@@ -33,7 +35,8 @@
 		{#if table.rows.length === 0}
 			<p class="empty">Nenhum carro para mostrar: {table.provas.length === 0 ? 'marque as provas que ele lê.' : 'as provas marcadas ainda não têm notas.'}</p>
 		{:else}
-			<ResultsTable valueColumns={shown.valueColumns} {rows} availableWidth={width} {sortChoice} onSort={(choice) => (sortChoice = choice)} teamAddressFor={(car) => `/resultados?evt=${event}&equipe=${car}`} />
+			<!-- Another answer, another table: nothing in it slides. -->
+			{#key table}<ResultsTable valueColumns={shown.valueColumns} {rows} availableWidth={width} {sortChoice} onSort={(choice) => (sortChoice = choice)} teamAddressFor={(car) => `/resultados?evt=${event}&equipe=${car}`} bind:scrolledBy />{/key}
 		{/if}
 	{/if}
 </div>

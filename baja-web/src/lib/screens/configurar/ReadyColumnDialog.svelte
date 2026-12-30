@@ -86,6 +86,11 @@
 </Dialog>
 
 <style>
+	/* Not under the buttons, when the keyboard goes to it. */
+	input,
+	select {
+		scroll-margin-bottom: 96px;
+	}
 	form {
 		display: grid;
 		gap: var(--space-4);
@@ -158,7 +163,14 @@
 	.missing {
 		color: var(--danger);
 	}
+	/* Always in sight, over the end of the window, however little room there is. */
 	.buttons {
+		position: sticky;
+		bottom: 0;
+		margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-6));
+		padding: var(--space-3) var(--space-4);
+		border-top: 1px solid var(--line);
+		background: var(--surface-raised);
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-3);

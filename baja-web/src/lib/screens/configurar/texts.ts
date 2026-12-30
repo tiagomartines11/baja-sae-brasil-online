@@ -1,5 +1,5 @@
 /** What the config editor says, in Portuguese, where it takes more than a fixed sentence. */
-import type { ConfigAnswer, ConfigPage, HistoryLine, Problem } from './configApi.ts';
+import type { ConfigAnswer, ConfigChanges, ConfigPage, HistoryLine, Problem } from './configApi.ts';
 import { valueText, type FormulaGroup, type Preview, type Use } from './provaModel.ts';
 
 /** "2026-03-08 14:02:11", São Paulo's time as the server sends it => "08/03/2026 14:02". */
@@ -88,10 +88,25 @@ export function useText(use: Use, isField: boolean): string {
 	return `${used} ${use.cars === 0 ? 'Nenhum carro tem nota nele.' : `${count(use.cars, 'carro tem', 'carros têm')} nota nele.`}`;
 }
 
+/** "Provas que ele lê: MAN, SUS e mais 21". Short enough for one line of a phone. */
+export function provasLine(provas: string[]): string {
+	const said = provas.length === 0 ? 'nenhuma' : provas.length <= 3 ? list(provas) : `${provas.slice(0, 2).join(', ')} e mais ${provas.length - 2}`;
+	return `Provas que ele lê: ${said}`;
+}
+
 /** "Usada em 2 fórmulas, na classificação e em 1 premiação." */
 export function columnUseText({ formulas, ranking }: { formulas: unknown[]; ranking: boolean }, awards: number): string {
 	const places = [formulas.length > 0 && `em ${count(formulas.length, 'fórmula', 'fórmulas')}`, ranking && 'na classificação', awards > 0 && `em ${count(awards, 'premiação', 'premiações')}`];
 	return places.some(Boolean) ? `Usada ${list(places)}.` : 'Nada usa esta coluna.';
+}
+
+/** What an award loses with a save, one sentence for each thing. */
+export function awardChangeLines({ lost, categories, reranked }: ConfigChanges['awards'][number]): string[] {
+	const titles = list(lost.map((title) => `"${title}"`));
+	return [
+		lost.length > 0 && `${count(categories, 'categoria usa', 'categorias usam')} ${lost.length === 1 ? `a coluna ${titles}, que não existe` : `as colunas ${titles}, que não existem`} mais com este título.`,
+		reranked > 0 && `${count(reranked, 'categoria segue', 'categorias seguem')} a classificação, que é calculada de outro jeito: o pódio pode ser outro.`
+	].filter((line) => line !== false);
 }
 
 export type FormulaResults = NonNullable<Preview['formulas'][number]['results']>;

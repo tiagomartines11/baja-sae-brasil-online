@@ -55,7 +55,9 @@ export function buildReady(id: ReadyColumn, answers: ReadyAnswers, items: Column
 		if (!found) return null;
 		const all = Array.from({ length: found.times }, (_, index) => `$${found.start}${index + 1}`).join(', ');
 		const best = `${answers.best === 'lower' ? 'MENOR' : 'MAIOR'}([${all}])`;
-		const val = `$${found.start}{n} === null ? null : ROUND($${found.start}{n}, 2)`;
+		const one = `$${found.start}{n}`;
+		// 9999 is how the judges write "did not finish" in a time.
+		const val = answers.best === 'lower' ? `${one} === null ? null : (${one} >= 9999 ? '---' : ROUND(${one}, 2))` : `${one} === null ? null : ROUND(${one}, 2)`;
 		return [`{"header": ${header}, "repetir": ${found.times}, "val": ${JSON.stringify(val)}, "highlight": ${JSON.stringify(`${best} === null ? null : ROUND(${best}, 2)`)}}`];
 	}
 	if (id === 'points') return answers.name === '' ? null : [`{"header": ${header}, "val": ${JSON.stringify(`$${answers.name} === null ? null : ROUND($${answers.name}, 2)`)}}`];

@@ -10,6 +10,7 @@
 	import type { Ask, Checked } from './liveCheck.svelte.ts';
 	import ProvaEditor from './ProvaEditor.svelte';
 	import type { Preview } from './provaModel.ts';
+	import ProvasRead from './ProvasRead.svelte';
 	import ResultadoEditor from './ResultadoEditor.svelte';
 	import type { ResultadoPreview } from './resultadoModel.ts';
 	import JsonEditor from './JsonEditor.svelte';
@@ -59,22 +60,6 @@
 	const help = $derived(`${oldPages}/ajuda_${kind}.php`);
 	const id = $props.id();
 
-	/** Kept in the list after being unticked, so that no choice disappears under the pointer. */
-	let missing = $state<string[]>([]);
-	$effect.pre(() => {
-		const unknown = provas.filter((prova) => !missing.includes(prova) && !eventProvas.some((one) => one.id === prova));
-		if (unknown.length > 0) missing = [...missing, ...unknown];
-	});
-	/** Those of the event, and any other the config names: a prova that was deleted is shown, not dropped. */
-	const choices = $derived([
-		...eventProvas.map((prova) => ({ id: prova.id, label: `${prova.id} · ${prova.name}` })),
-		...missing.map((prova) => ({ id: prova, label: `${prova} (não existe neste evento)` }))
-	]);
-	/** The others keep their place: a prova ticked and unticked again changes nothing. */
-	function tick(prova: string, isOn: boolean) {
-		provas = isOn ? [...provas, prova] : provas.filter((one) => one !== prova);
-	}
-
 	const goToLine = (line: number) => editor?.goToLine(line);
 	export function goToProblem(problem: Problem) {
 		if (drawn) drawn.goToProblem(problem);
@@ -93,16 +78,7 @@
 			<input id="{id}-name" type="text" maxlength="45" bind:value={name} aria-describedby="{id}-name-error" aria-invalid={nameError !== ''} autocomplete="off" />
 			<p class="error" id="{id}-name-error">{nameError}</p>
 		</div>
-		{#if kind === 'resultado'}
-			<fieldset>
-				<legend>Provas que ele lê</legend>
-				<div class="provas">
-					{#each choices as prova (prova.id)}
-						<label><input type="checkbox" checked={provas.includes(prova.id)} onchange={(event) => tick(prova.id, event.currentTarget.checked)} /> {prova.label}</label>
-					{/each}
-				</div>
-			</fieldset>
-		{/if}
+		{#if kind === 'resultado'}<ProvasRead bind:provas {eventProvas} />{/if}
 	</div>
 {/if}
 {#if kind === 'prova'}
@@ -132,11 +108,9 @@
 <style>
 	.fields {
 		display: grid;
-		gap: var(--space-4);
 		margin-bottom: var(--space-2);
 	}
-	.fields label,
-	legend {
+	.fields label {
 		font: 600 16px/24px var(--font-data);
 	}
 	input[type='text'] {
@@ -157,28 +131,6 @@
 		min-height: 24px;
 		color: var(--danger);
 		font-size: 15px;
-	}
-	fieldset {
-		min-width: 0;
-		margin: 0 0 var(--space-3);
-		padding: 0;
-		border: 0;
-	}
-	.provas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--space-4);
-	}
-	.provas label {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-height: 44px;
-		font-weight: 500;
-	}
-	.provas input {
-		width: 20px;
-		height: 20px;
 	}
 	.work {
 		display: grid;

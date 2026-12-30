@@ -1,5 +1,6 @@
 <!-- The column chosen in "Colunas": its title, what it shows, and its formulas. Each change goes to the config's text at once. -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Problem } from './configApi.ts';
 	import FormatButtons from './FormatButtons.svelte';
 	import { applyFormat, type Format } from './formulaFormat.ts';
@@ -72,13 +73,15 @@
 	}
 </script>
 
-{#snippet slot(label: string, path: Path, value: string, help: string, put: (formula: string) => string)}
+{#snippet slot(label: string, path: Path, value: string, help: string, rows: number, put: (formula: string) => string, tools?: Snippet)}
 	<SlotInput
 		bind:this={boxes[keyOf(path)]}
 		{label}
 		{help}
 		{path}
 		{value}
+		{rows}
+		{tools}
 		{problems}
 		checkedValue={checkedAt(path)}
 		names={namesFor(preview, path, provas)}
@@ -95,18 +98,16 @@
 			<label for="{id}-header">Título da coluna</label>
 			<!-- Taken when the person leaves it, or presses Enter: others may use the title as a name. -->
 			<input bind:this={headerBox} id="{id}-header" type="text" autocomplete="off" value={item.header} onchange={(event) => onheader(event.currentTarget.value.trim())} aria-invalid={headerError !== ''} aria-describedby="{id}-header-help" />
+			<p class="help" class:bad={headerError !== ''} id="{id}-header-help">{headerError || `${used} ${isName(item.header) ? `À direita, use $${item.header}.` : 'Com espaço ou acento, as fórmulas não podem ler esta coluna.'}`}</p>
 		</div>
 		<div>
 			<label for="{id}-kind">O que mostra</label>
 			<select id="{id}-kind" value={item.kind} onchange={chooseKind} aria-describedby="{id}-kind-help">
 				{#each Object.entries(COLUMN_KINDS) as [kind, name] (kind)}<option value={kind}>{name}</option>{/each}
 			</select>
+			<p class="help" id="{id}-kind-help">{losesLines(json, item) ? 'Trocar para uma fórmula só fica com a primeira linha.' : isWord(item.kind) ? 'O site sempre mostra posição, número e equipe primeiro.' : ''}</p>
 		</div>
 	</div>
-	<p class="help" class:bad={headerError !== ''} id="{id}-header-help">
-		{headerError || `${used} ${isName(item.header) ? `Nas colunas à direita: $${item.header}` : 'Com espaço ou acento no título, as outras fórmulas não podem ler esta coluna.'}`}
-	</p>
-	<p class="help short" id="{id}-kind-help">{losesLines(json, item) ? 'Trocar para uma fórmula só fica com a primeira linha.' : isWord(item.kind) ? 'O site sempre mostra posição, número e equipe primeiro.' : ''}</p>
 
 	{#if !isWord(item.kind)}
 		<FormatButtons onformat={format} />
@@ -120,24 +121,22 @@
 		{/if}
 		{#each slots as { path, formula }, index (keyOf(path))}
 			{@const label = item.kind === 'list' ? `Linha ${index + 1}` : item.kind === 'repeated' ? 'Fórmula de cada linha' : 'Fórmula'}
-			{@render slot(label, path, formula, item.kind === 'repeated' ? '{n} vira 1, 2, 3... As linhas vazias não aparecem.' : '', (next) => setSlot(json, path, next))}
-			{#if item.kind === 'list'}
-				<div class="line">
-					<button type="button" class="small" aria-label="Subir a linha {index + 1}" disabled={index === 0} onclick={() => onchange(moveItem(json, path, -1).text, '')}>↑</button>
-					<button type="button" class="small" aria-label="Descer a linha {index + 1}" disabled={index === slots.length - 1} onclick={() => onchange(moveItem(json, path, 1).text, '')}>↓</button>
-					<button type="button" class="small" aria-label="Remover a linha {index + 1}" onclick={() => onchange(json.remove(path), '')}>×</button>
-				</div>
-			{/if}
+			{#snippet lineTools()}
+				<button type="button" class="small" aria-label="Subir a linha {index + 1}" disabled={index === 0} onclick={() => onchange(moveItem(json, path, -1).text, '')}>↑</button>
+				<button type="button" class="small" aria-label="Descer a linha {index + 1}" disabled={index === slots.length - 1} onclick={() => onchange(moveItem(json, path, 1).text, '')}>↓</button>
+				<button type="button" class="small" aria-label="Remover a linha {index + 1}" onclick={() => onchange(json.remove(path), '')}>×</button>
+			{/snippet}
+			{@render slot(label, path, formula, item.kind === 'repeated' ? '{n} vira 1, 2, 3... As linhas vazias não aparecem.' : '', 5, (next) => setSlot(json, path, next), item.kind === 'list' ? lineTools : undefined)}
 		{/each}
-		{#if item.kind === 'list'}<button type="button" class="button new" onclick={() => onchange(readJson(addLine(json, item)).text, '')}>Nova linha</button>{/if}
+		{#if item.kind === 'list'}<button type="button" class="button new" onclick={() => onchange(readJson(addLine(json, item)).text, '')}>Acrescentar linha</button>{/if}
 		{#if hasLines}
-			{@render slot('Em negrito', highlight, asText(item.values.highlight), 'Vazio: nenhuma. Fica em negrito a linha igual a este valor.', (next) => setOptional(json, highlight, next))}
+			{@render slot('Em negrito', highlight, asText(item.values.highlight), 'Vazio: nenhuma. Fica em negrito a linha igual a este valor.', 3, (next) => setOptional(json, highlight, next))}
 		{/if}
 	{/if}
 	{#if Array.isArray(item.values.val_spoilers)}
 		<p class="hidden">O valor com spoiler tem várias linhas, e só aparece no JSON. <button type="button" class="link" onclick={() => online(spoilers)}>Ver no JSON</button></p>
 	{:else}
-		{@render slot('Enquanto há spoiler, mostra', spoilers, asText(item.values.val_spoilers), "Vazio: mostra sempre o valor. Para esconder: '?'", (next) => setOptional(json, spoilers, next))}
+		{@render slot('Enquanto há spoiler, mostra', spoilers, asText(item.values.val_spoilers), "Vazio: mostra sempre o valor. Para esconder: '?'", 3, (next) => setOptional(json, spoilers, next))}
 	{/if}
 	{#each hidden as { path, what } (keyOf(path))}
 		<p class="hidden">{what} <button type="button" class="link" onclick={() => online(path)}>Ver no JSON</button></p>
@@ -148,7 +147,8 @@
 <style>
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		/* One under the other where there is no room for the longest choice. */
+		grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
 		gap: 0 var(--space-4);
 	}
 	label {
@@ -176,9 +176,6 @@
 		font-size: 14px;
 		line-height: 20px;
 	}
-	.help.short {
-		height: 28px;
-	}
 	.bad {
 		color: var(--danger);
 	}
@@ -190,12 +187,6 @@
 	}
 	.times select {
 		width: 88px;
-	}
-	.line {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--space-1);
-		margin: 0 0 var(--space-2);
 	}
 	.small {
 		width: 36px;
@@ -211,6 +202,7 @@
 		opacity: 0.5;
 	}
 	.new {
+		display: block;
 		margin-bottom: var(--space-3);
 	}
 	.hidden {

@@ -1,5 +1,6 @@
 <!-- One formula of a resultado: its box, and one line that says what is wrong with it. -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Problem } from './configApi.ts';
 	import FormulaInput from './FormulaInput.svelte';
 	import { moveMarks } from './formulaText.ts';
@@ -14,7 +15,8 @@
 		problems,
 		checkedValue,
 		names,
-		rows = 2,
+		rows = 5,
+		tools,
 		onchange,
 		onuse
 	}: {
@@ -29,7 +31,10 @@
 		/** This formula as it was in that check. */
 		checkedValue: string;
 		names: UsableNames[];
+		/** How tall the box is. It never grows: a longer formula scrolls inside. */
 		rows?: number;
+		/** Buttons about the box, on the line of its name. */
+		tools?: Snippet;
 		onchange: (formula: string) => void;
 		/** The person went into this box: the buttons and the names are now about it. */
 		onuse: () => void;
@@ -60,7 +65,7 @@
 	}
 </script>
 
-<label for="{id}-formula">{label}</label>
+<div class="head"><label for="{id}-formula">{label}</label>{@render tools?.()}</div>
 <FormulaInput bind:this={input} id="{id}-formula" {value} {marks} kind={worst?.severity ?? 'error'} names={names.flatMap((group) => group.names)} describedBy="{id}-status" {rows} {onchange} {onuse} />
 <div class="under">
 	<p class={worst?.severity ?? ''} id="{id}-status" role="status">{worst?.message ?? help}</p>
@@ -68,7 +73,14 @@
 </div>
 
 <style>
+	.head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-bottom: 2px;
+	}
 	label {
+		flex: 1;
 		font: 600 15px/20px var(--font-data);
 	}
 	/* Two lines, always there. */
