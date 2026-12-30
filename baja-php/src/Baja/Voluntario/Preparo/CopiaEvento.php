@@ -171,7 +171,7 @@ final class CopiaEvento
         $privacidade = $de['privacidade_texto_id'] === null ? null : $this->nomeDoTexto((int) $de['privacidade_texto_id']);
         $this->campanhas->configurar($id, $copiar($de['formulario_id'] === null ? null : (int) $de['formulario_id']), $privacidade, $quem);
         foreach ($this->emailsDa((int) $de['campanha_id']) as $e) {
-            $this->modelos->salvar($programa, $e['codigo'], $e['assunto'], $e['corpo'], $quem, $id);
+            $this->modelos->salvar($programa, $e['codigo'], $e['assunto'], $e['corpo'], $quem, $id, copia: true);
         }
         $destas = [];
         foreach ($de['rodadas'] as $r) {

@@ -364,4 +364,66 @@ final class EmailsTest extends InscricaoDbTestCase
             $this->assertDoesNotMatchRegularExpression('/[{}]/', $previa['assunto'] . $previa['corpo'], $codigo);
         }
     }
+
+    /**
+     * An e-mail is plain text: the program that shows it decides where a link
+     * begins and ends. In "Entre em https://...abc." some of them take the
+     * full stop as part of the address, and the person lands on "this link
+     * does not exist". So a link stands alone in the text HR writes: a space
+     * or the start of the line before it, a space or the end of the line after.
+     */
+    public function testALinkStandsAlone(): void
+    {
+        $salvar = fn(string $corpo) => $this->s->modelos->salvar('ZZEXEMPLO', 'convite', 'Convite', $corpo, null);
+        foreach ([
+            "{link}\n{link_parar}",
+            'Venha! {link} Até lá. {link_parar}',
+            // As in the event file.
+            "Oi, {nome}!\n\n{link}\n\nSe não quiser mais receber estes convites: {link_parar}",
+            // From Windows, where a line ends with two characters.
+            "Oi!\r\n{link}\r\nTchau: {link_parar}\r\n",
+        ] as $certo) {
+            $salvar($certo);
+            $this->assertSame($certo, $this->banco->valor("SELECT corpo FROM voluntario_email_modelo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'convite' AND campanha_id IS NULL"));
+        }
+        foreach ([
+            'Entre em {link}. {link_parar}', '({link}) {link_parar}', 'Aqui:{link} {link_parar}', '<{link}> {link_parar}', '{link}{link_parar}',
+            '{link} Para parar, {link_parar}, e pronto', '{link}{nome} {link_parar}', "{link}/\n{link_parar}", '{nome}{link} {link_parar}', "{link}\u{A0} {link_parar}",
+            // The same link twice: once right does not make up for the other.
+            "{link}\nou {link}!\n{link_parar}",
+        ] as $colado) {
+            $this->assertStringContainsString('sozinho', $this->recusa(Recusado::VALOR_INVALIDO, fn() => $salvar($colado))->getMessage(), $colado);
+        }
+    }
+
+    /**
+     * A text saved before links had to stand alone. Nobody is told by an error
+     * when it is sent, so the sign-up does not open while it is there, and
+     * says WHICH e-mail to correct. The same for a text that is only this
+     * event's. Copying the event still works: the copy has the same text, and
+     * does not open either.
+     */
+    public function testAnOldTextWithAGluedLinkStopsTheOpening(): void
+    {
+        $falta = fn(): array => $this->s->campanhas->oQueFalta($this->campanha);
+        $this->assertSame([], $falta());
+        $corpo = (string) $this->banco->valor("SELECT corpo FROM voluntario_email_modelo WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'link_conta'");
+        // Straight into the table, because the system does not save it any more.
+        $this->banco->executar("UPDATE voluntario_email_modelo SET corpo = ? WHERE programa_id = 'ZZEXEMPLO' AND codigo = 'link_conta'", [str_replace('{link}', '{link}.', $corpo)]);
+        $this->assertCount(1, $falta());
+        $this->assertStringContainsString('"Link para entrar" (link_conta)', $falta()[0]);
+        $this->assertSame('emails', $this->s->campanhas->faltas($this->campanha)[0]['sobre'], 'The page leads HR to the e-mails.');
+        $this->s->campanhas->mudarEstado($this->campanha, 'rascunho', null);
+        $this->recusa(Recusado::ESTADO, fn() => $this->s->campanhas->mudarEstado($this->campanha, 'aberta', null));
+
+        // HR corrects it, and it opens.
+        $this->s->modelos->salvar('ZZEXEMPLO', 'link_conta', 'Seu link', $corpo, null);
+        $this->s->campanhas->mudarEstado($this->campanha, 'aberta', null);
+
+        // Another one, only of this event.
+        $this->s->modelos->salvar('ZZEXEMPLO', 'convite', 'Só deste', 'Venha! {link} {link_parar}', null, $this->campanha);
+        $this->banco->executar("UPDATE voluntario_email_modelo SET corpo = 'Venha! ({link}) {link_parar}' WHERE campanha_id = ?", [$this->campanha]);
+        $this->assertStringContainsString('"Convite" (convite)', $falta()[0]);
+        $this->s->modelos->salvar('ZZEXEMPLO', 'convite', 'Só deste', 'Venha! ({link}) {link_parar}', null, $this->campanha, copia: true);
+    }
 }

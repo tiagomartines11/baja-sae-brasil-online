@@ -104,6 +104,17 @@ final class CopiaEventoTest extends SelecaoDbTestCase
         $this->assertSame([], $this->s->campanhas->oQueFalta($campanha));
     }
 
+    /** An invitation saved long ago, with a full stop glued to its link. The event is copied all the same, and the new sign-up says what to correct before it opens. */
+    public function testAnOldTextIsCopiedAsItIs(): void
+    {
+        $this->preparar();
+        $this->s->modelos->salvar('ZZEXEMPLO', 'convite', 'Só deste', 'Venha! {link} {link_parar}', null, $this->campanha);
+        $this->banco->executar("UPDATE voluntario_email_modelo SET corpo = 'Venha! {link}. {link_parar}' WHERE campanha_id = ?", [$this->campanha]);
+        [$campanha] = $this->copiar();
+        $this->assertSame('Venha! {link}. {link_parar}', $this->banco->valor('SELECT corpo FROM voluntario_email_modelo WHERE campanha_id = ?', [$campanha]));
+        $this->assertStringContainsString('"Convite" (convite)', implode($this->s->campanhas->oQueFalta($campanha)));
+    }
+
     /**
      * Ana leads Projeto, a head judge asked for Bia, Caio was let in by HR, and
      * Projeto has a WhatsApp group. None of the four belongs to the new event:

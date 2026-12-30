@@ -246,6 +246,9 @@ final class Campanhas
         foreach (Modelos::obrigatorios() as $codigo) {
             $tentar('emails', fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
         }
+        foreach (Modelos::codigos() as $codigo) {
+            $tentar('emails', fn() => $this->modelos->conferirLinks((string) $c['programa_id'], $codigo, $campanhaId));
+        }
         $tentar('programa', fn() => $this->modelos->remetente((string) $c['programa_id']));
         return $faltas;
     }
