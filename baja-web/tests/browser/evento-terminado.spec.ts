@@ -62,7 +62,7 @@ test('passes typed without signal stay on the phone when the event ends, and go 
 	await save(boss);
 	await expect(boss.locator('#evento-terminado')).toBeVisible();
 	await expect(boss.locator('[name=titulo]')).toBeDisabled();
-	await expect(boss.locator('[name=mandato]')).toBeEnabled();
+	for (const open of ['presidente', 'mandato', 'carga_horaria']) await expect(boss.locator(`[name=${open}]`)).toBeEnabled();
 	await picture(boss, info, 'evento-finalizado');
 
 	// Signal again: nothing was taken, nothing was lost, and the page says so.

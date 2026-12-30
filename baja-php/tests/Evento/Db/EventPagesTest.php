@@ -94,13 +94,13 @@ final class EventPagesTest extends RbacPageTestCase
         $saved = $this->save('96BR', self::form(['finalizado' => '1', 'ativo' => '1', 'certificado' => '1', 'spoilers' => '1']));
 
         $this->assertSame(302, $saved['status'], $saved['body']);
-        $this->assertEquals(['ativo' => 1, 'tem_certificado' => 1, 'mandato_presidente' => '2099', 'carga_horaria' => 12] + $before, $this->event('96BR'));
+        $this->assertEquals(['ativo' => 1, 'tem_certificado' => 1, 'presidente' => 'Outra pessoa', 'mandato_presidente' => '2099', 'carga_horaria' => 12] + $before, $this->event('96BR'));
 
         $page = $this->openAs('admin', '96BR', 'evento.php', ['id' => '96BR'])['body'];
-        foreach (['titulo', 'nome', 'programa', 'ano', 'spoilers', 'data', 'data_inicio', 'data_fim', 'local', 'presidente', 'programa_id', 'menu'] as $field) {
+        foreach (['titulo', 'nome', 'programa', 'ano', 'spoilers', 'data', 'data_inicio', 'data_fim', 'local', 'programa_id', 'menu'] as $field) {
             $this->assertMatchesRegularExpression('/name="' . $field . '"[^>]*\bdisabled\b/', $page, $field);
         }
-        foreach (['ativo', 'finalizado', 'certificado', 'mandato', 'carga_horaria'] as $field) {
+        foreach (['ativo', 'finalizado', 'certificado', 'presidente', 'mandato', 'carga_horaria'] as $field) {
             $this->assertDoesNotMatchRegularExpression('/name="' . $field . '"[^>]*\bdisabled\b/', $page, $field);
         }
     }
@@ -118,7 +118,7 @@ final class EventPagesTest extends RbacPageTestCase
 
         $saved = $this->save('96BR', self::form(['motivo_reabrir' => 'Nota <b>errada</b> do #7', 'era_finalizado' => '1']));
         $this->assertSame(302, $saved['status']);
-        $this->assertEquals(['finalizado' => 0, 'ativo' => 0, 'mandato_presidente' => '2099', 'carga_horaria' => 12, 'tem_certificado' => 0] + $before, $this->event('96BR'), 'the title stays: it was not open in that save');
+        $this->assertEquals(['finalizado' => 0, 'ativo' => 0, 'presidente' => 'Outra pessoa', 'mandato_presidente' => '2099', 'carga_horaria' => 12, 'tem_certificado' => 0] + $before, $this->event('96BR'), 'the title stays: it was not open in that save');
         $this->assertSame(['zzrbac_admin', 'Nota <b>errada</b> do #7'], [EventEnding::lastReopening('96BR')['username'], EventEnding::lastReopening('96BR')['reason']]);
         $page = $this->openAs('admin', '96BR', 'evento.php', ['id' => '96BR'])['body'];
         $this->assertStringContainsString('por zzrbac_admin: Nota &lt;b&gt;errada&lt;/b&gt; do #7', $page);

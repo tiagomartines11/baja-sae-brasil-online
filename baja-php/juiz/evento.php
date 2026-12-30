@@ -224,6 +224,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
         $motivo = is_string($_POST['motivo_reabrir'] ?? null) ? trim($_POST['motivo_reabrir']) : '';
         $evento->setAtivo(($_POST['ativo'] ?? null) === '1');
         $evento->setTemCertificado(($_POST['certificado'] ?? null) === '1');
+        // A page opened before this field stayed open does not send it.
+        $evento->setPresidente($_POST['presidente'] ?? $evento->getPresidente());
         $evento->setMandatoPresidente($_POST['mandato'] ?? null);
         $evento->setCargaHoraria(($_POST['carga_horaria'] ?? null) ?: null);
         if ($pediuPadrao && $podeMudarPadrao && !$evento->isTeste()) {
@@ -613,7 +615,7 @@ if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($e
                 </tr>
                 <tr>
                     <td>Presidente SAE</td>
-                    <td><input style="width:700px;" type="text" name="presidente" <?= $travado ?> value="<?= $novo?'':Html::field($evento->getPresidente()) ?>" /></td>
+                    <td><input style="width:700px;" type="text" name="presidente" value="<?= $novo?'':Html::field($evento->getPresidente()) ?>" /></td>
                 </tr>
                 <tr>
                     <td>Mandato Presidente</td>

@@ -46,6 +46,7 @@ class Evento extends BaseEvento
         EventoTableMap::COL_ATIVO,
         EventoTableMap::COL_EM_ANDAMENTO,
         EventoTableMap::COL_TEM_CERTIFICADO,
+        EventoTableMap::COL_PRESIDENTE,
         EventoTableMap::COL_MANDATO_PRESIDENTE,
         EventoTableMap::COL_CARGA_HORARIA,
     ];

@@ -254,7 +254,6 @@ final class EventLockTest extends DbTestCase
             'first day' => [static fn($event) => $event->setDataInicio('2001-01-01')],
             'last day' => [static fn($event) => $event->setDataFim('2001-01-02')],
             'place' => [static fn($event) => $event->setLocal('Lua')],
-            'president' => [static fn($event) => $event->setPresidente('Alguém')],
             'spoilers' => [static fn($event) => $event->setSpoilers(!$event->getSpoilers())],
         ];
     }
@@ -282,6 +281,7 @@ final class EventLockTest extends DbTestCase
         $event = EventoQuery::create()->findPk(self::EVENTO_ID);
         $event->setAtivo(!$event->getAtivo());
         $event->setTemCertificado(!$event->getTemCertificado());
+        $event->setPresidente('Alguém');
         $event->setMandatoPresidente('2001-2002');
         $event->setCargaHoraria(12);
         $this->assertSame(1, $event->save());

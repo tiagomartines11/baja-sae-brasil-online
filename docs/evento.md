@@ -66,9 +66,9 @@ as maps (BAJAAPP-150).
 "Finalizado", on the event's page in the back office, ends the event. From then
 on its scores, configs, cars, brackets, lap counts, queues, timers and own
 details don't change, whoever asks and from wherever: `Baja\Evento\EventLock`
-refuses it. Still open are what the certificates read (but the president, who
-is locked), whether the event is
-listed, and whether it is the default one (`Baja\Model\Evento`).
+refuses it. Still open are what the certificates read (the president, the term,
+the hours and "Tem certificado?"), whether the event is listed, and whether it
+is the default one (`Baja\Model\Evento`).
 
 - **It ends when nothing is half done.** If a lap counting is still saving after
   a short wait, or points are still to be worked out, the page says so and the
