@@ -281,6 +281,7 @@ export class Rh {
 
       const { dados } = await s.pedir<{ others_asked_again: number }>('RH: conferir a identidade', 'POST', this.#url('registration/check-identity'), { id: daDona.linha.id, means: 'presencial', cpf: dona.cpf })
       conferir(daErrada, dados.others_asked_again === 1 && (await this.#abrir(s, daErrada))?.cpf === 'de_novo', 'continuou com o CPF da outra')
+      errada.rh.pede_cpf = true
       // Now it cannot be checked with the other one too.
       const { status } = await s.pedir('RH: conferir a identidade', 'POST', this.#url('registration/check-identity'), { id: daErrada.linha.id, means: 'presencial', cpf: dona.cpf }, [200, 409, 422])
       conferir(daErrada, status !== 200, 'o mesmo CPF foi conferido com duas pessoas')

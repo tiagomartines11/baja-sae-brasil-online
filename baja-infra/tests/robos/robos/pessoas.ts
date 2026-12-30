@@ -93,7 +93,7 @@ export interface Pessoa {
     sem_regras: boolean
   }
   /** equipe: null when HR has nothing to decide ("não"), or leaves it. tira_foto: HR removes the photo, and asks for another. */
-  rh: { decisao: Decisao; equipe: Resultado | null; os_dois_juntos: boolean; tira_foto: boolean; /** The activities HR kept them away from, by name: rh.ts writes them. */ longe_de: string[] }
+  rh: { decisao: Decisao; equipe: Resultado | null; os_dois_juntos: boolean; tira_foto: boolean; /** The activities HR kept them away from, by name: rh.ts writes them. */ longe_de: string[]; /** The CPF was another person's, HR checked it with them, and this one has not written their own yet. */ pede_cpf: boolean }
 }
 
 export interface Plano {
@@ -185,7 +185,7 @@ export function inventarPlano(semente: number, quantos: number, naPilha = false)
         usa_sugestao: eu.numero() < 0.4,
       },
       erra: { cpf: null, telefone: null, email: null, foto: null, formacao: null, sem_foto: false, sem_regras: false },
-      rh: { decisao: decisoes[i]!, equipe: decisoes[i] === 'deixar' || VINCULOS[tipo].decisoes.length === 0 ? null : eu.um(VINCULOS[tipo].decisoes), os_dois_juntos: false, tira_foto: false, longe_de: [] },
+      rh: { decisao: decisoes[i]!, equipe: decisoes[i] === 'deixar' || VINCULOS[tipo].decisoes.length === 0 ? null : eu.um(VINCULOS[tipo].decisoes), os_dois_juntos: false, tira_foto: false, longe_de: [], pede_cpf: false },
     }
   })
   digitarErrado(pessoas, new Sorte(semente, 'erros'))
@@ -232,7 +232,7 @@ function quemNuncaVeio(semente: number): Pessoa {
     equipe: { tipo: 'nao', texto: null, trocou: false },
     faz: { rascunho_e_volta: false, aperta_duas_vezes: false, corrige: false, duas_abas: false, desiste_no_meio: false, cancela: false, usa_cpf_de: null, sessao_cai: false, bisbilhota: false, vira_nao: false, tenta_o_outro_evento: false, usa_sugestao: false },
     erra: { cpf: null, telefone: null, email: null, foto: null, formacao: null, sem_foto: false, sem_regras: false },
-    rh: { decisao: 'deixar', equipe: null, os_dois_juntos: false, tira_foto: false, longe_de: [] },
+    rh: { decisao: 'deixar', equipe: null, os_dois_juntos: false, tira_foto: false, longe_de: [], pede_cpf: false },
   }
 }
 

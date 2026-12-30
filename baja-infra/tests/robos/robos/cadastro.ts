@@ -257,6 +257,7 @@ export class Cadastro {
     const cpf = this.#pessoa.faz.usa_cpf_de === null ? this.#pessoa.cpf : cpfInventado(this.#cena.plano.semente, this.#pessoa.numero)
     this.#pessoa.cpf = cpf
     await this.#pedir(tela, { education: { items: this.#pessoa.formacoes }, ...(cpf === null ? {} : { identity: { cpf } }) }, [200])
+    this.#pessoa.rh.pede_cpf = false
     await this.#reler(false)
     diario.feito('cadastros corrigidos a pedido do RH')
   }
