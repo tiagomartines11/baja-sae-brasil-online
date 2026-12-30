@@ -16,13 +16,14 @@ use Throwable;
  *     $delivery->send($row);        starts one
  *     $results = $delivery->tick(); lets them advance, returns what is over
  *
- * A push service that keeps failing is left alone for a while, so that a
- * message to 5,000 devices does not make 5,000 requests that will time out.
+ * A host that keeps failing is left alone for a while, so that a message to
+ * 5,000 devices does not make 5,000 requests that will time out. Each host
+ * counts for itself: one that does not exist holds up no other.
  */
 final class Delivery
 {
     private const CONNECT_SECONDS = 3;
-    /** This many failures in a row, and the service rests. */
+    /** This many failures in a row, and the host rests. */
     private const FAILURES_TO_PAUSE = 10;
     private const PAUSE_MS = 30_000;
     /** How long tick() waits for something to happen. */
@@ -33,9 +34,9 @@ final class Delivery
     private int $inFlight = 0;
     /** @var list<Result> */
     private array $over = [];
-    /** @var array<string, int> service => failures in a row */
+    /** @var array<string, int> host => failures in a row */
     private array $failures = [];
-    /** @var array<string, int> service => until when */
+    /** @var array<string, int> host => until when */
     private array $paused = [];
     /** @var array<string, true> what the log has already */
     private array $said = [];
@@ -112,7 +113,7 @@ final class Delivery
         return $over;
     }
 
-    /** @return list<string> the push services that are being left alone */
+    /** @return list<string> the hosts that are being left alone */
     public function paused(): array
     {
         $now = ($this->nowMs)();
@@ -123,22 +124,22 @@ final class Delivery
     /** @param array<string, mixed> $row */
     private function end(array $row, Outcome $outcome, int $retryAfterMs = 0): void
     {
-        $service = (string) $row['servico'];
+        $host = Address::host((string) $row['endereco']);
         if ($outcome === Outcome::TRY_AGAIN) {
-            $this->failures[$service] = ($this->failures[$service] ?? 0) + 1;
-            if ($this->failures[$service] >= self::FAILURES_TO_PAUSE) {
+            $this->failures[$host] = ($this->failures[$host] ?? 0) + 1;
+            if ($this->failures[$host] >= self::FAILURES_TO_PAUSE) {
                 // From zero: after the pause, ten more tell whether it is back.
-                $this->failures[$service] = 0;
-                $this->paused[$service] = ($this->nowMs)() + self::PAUSE_MS;
-                ($this->log)("$service keeps failing: nothing is sent to it for " . intdiv(self::PAUSE_MS, 1000) . ' s');
+                $this->failures[$host] = 0;
+                $this->paused[$host] = ($this->nowMs)() + self::PAUSE_MS;
+                ($this->log)("$host keeps failing: nothing is sent to it for " . intdiv(self::PAUSE_MS, 1000) . ' s');
             }
         } else {
-            $this->failures[$service] = 0;
+            unset($this->failures[$host]);
         }
         $this->over[] = new Result(
             (int) $row['mensagem_id'],
             (int) $row['aparelho_id'],
-            $service,
+            (string) $row['servico'],
             $outcome,
             (int) $row['tentativas'] + 1,
             (int) $row['vale_ate'],

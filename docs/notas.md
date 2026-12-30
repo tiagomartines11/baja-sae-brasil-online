@@ -169,7 +169,9 @@ a new entry waits for a press, because it would move the page.
 **The list of phones** on the prova's page says what each judge's device
 reported last, and when. A silent one is never called up to date. It is kept
 in Redis for two days: after a restart of Redis it is empty until the phones
-call again, within 10 seconds for those that are open.
+call again, within 10 seconds for those that are open. It has the last 5
+devices of each person and 300 in all (`JudgePhones`), and only what the app's
+own page reports, with the session's token.
 
 ### Opening without signal, and turning it off
 

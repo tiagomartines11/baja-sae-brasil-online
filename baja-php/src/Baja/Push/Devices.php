@@ -80,7 +80,7 @@ final class Devices
             }
             $id ??= $old;
             $this->execute(
-                'UPDATE push_aparelho SET endereco_hash = ?, endereco = ?, p256dh = ?, auth = ?, servico = ?, par = ?, visto_em = ? WHERE id = ?',
+                'UPDATE push_aparelho SET endereco_hash = ?, endereco = ?, p256dh = ?, auth = ?, servico = ?, par = ?, visto_em = ?, falhas = 0, falha_desde = NULL WHERE id = ?',
                 [Address::hash($address), $address, $p256dh, $auth, $service, $this->settings->pair(), $this->nowMs, $id]
             );
             return $id;
