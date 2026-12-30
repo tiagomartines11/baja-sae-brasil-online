@@ -416,6 +416,16 @@ part_login() {
     say "upgrading Baja, and starting the judge area next to it"
     ( upgrade_phpbb baja --yes > "${TMP}/up.log" 2>&1 ) &
     local upgrading=$!
+    # The judge area is today's, and its database is as old as the forum was:
+    # the files that came since bring it up to date, as the migrations do in
+    # production before the new code goes live.
+    local file
+    for file in "${INFRA}"/mysql/init/*.sql; do
+        [[ -e "${TMP}/old/baja-infra/mysql/init/${file##*/}" ]] && continue
+        # shellcheck disable=SC2016  # expanded inside the container
+        "${COMPOSE[@]}" exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' < "$file" \
+            || fail "${file##*/} does not load into the old database"
+    done
     "${COMPOSE[@]}" build -q baja-app > /dev/null
     "${COMPOSE[@]}" up -d --quiet-pull --no-deps redis baja-app > /dev/null 2>&1
     wait "$upgrading" || { cat "${TMP}/up.log"; fail "the upgrade failed"; }
