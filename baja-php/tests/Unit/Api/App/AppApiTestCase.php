@@ -41,7 +41,7 @@ abstract class AppApiTestCase extends TestCase
             putenv("$name=$value");
         }
         // The browser's session cookie; the saving token is derived from it.
-        $_COOKIE = ['fake_sid' => 'made-up-session-id'];
+        $_COOKIE = ['fake_sid' => md5('made-up-session-id')];
         AppTestEndpoints::$saved = 0;
     }
 

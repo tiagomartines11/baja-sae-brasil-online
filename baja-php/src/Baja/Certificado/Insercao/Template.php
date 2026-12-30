@@ -30,7 +30,6 @@ final class Template
         // here should be indexed, cached by a proxy, or left in the back
         // button after a logout.
         header('X-Robots-Tag: noindex, nofollow', true);
-        header('Cache-Control: no-store, no-cache, must-revalidate, private');
         header('Referrer-Policy: no-referrer');
         ?>
 <!DOCTYPE html>

@@ -2190,6 +2190,7 @@ entries again changes nothing, and never changes a stored time.
 | 200 with `fixed_uuids` and `fixes_recusados` | Forget the fixes listed in `fixed_uuids`. Those also in `fixes_recusados` were not stored and never will be: the entry was typed with a number, is voided, was reassigned by a reviewer (whose word stands), belongs to a timing sensor, the car is no number, or the entry travelled in the same request and was itself refused. A fix whose entry has not reached the server is in neither list: send it again after the entry. A fix of an entry the page marked "recusado pelo servidor" in an earlier answer will never be acknowledged: drop it |
 | 200 with `encerrado: true` | This request closed the device ("Encerrar meu turno"). The page trusts only this |
 | 401 `{"erro": "token_invalido"}` | The device was revoked (or never existed). Stop uploading, keep the data, offer the export, and ask for a new token now and then |
+| 413 `{"erro": "grande_demais"}` | The body is over 512 KB (`SyncHandler::MOST_BYTES`). Send fewer records at a time. The page never sends that much: 500 records of each kind, with every field at its longest, fit |
 | any other failure, including 503 `ocupado` | Not stored. Try again |
 
 As a safety net the page also gives up on a record that five successful
@@ -2198,7 +2199,8 @@ its queue through.
 
 `"encerrando": true` (with an empty queue) closes the device; a closing page
 may send it with `navigator.sendBeacon`, with the token in the body as
-`"token"`, the only case in which a token in the body is accepted. External
+`"token"`, the only case in which a token in the body is accepted, and only in
+a body of up to 4 KB. External
 systems use the same request with `"mode": "api"`. **An external system must
 send `"time_quality": "exato"`** with each entry when it vouches for its
 times: an entry without `time_quality` is stored as of unknown time and is
@@ -2286,8 +2288,7 @@ Two requests are stored as several ordinary decisions in one step:
 `resultados/contagem_feed.php?evt=26BR&p=END`: race state, per-car laps,
 last pass, last lap, best lap and status, the best lap of the race and the
 last ten "new best lap" events, plus `calculado_em_ms` (when the numbers
-were last recalculated). The existing `overlaydata.php` is unchanged and
-keeps reading `Input.dados`.
+were last recalculated).
 
 For the live stream it also carries the stops. Per car, `box` and
 `abastecimento` (null when the prova does not log the fueling station), each

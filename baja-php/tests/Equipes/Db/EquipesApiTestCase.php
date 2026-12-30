@@ -45,7 +45,7 @@ abstract class EquipesApiTestCase extends EquipesDbTestCase
         if ((string) $this->cookiePrefix === '') {
             putenv('PHPBB_COOKIE_PREFIX=fake');
         }
-        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = 'made-up-session-id';
+        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = md5('made-up-session-id');
         $this->giveDirectly($this->user('admin'), 'platform_admin', ScopeNode::platform());
         $this->giveDirectly($this->user('baja'), 'program_manager', ScopeNode::programa('BAJA'));
         $this->giveDirectly($this->user('sul'), 'program_manager', ScopeNode::programa('BAJA_SU'));

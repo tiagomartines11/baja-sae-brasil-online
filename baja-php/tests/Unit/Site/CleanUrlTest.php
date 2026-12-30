@@ -7,150 +7,31 @@ use Baja\Site\CleanUrl;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The redirect to a page's clean URL (docs/results-caching.md).
- *
- * Cloudflare stores one copy of a page per distinct URL, query string
- * included. So prova.php?id=26BR_GER and prova.php?id=26BR_GER&fbclid=abc are
- * two copies, and a new fbclid on every Facebook click would mean every click
- * misses the cache and reaches the server.
- *
- * Each page therefore lists the parameters it really reads. A request with
- * anything else, or with them in a different order, is redirected (HTTP 301)
- * to the one clean URL. After that redirect, every visitor asks for the same
- * URL, and one cached copy serves them all.
- *
- * CleanUrl::target($path, $queryString, $allowed) answers: "where should this
- * request be redirected?" It returns null for "nowhere, it is already clean".
- * Each test gives it a request and checks the answer.
+ * resultados/prova_juiz.php sends old links to prova.php, on the same path
+ * they came with. That path is written by the visitor, and it goes into the
+ * answer's "Location" header, so CleanUrl::safePath() makes sure that it
+ * stays on this site.
  */
 final class CleanUrlTest extends TestCase
 {
-    // --- Already clean: no redirect -----------------------------------------
-
-    public function testACleanUrlIsNotRedirected(): void
+    /** An ordinary path, with or without an event in front, is kept as it is. */
+    public function testAnOrdinaryPathIsKept(): void
     {
-        $this->assertNull(CleanUrl::target('/prova.php', 'id=26BR_GER', ['id']));
+        $this->assertSame('/prova_juiz.php', CleanUrl::safePath('/prova_juiz.php'));
+        $this->assertSame('/24SE/prova_juiz.php', CleanUrl::safePath('/24SE/prova_juiz.php'));
     }
 
-    public function testAPageWithNoParametersAndNoneGivenIsNotRedirected(): void
+    /** Two slashes in front would name another host: only one is left. */
+    public function testThePathNeverNamesAnotherSite(): void
     {
-        $this->assertNull(CleanUrl::target('/', '', []));
-    }
-
-    /** overlay.php reads two parameters; both are kept, in the page's order. */
-    public function testEveryDocumentedParameterIsKept(): void
-    {
-        $this->assertNull(CleanUrl::target('/overlay.php', 'evt=26BR&ovl=1', ['evt', 'ovl']));
-    }
-
-    // --- Tracking tags and junk: removed ------------------------------------
-
-    public function testFacebookClickIdIsRemoved(): void
-    {
-        $this->assertSame(
-            '/prova.php?id=26BR_GER',
-            CleanUrl::target('/prova.php', 'id=26BR_GER&fbclid=IwAR0abc123', ['id'])
-        );
-    }
-
-    public function testUtmTagsAreRemoved(): void
-    {
-        $this->assertSame(
-            '/prova.php?id=26BR_GER',
-            CleanUrl::target('/prova.php', 'utm_source=instagram&id=26BR_GER&utm_medium=social&utm_campaign=baja', ['id'])
-        );
-    }
-
-    /** Anything the page does not read goes, whatever its name. */
-    public function testJunkParametersAreRemoved(): void
-    {
-        $this->assertSame(
-            '/prova.php?id=26BR_GER',
-            CleanUrl::target('/prova.php', 'id=26BR_GER&x=1&refresh=please&_=1712345678', ['id'])
-        );
-    }
-
-    /** A page that reads nothing loses the whole query string. */
-    public function testAPageWithNoParametersLosesThemAll(): void
-    {
-        $this->assertSame('/overlay.php', CleanUrl::target('/overlay.php', 'fbclid=abc', []));
-    }
-
-    /** The index is reached as "/" (or "/26BR/"); the redirect keeps that. */
-    public function testTheIndexKeepsItsPath(): void
-    {
-        $this->assertSame('/26BR/', CleanUrl::target('/26BR/', 'utm_source=whatsapp', []));
-    }
-
-    // --- Order and spelling: one URL ----------------------------------------
-
-    /** The same parameters in another order would be another cache copy. */
-    public function testParametersAreReorderedToThePagesOrder(): void
-    {
-        $this->assertSame(
-            '/overlay.php?evt=26BR&ovl=1',
-            CleanUrl::target('/overlay.php', 'ovl=1&evt=26BR', ['evt', 'ovl'])
-        );
-    }
-
-    /** id=a&id=b: PHP reads the last one, and the clean URL says so. */
-    public function testARepeatedParameterKeepsTheValueThePageReads(): void
-    {
-        $this->assertSame('/prova.php?id=B', CleanUrl::target('/prova.php', 'id=A&id=B', ['id']));
-    }
-
-    /** id[]=x is a list, which no page reads: dropped. */
-    public function testAParameterGivenAsAListIsDropped(): void
-    {
-        $this->assertSame('/prova.php', CleanUrl::target('/prova.php', 'id[]=26BR_GER', ['id']));
-    }
-
-    /**
-     * A value is written one way only: "%5F" and "_" are the same letter, so
-     * they redirect to one spelling. The clean URL then stays clean (no loop).
-     */
-    public function testAValueIsSpelledOneWay(): void
-    {
-        $target = CleanUrl::target('/prova.php', 'id=26BR%5FGER', ['id']);
-        $this->assertSame('/prova.php?id=26BR_GER', $target);
-        $this->assertNull(CleanUrl::target('/prova.php', 'id=26BR_GER', ['id']));
-    }
-
-    /** A value with a space ends up as %20, whichever way it came. */
-    public function testASpaceIsSpelledOneWay(): void
-    {
-        $this->assertSame('/prova.php?id=a%20b', CleanUrl::target('/prova.php', 'id=a+b', ['id']));
-        $this->assertNull(CleanUrl::target('/prova.php', 'id=a%20b', ['id']));
-    }
-
-    /** Characters that mean something in HTML or JavaScript come out encoded. */
-    public function testDangerousCharactersAreEncoded(): void
-    {
-        $this->assertSame(
-            "/prova.php?id=%27%3E%3Cscript%3E",
-            CleanUrl::target('/prova.php', "id='><script>", ['id'])
-        );
-    }
-
-    // --- The event prefix, and staying on this site -------------------------
-
-    /** /26BR/prova.php is how other events' pages are reached; kept. */
-    public function testTheEventPrefixIsKept(): void
-    {
-        $this->assertSame(
-            '/24SE/prova.php?id=24SE_GER',
-            CleanUrl::target('/24SE/prova.php', 'fbclid=abc&id=24SE_GER', ['id'])
-        );
-    }
-
-    /** "//evil.example/..." in a Location header would leave the site. */
-    public function testTheRedirectCannotLeaveTheSite(): void
-    {
-        $this->assertSame(
-            '/evil.example/prova.php?id=X',
-            CleanUrl::target('//evil.example/prova.php', 'id=X&a=1', ['id'])
-        );
+        $this->assertSame('/evil.example/prova.php', CleanUrl::safePath('//evil.example/prova.php'));
         $this->assertSame('/', CleanUrl::safePath('/\\evil.example'));
+    }
+
+    /** A line break would start another header. */
+    public function testThePathIsOneLine(): void
+    {
         $this->assertSame('/', CleanUrl::safePath("/prova.php\r\nSet-Cookie: x=1"));
+        $this->assertSame('/', CleanUrl::safePath("/prova.php\n"));
     }
 }

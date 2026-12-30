@@ -79,7 +79,7 @@ namespace {
     if ((string)getenv('PHPBB_COOKIE_PREFIX') === '') {
         putenv('PHPBB_COOKIE_PREFIX=juizpagetest');
     }
-    $_COOKIE = [getenv('PHPBB_COOKIE_PREFIX') . '_sid' => 'juiz-page-test-session'];
+    $_COOKIE = [getenv('PHPBB_COOKIE_PREFIX') . '_sid' => md5('juiz-page-test-session')];
 
     $_GET = (array)($request['get'] ?? []);
     $_POST = (array)($request['post'] ?? []);

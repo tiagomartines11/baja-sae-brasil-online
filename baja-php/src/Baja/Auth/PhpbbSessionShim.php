@@ -217,12 +217,29 @@ class PhpbbSessionShim
     /** Whether this request says it has a session. It may be over, or made up: only session_begin() knows. */
     public static function hasSessionCookie(): bool
     {
-        return ($_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] ?? '') !== '';
+        return self::sessionIdIn($_COOKIE, (string)getenv('PHPBB_COOKIE_PREFIX')) !== '';
     }
 
-    /** One of phpBB's cookies; '' when absent or not a string (name[]=x). */
+    /**
+     * The session id in these cookies, or '' when there is none.
+     *
+     * A session id has one form, the one phpBB gives it: an md5, which is 32
+     * digits and small letters from a to f. Anything else is no session id.
+     *
+     * @param array<string, mixed> $cookies $_COOKIE
+     */
+    public static function sessionIdIn(array $cookies, string $cookiePrefix): string
+    {
+        $value = $cookies[$cookiePrefix . '_sid'] ?? '';
+        return is_string($value) && preg_match('/^[0-9a-f]{32}$/D', $value) === 1 ? $value : '';
+    }
+
+    /** One of phpBB's cookies; '' when absent, not a string (name[]=x), or no session id where one is due. */
     private function cookie(string $suffix): string
     {
+        if ($suffix === '_sid') {
+            return self::sessionIdIn($_COOKIE, $this->cookiePrefix);
+        }
         $value = $_COOKIE[$this->cookiePrefix . $suffix] ?? '';
         return is_string($value) ? $value : '';
     }

@@ -550,12 +550,12 @@ jobs:
       - name: Results snapshots match
         run: php scripts/results-snapshot.php --check --jobs 4
 
-      # The same snapshots, every formula worked out by the engine that will
-      # replace eval() (BAJAAPP-35). The site still runs eval() (the default);
-      # this proves the new engine publishes exactly the same results.
-      - name: Results snapshots match with FORMULA_ENGINE=safe
+      # The same snapshots, every formula worked out by PHP's eval(), as the
+      # site did before the safe engine became the default (BAJAAPP-35): both
+      # engines publish exactly the same results.
+      - name: Results snapshots match with FORMULA_ENGINE=eval
         env:
-          FORMULA_ENGINE: safe
+          FORMULA_ENGINE: eval
         run: php scripts/results-snapshot.php --check --jobs 4
 
       # The backup MySQL user against this real server: its exact grants,

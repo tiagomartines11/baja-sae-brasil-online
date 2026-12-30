@@ -16,28 +16,18 @@ use Baja\Session;
 
 cors();
 
-$inputJSON = file_get_contents('php://input');
-$input = json_decode($inputJSON, TRUE);
-
-$currentEventId = EventoQuery::getCurrentEvent()->getEventoId();
-
-// The spreadsheet proves itself with REMOTE_KEY (src/config.php). This used
-// to be `$input['key'] != $_remoteKey`, which let anybody in: the body is
-// JSON, so "key" can be true, and PHP 8 takes true == any non-empty string;
-// and with REMOTE_KEY empty or unset, an empty key matched it too. So: both
-// must be non-empty strings, compared with hash_equals() (which also takes
-// the same time whatever the key's first wrong character is). A server
-// without REMOTE_KEY refuses everything.
-$key = $input['key'] ?? null;
-$authorized = is_string($_remoteKey) && $_remoteKey !== ''
-    && is_string($key) && hash_equals($_remoteKey, $key);
+// The spreadsheet proves itself with REMOTE_KEY (src/config.php), before its
+// JSON is read. A server without REMOTE_KEY refuses everything.
+$input = SpreadsheetRequest::read(SpreadsheetRequest::body(), $_remoteKey);
 if (!is_string($_remoteKey) || $_remoteKey === '') {
     error_log('juiz/remote.php: REMOTE_KEY is not configured, so every request is refused');
 }
-if (!$authorized) {
+if ($input === null) {
     header('HTTP/1.0 403 Forbidden');
     exit();
 }
+
+$currentEventId = EventoQuery::getCurrentEvent()->getEventoId();
 
 // Before anything is written, or a part of the cars could be in and the rest not.
 if (EventLock::isLocked((string) $currentEventId)) {

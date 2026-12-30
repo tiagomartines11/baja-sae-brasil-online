@@ -26,6 +26,9 @@ use PHPUnit\Framework\TestCase;
  * report was lost. Now every resultado and prova is checked in a process of
  * its own, and a process that dies becomes a finding.
  *
+ * Only eval() dies like that. The site's own engine, SafeEngine, refuses the
+ * formula with an ordinary error; so the run here asks for eval().
+ *
  * WHAT IS TESTED
  *
  * The real script, run against a made-up event, 99FX (fatal-formulas.sql
@@ -101,7 +104,7 @@ final class FatalFormulaTest extends TestCase
         self::$before = self::checksums();
         $sqlFile = sys_get_temp_dir() . '/results-check-fatal-' . bin2hex(random_bytes(4)) . '.sql';
         exec(
-            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/scripts/check-results-configs.php')
+            'FORMULA_ENGINE=eval ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/scripts/check-results-configs.php')
             . ' --events ' . self::EVENT . ' --sql ' . escapeshellarg($sqlFile) . ' 2>&1',
             $output,
             $exitCode

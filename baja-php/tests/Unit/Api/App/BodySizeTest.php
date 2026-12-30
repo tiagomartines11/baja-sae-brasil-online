@@ -31,6 +31,24 @@ final class BodySizeTest extends AppApiTestCase
         $this->assertRefused(413, 'too_large', $this->save(body: str_repeat('x', BodySize::NORMAL + 1)));
     }
 
+    /** Whoever saves without a login may send little: a phone's address, an answer to an e-mail. */
+    public function testWithoutALoginTheLimitIsTheSmallOne(): void
+    {
+        $addresses = [];
+        foreach (Endpoints::all() as $endpoint) {
+            if ($endpoint->saves() && $endpoint->withoutLogin) {
+                $addresses[] = $endpoint->path;
+                $this->assertSame(BodySize::NORMAL, BodySize::mostFor($endpoint->path), $endpoint->path);
+            }
+        }
+        $this->assertContains('/api/app/notifications/device/save', $addresses);
+        $this->assertRefused(413, 'too_large', $this->call('POST', '/api/app/test/save-without-login', null, [
+            'HTTP_ORIGIN' => self::APP,
+            'HTTP_SEC_FETCH_SITE' => 'same-origin',
+            'CONTENT_TYPE' => 'application/json',
+        ], str_repeat('x', BodySize::NORMAL + 1)));
+    }
+
     /** An address written wrong in the list would leave its endpoint with the small limit. */
     public function testEveryAddressOfTheListIsOneThatSaves(): void
     {

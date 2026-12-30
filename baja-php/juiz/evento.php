@@ -23,6 +23,7 @@ use Baja\Juiz\DatasEvento;
 use Baja\ResultsArchive\Queue;
 use Baja\Session;
 use Baja\Site\Html;
+use Baja\Site\MenuLink;
 use DateTimeZone;
 
 if (!isset($_REQUEST['id']) && !isset($_REQUEST['novo'])) { header("Location: admin_eventos.php"); exit; }
@@ -48,6 +49,8 @@ $novo = false;
 // Set when the submitted menu is not valid JSON: nothing is saved and the
 // form is shown again with the text as typed and this message.
 $erroJson = null;
+// The menu's links that lead to no web page: nothing is saved either.
+$erroLinks = [];
 /** Why a delete was refused, shown on top of the form (BAJAAPP-119). */
 $erroExclusao = null;
 
@@ -161,6 +164,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
                 $erroCodigo = true;
             } elseif (!$menu->valido()) {
                 $erroJson = $menu->erro;
+            } elseif (($erroLinks = MenuLink::notAllowedIn($menu->valor)) !== []) {
+                // Said on the form, nothing is saved.
             } elseif ($programaEscolhido === null || !$programaEscolhido->getAtivo()) {
                 $erroPrograma = true;
             } elseif (!$podeUsarPrograma($programaEscolhido)) {
@@ -293,6 +298,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
         $menu = ConfigJson::decodificar($_POST['menu'] ?? '');
         if (!$menu->valido()) {
             $erroJson = $menu->erro;
+        } elseif (($erroLinks = MenuLink::notAllowedIn($menu->valor)) !== []) {
+            // Said on the form, nothing is saved.
         } elseif ($programaEscolhido === null
             || (!$programaEscolhido->getAtivo() && $programaEscolhido->getProgramaId() !== $evento->getProgramaId())) {
             // An inactive program is only accepted when it is the one the
@@ -431,6 +438,11 @@ if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($e
                     <td colspan="2" style="color: red; font-weight: bold;">Evento não salvo: o JSON do menu é inválido (<?= htmlspecialchars($erroJson) ?>). Corrija o texto do menu e salve de novo.</td>
                 </tr>
                 <?php } ?>
+                <?php if ($erroLinks !== []) { ?>
+                <tr>
+                    <td colspan="2" id="links-invalidos" style="color: red; font-weight: bold;">Evento não salvo: no menu, um link deve começar com https:// ou http://, ou ser um endereço do próprio site (ex: mapa.php). Corrija: <?= Html::e(implode(', ', $erroLinks)) ?>.</td>
+                </tr>
+                <?php } ?>
                 <?php if ($erroPrograma) { ?>
                 <tr>
                     <td colspan="2" style="color: red; font-weight: bold;">Evento não salvo: escolha o programa do evento e salve de novo.</td>
@@ -506,7 +518,7 @@ if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($e
                 <tr>
                     <td>Menu<br /><a href="ajuda_menu.php" target="_blank" style="font-size: 12px;">❓ Ajuda</a></td>
                     <td><textarea style="width:700px;min-height:600px;" name="menu" id="menu" <?= $travado ?> <?= $novo?'':'oninput="resetStyles();"' ?>><?php
-                        if ($erroJson !== null || $confirmarMudanca !== null) {
+                        if ($erroJson !== null || $erroLinks !== [] || $confirmarMudanca !== null) {
                             // Give back exactly what was typed, so the fix (or the
                             // confirmation of a move) is one click away
                             echo htmlspecialchars($_POST['menu'] ?? '');

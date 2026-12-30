@@ -49,7 +49,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         foreach (['PHPBB_COOKIE_PREFIX' => 'fake', 'BAJA_DOMAIN' => 'baja.local', 'LISTEN_MODE' => 'listen-http', 'LOG_STDOUT' => 'false'] as $name => $value) {
             $this->ambiente($name, $value);
         }
-        $_COOKIE = ['fake_sid' => 'made-up-session-id'];
+        $_COOKIE = ['fake_sid' => md5('made-up-session-id')];
     }
 
     protected function tearDown(): void
