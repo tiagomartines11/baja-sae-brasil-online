@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Contagem\Service;
 
+use Baja\Evento\EventLock;
 use Baja\Model\Prova;
 use Propel\Runtime\Propel;
 
@@ -70,6 +71,7 @@ final class RaceReset
 
         $connection->beginTransaction();
         try {
+            EventLock::hold($this->eventoId);
             foreach (self::TABLES as $table => $definition) {
                 $jsonPairs = [];
                 foreach ($definition['columns'] as $column) {

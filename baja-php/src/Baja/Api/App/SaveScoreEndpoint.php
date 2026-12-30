@@ -62,6 +62,12 @@ final class SaveScoreEndpoint
             throw new ApiError(500, ApiError::INTERNAL_ERROR, 'Erro no servidor. A nota não foi salva.');
         }
 
+        if ($outcome->status === SaveOutcome::EVENT_ENDED) {
+            // An error, and not one more "result": also an app opened before this
+            // existed then keeps the score on the phone, with the message.
+            throw ApiError::eventFinished();
+        }
+
         [$eventId, $provaId] = [(string) $prova->getEventoId(), (string) $prova->getProvaId()];
         if ($body['phone'] !== null) {
             JudgePhones::called($eventId, $provaId, $body['phone'], $username, $body['waiting'], $body['attention']);

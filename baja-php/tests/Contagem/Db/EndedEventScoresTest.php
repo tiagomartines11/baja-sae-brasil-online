@@ -9,6 +9,7 @@ use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Service\RaceSnapshot;
 use Baja\Contagem\Service\RedisClient;
 use Baja\Contagem\Service\SnapshotStore;
+use Baja\Evento\EventLocked;
 
 /**
  * A new version never changes a past result.
@@ -24,7 +25,8 @@ use Baja\Contagem\Service\SnapshotStore;
  * nothing had changed.
  *
  * So in an ended event a recalculation writes nothing to the scores. It
- * shows what differs. Only something a person does on purpose publishes.
+ * shows what differs. Nor does anything a person does: a decision is refused
+ * (BAJAAPP-160, Baja\Evento\EventLock).
  */
 final class EndedEventScoresTest extends DbTestCase
 {
@@ -172,28 +174,43 @@ final class EndedEventScoresTest extends DbTestCase
 
     /**
      * SITUATION: the event has ended and a reviewer cancels an entry of car
-     * B on purpose.
+     * B on purpose. Then somebody reopens the event and the reviewer does it
+     * again.
      *
-     * EXPECTED: a decision publishes, as during the race: car B loses its
-     * lap. It publishes EVERY car, so car A's BEST changes too, although the
-     * decision was not about it. The page warned about exactly that value,
-     * and has nothing more to show.
+     * EXPECTED: refused, with no decision stored and no score changed. In the
+     * reopened event it publishes as during the race, EVERY car: car B loses
+     * its lap and car A's BEST becomes the count's too.
      */
-    public function testADecisionInAnEndedEventPublishesEveryCar(): void
+    public function testADecisionInAnEndedEventIsRefusedUntilItIsReopened(): void
     {
-        $this->endTheEvent();
         $entry = (int) $this->fetchValue(
             'SELECT MIN(p.passagem_id) FROM contagem_passagem p JOIN contagem_fonte f USING (fonte_id)
               WHERE f.evento_id = ? AND p.equipe_numero = ? AND p.ts_ms = ?',
             [self::EVENTO_ID, self::CAR_B, $this->at(270)]
         );
+        $decide = function () use ($entry): void {
+            $this->newRequest();
+            $this->service->withLock(function () use ($entry): void {
+                $this->service->storeDecision(Decision::anular(0, $entry), self::USER_PREFIX . 'revisor', null);
+                $this->service->recomputeAndPublish();
+            });
+        };
+        $this->endTheEvent();
+        $before = $this->allScores();
 
-        $this->newRequest();
-        $this->service->withLock(function () use ($entry): void {
-            $this->service->storeDecision(Decision::anular(0, $entry), self::USER_PREFIX . 'revisor', null);
-            $this->service->recomputeAndPublish();
-        });
+        $refusal = null;
+        try {
+            $decide();
+        } catch (\Throwable $error) {
+            $refusal = EventLocked::in($error);
+        }
 
+        $this->assertNotNull($refusal);
+        $this->assertSame($before, $this->allScores());
+        $this->assertSame(0, $this->countRows('contagem_decisao', 'evento_id = ?', [self::EVENTO_ID]));
+
+        $this->executeSql('UPDATE evento SET finalizado = 0 WHERE evento_id = ?', [self::EVENTO_ID]);
+        $decide();
         $this->assertEquals(0, $this->publishedData(self::CAR_B)['VOLTAS']);
         $this->assertEquals(170, $this->publishedData(self::CAR_A)['BEST']);
         $this->newRequest();

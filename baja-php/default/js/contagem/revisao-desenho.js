@@ -18,9 +18,9 @@ import { desenharAvisoDaPista, recadoDaPista } from './revisao-pista.js';
 import { encontrarEntrada } from './revisao-raias-logica.js';
 import { desenharFontes, desenharHistorico, desenharTabelaDeCarros } from './revisao-tabela.js';
 import {
-  agoraServidorMs, armazenamentoLocal, ehCelular, escolherOrdemDosCarros, horarioOficialMs, pagina, semConexao, tela,
+  agoraServidorMs, armazenamentoLocal, ehCelular, escolherOrdemDosCarros, horarioOficialMs, pagina, semDecisoes, tela,
 } from './revisao-tela.js';
-import { desenharRecado, desenharTira, escolherRecado, recadoDeDiferencas, resumoDaTira } from './revisao-tira.js';
+import { desenharRecado, desenharTira, escolherRecado, recadoDeDiferencas, recadoDeEventoTerminado, resumoDaTira } from './revisao-tira.js';
 
 export const alertaSelecionado = () => (tela.selecao?.tipo === 'alerta' ? encontrarAlerta(tela.estado, tela.selecao.id) : null);
 
@@ -71,7 +71,7 @@ export function criarDesenho(ganchos) {
     // chaveAoVivo: an answer with the same version can still bring a source
     // that went offline or a car that is now "parado".
     return JSON.stringify([
-      tela.estado.versao, chaveAoVivo(tela.estado), tela.selecao, tela.ocupado, semConexao(),
+      tela.estado.versao, chaveAoVivo(tela.estado), tela.selecao, tela.ocupado, semDecisoes(),
       tela.ordemDosCarros,
     ]);
   }
@@ -96,7 +96,7 @@ export function criarDesenho(ganchos) {
       modoManual: tela.modoManual,
       trocandoId: tela.trocandoAtribuicao,
       ocupado: tela.ocupado,
-      semConexao: semConexao(),
+      semConexao: semDecisoes(),
       largadaMs: tela.estado.corrida?.largada_ms ?? null,
     });
   }
@@ -169,7 +169,7 @@ export function criarDesenho(ganchos) {
       modoManual: tela.modoManual,
       trocandoId: tela.trocandoAtribuicao,
       motivo: tela.motivo,
-      ocupado: tela.ocupado || semConexao(),
+      ocupado: tela.ocupado || semDecisoes(),
       acoes: ganchos.acoesDoDetalhe,
       barraDecisao: ehCelular() ? pagina.celular.barraDecisao : null,
     };
@@ -282,6 +282,7 @@ export function criarDesenho(ganchos) {
       { texto: avisoDeConexao(tela.falhas, tela.sessaoExpirada), classe: 'erro' },
       { texto: tela.mensagem?.texto, classe: tela.mensagem?.classe },
       { texto: recadoDeDiferencas(estado?.diferencas_nao_corrigidas), classe: 'erro' },
+      { texto: recadoDeEventoTerminado(estado), classe: 'informacao' },
       // Before the notices that can stay all day: this question waits ten minutes only.
       pista.pergunta,
       ...avisosDosResultados(estado).map((texto) => ({ texto, classe: 'erro' })),
@@ -327,9 +328,9 @@ export function criarDesenho(ganchos) {
       parado.historico = tela.estado;
     }
     const chaveDasLinhas = chaveDasLinhasDoHistorico(parado.historico);
-    const chave = JSON.stringify([chaveDasLinhas, tela.filtrosDoHistorico, tela.ocupado, semConexao()]);
+    const chave = JSON.stringify([chaveDasLinhas, tela.filtrosDoHistorico, tela.ocupado, semDecisoes()]);
     if (chave !== desenhado.historico) {
-      desenharHistorico(pagina.historico, parado.historico, tela.filtrosDoHistorico, tela.ocupado || semConexao(), {
+      desenharHistorico(pagina.historico, parado.historico, tela.filtrosDoHistorico, tela.ocupado || semDecisoes(), {
         desfazer: ganchos.acoes.desfazer, abrir: ganchos.abrirDoHistorico,
       });
       desenhado.historico = chave;
@@ -354,6 +355,7 @@ export function criarDesenho(ganchos) {
     ganchos.desenharLinha();
     desenharLegenda(tela.estado);
     desenharBarra(pagina.barra, tela.estado, agoraServidorMs(), horarioOficialMs());
+    pagina.faixaEventoTerminado?.classList.toggle('oculto', !tela.estado.evento_finalizado);
     // Permanent while the prova accepts simulated entries.
     pagina.faixaSimulacao?.classList.toggle('oculto', !tela.estado.simulacao);
     // Permanent while the test preset is applied: the time settings are a rehearsal's.
@@ -388,7 +390,7 @@ export function criarDesenho(ganchos) {
     // typing in would erase what they typed, so that redraw waits, and it
     // must then happen as soon as the cursor leaves, not at the next change.
     if (chave !== desenhado.fontes && !estaDigitandoEm(pagina.fontes)) {
-      desenharFontes(pagina.fontes, tela.estado, tela.ocupado || semConexao(), {
+      desenharFontes(pagina.fontes, tela.estado, tela.ocupado || semDecisoes(), {
         excluirFonte: ganchos.acoes.excluirFonte, encerrarExclusao: ganchos.acoes.encerrarExclusao, desfazer: ganchos.acoes.desfazer,
       });
       desenhado.fontes = chave;

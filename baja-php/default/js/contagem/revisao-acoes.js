@@ -18,7 +18,7 @@ import { encontrarAlerta } from './revisao-fila.js';
 import { interpretarTempoDeProva } from './revisao-formato.js';
 import { encontrarEntrada } from './revisao-raias-logica.js';
 import { atribuicaoDoAceitar, efeitoDeAtribuir, fonteEhSensor, problemaAoAtribuir } from './revisao-ilegivel.js';
-import { agoraServidorMs, mostrarMensagem, pagina, semConexao, tela } from './revisao-tela.js';
+import { agoraServidorMs, eventoTerminou, mostrarMensagem, pagina, semConexao, tela } from './revisao-tela.js';
 
 const DESFECHO_DESCONHECIDO = 'O servidor não respondeu como esperado. NÃO se sabe se a decisão foi registrada: '
   + 'a tela foi atualizada; confira o histórico antes de repetir.';
@@ -40,6 +40,10 @@ export function criarAcoes(ganchos) {
       mostrarMensagem('Sem conexão: não é possível decidir agora.', 'erro');
       return;
     }
+    if (eventoTerminou()) {
+      mostrarMensagem('Este evento terminou: a decisão NÃO foi registrada.', 'erro');
+      return;
+    }
     // What was typed is on its way. The screen does not redraw a form that
     // has the cursor in it (that would erase typing), so the cursor is
     // taken out: otherwise the answer could not be shown there, and the
@@ -59,6 +63,9 @@ export function criarAcoes(ganchos) {
         tela.motivo = '';
         tela.decidiu = true;
         mostrarMensagem('Decisão registrada.', 'sucesso');
+      } else if (status === 409 && !corpo.estado) {
+        // The event ended a moment ago; the next poll switches the buttons off.
+        mostrarMensagem(corpo.mensagem ?? 'A decisão foi recusada.', 'erro');
       } else if (status === 409) {
         // Refused: somebody decided first or the entries changed. The
         // answer carries the fresh state, so the screen is right again.

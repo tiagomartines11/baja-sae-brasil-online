@@ -5,6 +5,7 @@ namespace Baja\Model;
 use Baja\Formula\FormulaEngine;
 use Baja\Formula\FormulaEngines;
 use Baja\Formula\FormulaOrder;
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Input as BaseInput;
 use Propel\Runtime\Exception\PropelException;
 use Throwable;
@@ -21,6 +22,8 @@ use Throwable;
  */
 class Input extends BaseInput
 {
+    use HeldByItsEvent;
+
     /**
      * @return object
      */

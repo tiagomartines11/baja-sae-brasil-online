@@ -22,6 +22,7 @@ export const pagina = {
   usuario: document.body.dataset.usuario,
   barra: document.getElementById('barra-estado'),
   faixaSimulacao: document.getElementById('faixa-simulacao'),
+  faixaEventoTerminado: document.getElementById('faixa-evento-terminado'),
   faixaPredefinicao: document.getElementById('faixa-predefinicao'),
   avisoReconciliacao: document.getElementById('aviso-reconciliacao'),
   avisoDiferencas: document.getElementById('aviso-diferencas'),
@@ -115,6 +116,12 @@ export const agoraServidorMs = () => horarioOficialMs() ?? tela.estado?.servidor
 
 // Decisions are online-only: while this is true every decision button is off.
 export const semConexao = () => tela.falhas > 0 || tela.sessaoExpirada;
+
+// In an ended event the server stores no decision. (An older server does not say.)
+export const eventoTerminou = () => tela.estado?.evento_finalizado === true;
+
+// While this is true every decision button is off, for either reason.
+export const semDecisoes = () => semConexao() || eventoTerminou();
 
 // A narrow window gets the phone's page: the same width as in the style sheet.
 const largura = window.matchMedia('(max-width: 900px)');

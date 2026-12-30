@@ -14,6 +14,7 @@ $evento = EventoQuery::getCurrentEvent()->getEventoId();
 $premiacoes = PremiacaoQuery::create()->filterByEventoId($evento)->find();
 
 Template::printHeader("Admin");
+echo EndedEvent::hideButtons();
 
 ?>
 
@@ -49,7 +50,7 @@ Template::printHeader("Admin");
         <tfoot>
             <tr>
                 <th colspan="4" style="height: 30px">
-                    <input type="button" onclick="location.href='premiacao_admin.php?nova=true';" value="Nova Premiação"/>
+                    <input type="button" class="cria-no-evento" onclick="location.href='premiacao_admin.php?nova=true';" value="Nova Premiação"/>
                 </th>
             </tr>
         </tfoot>

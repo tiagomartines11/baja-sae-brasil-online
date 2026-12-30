@@ -8,6 +8,7 @@
 	import type { NotificationDeviceAnswer, NotificationSent, NotificationsSent } from '#lib/api/appClient.ts';
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { loadNotifications } from './notificationsApi.ts';
 	import { audienceText, devicesText, KIND_NAMES, resultDetails, resultText, whenText } from './texts.ts';
@@ -85,7 +86,7 @@
 {:else if answer === null}
 	<div role="status" aria-label="Carregando"><span class="placeholder" style="height: 420px"></span></div>
 {:else}
-	<p class="event">{answer.event.title}</p>
+	<p class="event">{answer.event.title} <TestMark event={answer.event} /></p>
 	<div class="notices">
 		{#if answer.capture}
 			<Notice kind="warn" title="Modo captura: nada sai daqui">

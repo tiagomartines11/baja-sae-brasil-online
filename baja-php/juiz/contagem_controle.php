@@ -42,6 +42,7 @@ $isAdmin = Authorization::currentUserCan(Permission::PROVA_CONFIGURE, ScopeNode:
 if (Pagina::isPost()) {
     Pagina::requireCsrfPost($prova);
     try {
+        Pagina::requireOpenEvent($prova);
         $messageCode = RaceControl::handle($service, $_POST, Pagina::username(), $isAdmin);
         Pagina::redirectAfterPost(TrackChange::pageToReturnTo($_POST), $prova, ['msg' => $messageCode]);
     } catch (ConfirmationNeeded $needed) {
@@ -50,6 +51,8 @@ if (Pagina::isPost()) {
         $errorMessage = $invalid->getMessage();
     } catch (LockBusy $busy) {
         $errorMessage = 'A contagem está ocupada com outra operação. Nada foi alterado: tente de novo.';
+    } catch (\Throwable $error) {
+        $errorMessage = Pagina::endedEventMessage($error);
     }
 }
 

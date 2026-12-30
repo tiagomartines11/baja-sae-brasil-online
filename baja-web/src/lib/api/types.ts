@@ -17,6 +17,8 @@ export interface EventListEntry {
 		type: string;
 		/** False for events the organisers keep out of menus. */
 		listed: boolean;
+		/** A test event: nothing in it counts. It is in no list. Missing in answers from before BAJAAPP-160. */
+		test?: boolean;
 	};
 	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
 }
@@ -38,6 +40,8 @@ export interface EventAnswer {
 		/** Null for old events whose place or dates were never recorded. */
 		location: string | null;
 		dates: string | null;
+		/** A test event: nothing in it counts. Missing in answers from before BAJAAPP-160. */
+		test?: boolean;
 	};
 	status: { default_event: boolean; finished: boolean; spoilers_active: boolean };
 	resultados: ResultadoSummary[];
@@ -231,7 +235,7 @@ export interface TournamentAnswer {
 
 /** A queue (Fila), without its numbers. */
 export interface Queue {
-	event: { id: string; title: string; finished: boolean };
+	event: { id: string; title: string; finished: boolean; test: boolean };
 	id: number;
 	name: string;
 	open: boolean;

@@ -42,6 +42,11 @@ saves over it, because now they have seen it. Both values are in the log,
 the refused one under `RECUSADA`. So are the values of a save that failed for
 another reason: the lap count was busy for 10 seconds, or the server broke.
 
+After the event ends no score is saved, by anybody ([evento.md](evento.md),
+"Depois do fim"). In the app, one that was still waiting on the phone stays
+there, with the server's sentence. If the event is opened again, "Tentar de
+novo" sends it: it does not go by itself.
+
 | Situation | What happens |
 |---|---|
 | Two first scores for a car | One enters, the other is refused |
@@ -79,7 +84,8 @@ working on is finished by the next save in the event, or by
 `scripts/notas-recalculo.php`, once a minute from the server's crontab. Each
 time, a line by `sistema` goes to the prova's log (`juiz/prova_log.php`).
 A prova that cannot be worked out (a formula that kills PHP) gets one line
-per interruption and does not hold up the others.
+per interruption and does not hold up the others. An event that has ended is
+left alone; if it is opened again, the next run finds the mark.
 
 **Requests that show the new points** ("Refresh Pontos", saving a prova's or
 a resultado's configuration, `remote.php`) use the same marks and wait for

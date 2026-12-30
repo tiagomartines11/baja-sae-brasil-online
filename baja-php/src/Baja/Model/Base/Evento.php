@@ -223,6 +223,14 @@ abstract class Evento implements ActiveRecordInterface
     protected $carga_horaria;
 
     /**
+     * The value for the teste field.
+     *
+     * Note: this column has a database default value of: false
+     * @var        boolean
+     */
+    protected $teste;
+
+    /**
      * The value for the programa_id field.
      *
      * @var        string
@@ -367,6 +375,7 @@ abstract class Evento implements ActiveRecordInterface
         $this->spoilers = false;
         $this->tem_certificado = false;
         $this->em_andamento = false;
+        $this->teste = false;
     }
 
     /**
@@ -861,6 +870,26 @@ abstract class Evento implements ActiveRecordInterface
     }
 
     /**
+     * Get the [teste] column value.
+     *
+     * @return boolean
+     */
+    public function getTeste()
+    {
+        return $this->teste;
+    }
+
+    /**
+     * Get the [teste] column value.
+     *
+     * @return boolean
+     */
+    public function isTeste()
+    {
+        return $this->getTeste();
+    }
+
+    /**
      * Get the [programa_id] column value.
      *
      * @return string
@@ -1276,6 +1305,34 @@ abstract class Evento implements ActiveRecordInterface
     }
 
     /**
+     * Sets the value of the [teste] column.
+     * Non-boolean arguments are converted using the following rules:
+     *   * 1, '1', 'true',  'on',  and 'yes' are converted to boolean true
+     *   * 0, '0', 'false', 'off', and 'no'  are converted to boolean false
+     * Check on string values is case insensitive (so 'FaLsE' is seen as 'false').
+     *
+     * @param bool|integer|string $v The new value
+     * @return $this The current object (for fluent API support)
+     */
+    public function setTeste($v)
+    {
+        if ($v !== null) {
+            if (is_string($v)) {
+                $v = in_array(strtolower($v), array('false', 'off', '-', 'no', 'n', '0', '')) ? false : true;
+            } else {
+                $v = (boolean) $v;
+            }
+        }
+
+        if ($this->teste !== $v) {
+            $this->teste = $v;
+            $this->modifiedColumns[EventoTableMap::COL_TESTE] = true;
+        }
+
+        return $this;
+    }
+
+    /**
      * Set the value of [programa_id] column.
      *
      * @param string $v New value
@@ -1326,6 +1383,10 @@ abstract class Evento implements ActiveRecordInterface
             }
 
             if ($this->em_andamento !== false) {
+                return false;
+            }
+
+            if ($this->teste !== false) {
                 return false;
             }
 
@@ -1415,7 +1476,10 @@ abstract class Evento implements ActiveRecordInterface
             $col = $row[TableMap::TYPE_NUM == $indexType ? 17 + $startcol : EventoTableMap::translateFieldName('CargaHoraria', TableMap::TYPE_PHPNAME, $indexType)];
             $this->carga_horaria = (null !== $col) ? (int) $col : null;
 
-            $col = $row[TableMap::TYPE_NUM == $indexType ? 18 + $startcol : EventoTableMap::translateFieldName('ProgramaId', TableMap::TYPE_PHPNAME, $indexType)];
+            $col = $row[TableMap::TYPE_NUM == $indexType ? 18 + $startcol : EventoTableMap::translateFieldName('Teste', TableMap::TYPE_PHPNAME, $indexType)];
+            $this->teste = (null !== $col) ? (boolean) $col : null;
+
+            $col = $row[TableMap::TYPE_NUM == $indexType ? 19 + $startcol : EventoTableMap::translateFieldName('ProgramaId', TableMap::TYPE_PHPNAME, $indexType)];
             $this->programa_id = (null !== $col) ? (string) $col : null;
 
             $this->resetModified();
@@ -1425,7 +1489,7 @@ abstract class Evento implements ActiveRecordInterface
                 $this->ensureConsistency();
             }
 
-            return $startcol + 19; // 19 = EventoTableMap::NUM_HYDRATE_COLUMNS.
+            return $startcol + 20; // 20 = EventoTableMap::NUM_HYDRATE_COLUMNS.
 
         } catch (Exception $e) {
             throw new PropelException(sprintf('Error populating %s object', '\\Baja\\Model\\Evento'), 0, $e);
@@ -1845,6 +1909,9 @@ abstract class Evento implements ActiveRecordInterface
         if ($this->isColumnModified(EventoTableMap::COL_CARGA_HORARIA)) {
             $modifiedColumns[':p' . $index++]  = 'carga_horaria';
         }
+        if ($this->isColumnModified(EventoTableMap::COL_TESTE)) {
+            $modifiedColumns[':p' . $index++]  = 'teste';
+        }
         if ($this->isColumnModified(EventoTableMap::COL_PROGRAMA_ID)) {
             $modifiedColumns[':p' . $index++]  = 'programa_id';
         }
@@ -1929,6 +1996,10 @@ abstract class Evento implements ActiveRecordInterface
                         break;
                     case 'carga_horaria':
                         $stmt->bindValue($identifier, $this->carga_horaria, PDO::PARAM_INT);
+
+                        break;
+                    case 'teste':
+                        $stmt->bindValue($identifier, (int) $this->teste, PDO::PARAM_INT);
 
                         break;
                     case 'programa_id':
@@ -2045,6 +2116,9 @@ abstract class Evento implements ActiveRecordInterface
                 return $this->getCargaHoraria();
 
             case 18:
+                return $this->getTeste();
+
+            case 19:
                 return $this->getProgramaId();
 
             default:
@@ -2093,7 +2167,8 @@ abstract class Evento implements ActiveRecordInterface
             $keys[15] => $this->getLocal(),
             $keys[16] => $this->getEmAndamento(),
             $keys[17] => $this->getCargaHoraria(),
-            $keys[18] => $this->getProgramaId(),
+            $keys[18] => $this->getTeste(),
+            $keys[19] => $this->getProgramaId(),
         ];
         if ($result[$keys[12]] instanceof \DateTimeInterface) {
             $result[$keys[12]] = $result[$keys[12]]->format('Y-m-d');
@@ -2339,6 +2414,9 @@ abstract class Evento implements ActiveRecordInterface
                 $this->setCargaHoraria($value);
                 break;
             case 18:
+                $this->setTeste($value);
+                break;
+            case 19:
                 $this->setProgramaId($value);
                 break;
         } // switch()
@@ -2422,7 +2500,10 @@ abstract class Evento implements ActiveRecordInterface
             $this->setCargaHoraria($arr[$keys[17]]);
         }
         if (array_key_exists($keys[18], $arr)) {
-            $this->setProgramaId($arr[$keys[18]]);
+            $this->setTeste($arr[$keys[18]]);
+        }
+        if (array_key_exists($keys[19], $arr)) {
+            $this->setProgramaId($arr[$keys[19]]);
         }
 
         return $this;
@@ -2520,6 +2601,9 @@ abstract class Evento implements ActiveRecordInterface
         }
         if ($this->isColumnModified(EventoTableMap::COL_CARGA_HORARIA)) {
             $criteria->add(EventoTableMap::COL_CARGA_HORARIA, $this->carga_horaria);
+        }
+        if ($this->isColumnModified(EventoTableMap::COL_TESTE)) {
+            $criteria->add(EventoTableMap::COL_TESTE, $this->teste);
         }
         if ($this->isColumnModified(EventoTableMap::COL_PROGRAMA_ID)) {
             $criteria->add(EventoTableMap::COL_PROGRAMA_ID, $this->programa_id);
@@ -2630,6 +2714,7 @@ abstract class Evento implements ActiveRecordInterface
         $copyObj->setLocal($this->getLocal());
         $copyObj->setEmAndamento($this->getEmAndamento());
         $copyObj->setCargaHoraria($this->getCargaHoraria());
+        $copyObj->setTeste($this->getTeste());
         $copyObj->setProgramaId($this->getProgramaId());
 
         if ($deepCopy) {
@@ -4845,6 +4930,7 @@ abstract class Evento implements ActiveRecordInterface
         $this->local = null;
         $this->em_andamento = null;
         $this->carga_horaria = null;
+        $this->teste = null;
         $this->programa_id = null;
         $this->alreadyInSave = false;
         $this->clearAllReferences();

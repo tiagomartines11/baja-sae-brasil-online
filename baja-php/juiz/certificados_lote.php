@@ -520,7 +520,7 @@ $e = fn(string $v): string => Template::e($v);
                         <option value="<?= $e((string) $evento->getEventoId()) ?>"
                             <?= $mapeamento->fixo('evento') === (string) $evento->getEventoId() ? 'selected' : '' ?>>
                             <?= $e((string) $evento->getEventoId()) ?> —
-                            <?= $e(html_entity_decode((string) $evento->getNome(), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?>
+                            <?= $e(html_entity_decode((string) $evento->getNome(), ENT_QUOTES | ENT_HTML5, 'UTF-8') . \Baja\Evento\TestMark::suffix($evento)) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>

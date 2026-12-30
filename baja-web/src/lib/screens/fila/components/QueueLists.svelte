@@ -68,7 +68,7 @@
 			{#if car !== null}<Plate carNumber={car} />{/if}
 			<span class="text">
 				<strong>{queue.name}{team === '' ? '' : ` · ${team}`}</strong>
-				<span class="about"><span class:open={queue.open}>{openingText(queue, now)}</span> · {queue.event.title}</span>
+				<span class="about"><span class:open={queue.open}>{openingText(queue, now)}</span> · {queue.event.title}{queue.event.test ? ' (teste)' : ''}</span>
 			</span>
 		</a>
 	</li>
@@ -100,7 +100,7 @@
 		<h2>Configurar filas</h2>
 		<ul>
 			{#each mine.configurable_events as event (event.id)}
-				<li><a href={settingsAddress(event.id)}><strong>{event.title}</strong></a></li>
+				<li><a href={settingsAddress(event.id)}><strong>{event.title}{event.test ? ' (teste)' : ''}</strong></a></li>
 			{/each}
 		</ul>
 	{/if}

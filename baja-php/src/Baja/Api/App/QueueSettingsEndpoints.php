@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Api\App;
 
 use Baja\Api\Resultados\Query;
+use Baja\Evento\EventLock;
 use Baja\Fila\Actor;
 use Baja\Fila\QueueSettings;
 use Baja\Fila\Refused;
@@ -33,7 +34,7 @@ final class QueueSettingsEndpoints
     /** @return array<string, mixed> */
     public static function read(Request $request): array
     {
-        return self::queues($request) + ['defaults' => QueueSettings::defaults()];
+        return self::queues($request) + ['defaults' => QueueSettings::defaults(), 'finished' => EventLock::isLocked($request->query['evt'])];
     }
 
     /** @return array<string, mixed> */

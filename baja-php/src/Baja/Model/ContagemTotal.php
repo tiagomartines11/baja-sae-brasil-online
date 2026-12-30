@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\ContagemTotal as BaseContagemTotal;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\ContagemTotal as BaseContagemTotal;
  */
 class ContagemTotal extends BaseContagemTotal
 {
-
+    use HeldByItsEvent;
 }

@@ -10,6 +10,7 @@ use Baja\Equipes\History;
 use Baja\Equipes\Import\Registry;
 use Baja\Equipes\Records;
 use Baja\Equipes\Refused;
+use Baja\Evento\EventLocked;
 use Baja\Tests\Support\WritableTestDatabase;
 
 /**
@@ -31,10 +32,10 @@ final class CarsTest extends EquipesDbTestCase
     }
 
     /** Changes some fields of a car, as a person does who has just opened it. */
-    private static function change(int $number, array $changes, ?string $reason = null, string $event = '96BR'): string
+    private static function change(int $number, array $changes, string $event = '96BR'): string
     {
         $stored = Cars::find($event, $number);
-        return Cars::save($event, $number, $changes + $stored, Records::version($stored), $reason, 'ana');
+        return Cars::save($event, $number, $changes + $stored, Records::version($stored), 'ana');
     }
 
     private function finish(string $event = '96BR'): void
@@ -60,7 +61,7 @@ final class CarsTest extends EquipesDbTestCase
     {
         [, $campus] = $this->newSchool();
         $team = $this->newTeam($campus);
-        Cars::add('96BR', [self::car(10, ['team_id' => $team]), self::car(11, ['team_id' => $team]), self::car(12, ['present' => false, 'state' => 'EX', 'city' => null])], null, 'ana');
+        Cars::add('96BR', [self::car(10, ['team_id' => $team]), self::car(11, ['team_id' => $team]), self::car(12, ['present' => false, 'state' => 'EX', 'city' => null])], 'ana');
 
         $this->assertSame([1, 2, 3, 10, 11, 12], $this->numbers());
         $this->assertSame([$team, $team, null], [$this->teamOfCar('96BR', 10), $this->teamOfCar('96BR', 11), $this->teamOfCar('96BR', 12)]);
@@ -81,7 +82,7 @@ final class CarsTest extends EquipesDbTestCase
         $ofAnotherProgram = $this->newTeam($campus, ['name' => 'Aero'], 'AERO');
         $refused = $this->assertRefused(Refused::INVALID, fn() => Cars::add('96BR', [
             self::car(20), self::car(3), self::car(20), self::car(0), self::car(1000), self::car(21, ['name' => ' ', 'state' => 'XX']), self::car(22, ['team_id' => $ofAnotherProgram]), self::car(23, ['name' => 'Bajał']),
-        ], null, 'ana'));
+        ], 'ana'));
         $wrong = array_keys($refused->fields);
         sort($wrong);
         $this->assertSame(['1.number', '2.number', '3.number', '4.number', '5.name', '5.state', '6.team_id', '7.name'], $wrong);
@@ -126,7 +127,7 @@ final class CarsTest extends EquipesDbTestCase
         $this->assertSame([[1, $team, 'SP'], [2, null, null], [3, null, null]], array_map(static fn(array $car): array => [$car['number'], $car['team_id'], $car['state']], $cars));
 
         // They can be added as they came: to an event where the numbers are free.
-        Cars::add('96SE', array_map(static fn(array $car): array => array_diff_key($car, ['event' => 0]) + ['present' => true], $cars), null, 'ana');
+        Cars::add('96SE', array_map(static fn(array $car): array => array_diff_key($car, ['event' => 0]) + ['present' => true], $cars), 'ana');
         $this->assertSame([1, 2, 3], $this->numbers('96SE'));
         $this->assertSame($team, $this->teamOfCar('96SE', 1));
     }
@@ -189,33 +190,41 @@ final class CarsTest extends EquipesDbTestCase
     {
         $opened = Cars::find('96BR', 1);
         self::change(1, ['city' => 'Outra']);
-        $refused = $this->assertRefused(Refused::CONFLICT, static fn() => Cars::save('96BR', 1, ['name' => 'Nome'] + $opened, Records::version($opened), null, 'bia'));
+        $refused = $this->assertRefused(Refused::CONFLICT, static fn() => Cars::save('96BR', 1, ['name' => 'Nome'] + $opened, Records::version($opened), 'bia'));
         $this->assertStringContainsString('ana', $refused->getMessage());
-        Cars::save('96BR', 1, ['name' => 'Nome'] + $opened, Records::version($refused->stored), null, 'bia');
+        Cars::save('96BR', 1, ['name' => 'Nome'] + $opened, Records::version($refused->stored), 'bia');
         $this->assertSame(['Nome', 'Cidade'], [Cars::find('96BR', 1)['name'], Cars::find('96BR', 1)['city']]);
     }
 
     // ---- A finished event --------------------------------------------------------
 
-    /** Adding, changing and deleting ask why, and the history keeps it. Choosing the team doesn't: it changes no result. */
-    public function testAFinishedEventAsksForAReason(): void
+    /** Nothing of a car changes any more. Choosing its team still does: it changes no result. */
+    public function testAfterTheEventEndsOnlyTheTeamChanges(): void
     {
         [, $campus] = $this->newSchool();
         $team = $this->newTeam($campus);
+        $this->con->exec("INSERT INTO equipe_historico (tipo, registro_id, acao, user, antes, depois, motivo) VALUES ('carro', '96BR/1', 'salvar', 'ana', '{}', '{}', 'Recurso negado')");
         $this->finish();
+        $before = Cars::find('96BR', 1);
         foreach ([
-            static fn() => Cars::add('96BR', [self::car(9)], null, 'ana'),
+            static fn() => Cars::add('96BR', [self::car(9)], 'ana'),
             static fn() => self::change(1, ['disqualified' => true]),
-            static fn() => Cars::delete('96BR', 3, null, 'ana'),
+            static fn() => self::change(1, ['name' => 'Outro', 'team_id' => $team]),
+            static fn() => Cars::delete('96BR', 3, 'ana'),
         ] as $attempt) {
-            $this->assertSame(['reason'], array_keys($this->assertRefused(Refused::INVALID, $attempt)->fields));
+            try {
+                $attempt();
+                $this->fail('it was allowed');
+            } catch (EventLocked) {
+                $this->assertSame($before, Cars::find('96BR', 1));
+            }
         }
+        $this->assertNull(Cars::find('96BR', 9));
+        $this->assertNotNull(Cars::find('96BR', 3));
+
         self::change(1, ['team_id' => $team]);
-        self::change(1, ['disqualified' => true], 'Recurso negado');
-        $this->assertSame(['Recurso negado', null], array_column(History::ofCar('96BR', 1), 'reason'));
-        Cars::add('96BR', [self::car(9)], 'Faltou na lista', 'ana');
-        Cars::delete('96BR', 9, 'Era de outro evento', 'ana');
-        $this->assertSame(['Era de outro evento', 'Faltou na lista'], array_column(History::ofCar('96BR', 9), 'reason'));
+        $this->assertSame($team, Cars::find('96BR', 1)['team_id']);
+        $this->assertSame([null, 'Recurso negado'], array_column(History::ofCar('96BR', 1), 'reason'), 'the old lines keep why');
     }
 
     // ---- Deleting ----------------------------------------------------------------
@@ -228,7 +237,7 @@ final class CarsTest extends EquipesDbTestCase
         $this->con->exec("INSERT INTO senha (evento_id, fila_id, senha, equipe_id) VALUES ('96BR', 1, 1, 3)");
         try {
             foreach ([[1, 'notas em Prova de teste; partidas em chaves'], [2, 'partidas em chaves'], [3, 'senhas de fila']] as [$car, $has]) {
-                $refused = $this->assertRefused(Refused::RULE, static fn() => Cars::delete('96BR', $car, null, 'ana'));
+                $refused = $this->assertRefused(Refused::RULE, static fn() => Cars::delete('96BR', $car, 'ana'));
                 $this->assertSame("Este carro não pode ser apagado, porque tem $has. Se ele não veio, marque como ausente.", $refused->getMessage());
             }
             $this->con->exec("DELETE FROM tournament WHERE evento_id = '96BR'");
@@ -251,12 +260,12 @@ final class CarsTest extends EquipesDbTestCase
         [, $campus] = $this->newSchool();
         $team = $this->newTeam($campus);
         self::change(3, ['team_id' => $team]);
-        $this->assertSame([], Cars::delete('96BR', 3, null, 'ana'));
+        $this->assertSame([], Cars::delete('96BR', 3, 'ana'));
         $this->assertSame([1, 2], $this->numbers());
         $this->assertSame('desvincular', History::ofTeam($team)[0]['action']);
 
         // The import leaves alone a car whose team a person took away. This is another car.
-        Cars::add('96BR', [self::car(3)], null, 'ana');
+        Cars::add('96BR', [self::car(3)], 'ana');
         self::change(3, ['city' => 'Outra']);
         $this->assertArrayNotHasKey('96BR/3', Registry::read(toChange: false)->lastActions);
     }
@@ -284,7 +293,7 @@ final class CarsTest extends EquipesDbTestCase
         $this->score(2, '{"X": 1}', 'ZZD');
         $this->assertSame([], Cars::keptBy('96BR', 1));
         $this->assertSame(['notas em Derivada'], Cars::keptBy('96BR', 2));
-        $this->assertSame(['ZZD'], Cars::delete('96BR', 1, null, 'ana'));
+        $this->assertSame(['ZZD'], Cars::delete('96BR', 1, 'ana'));
         $this->assertSame(1, (int) $this->rows("SELECT pedido - feito AS waiting FROM recalculo WHERE evento_id = '96BR' AND prova_id = 'ZZD'")[0]['waiting']);
         // The same empty entry in a normal prova is one that a judge, or the lap counting, made.
         $this->score(3, '{}');

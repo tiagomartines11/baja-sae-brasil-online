@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Notas;
 
 use Baja\Contagem\Service\ProvaLock;
+use Baja\Evento\EventLock;
 use Baja\Fila\QueueChange;
 use Baja\Model\InputQuery;
 use Baja\Model\Map\EquipeTableMap;
@@ -90,6 +91,7 @@ final class Recalculations
      */
     public static function request(string $eventId, string $provaId, ?int $notifyCar = null): int
     {
+        EventLock::hold($eventId);
         // "pendente_desde" first: MySQL assigns from left to right, and it
         // must still see the old "pedido".
         self::execute(
@@ -278,7 +280,8 @@ final class Recalculations
     {
         return self::execute(
             'SELECT evento_id, prova_id FROM recalculo
-              WHERE pedido > feito AND pendente_desde < NOW() - INTERVAL ' . self::INTERRUPTED_AFTER_SECONDS . ' SECOND'
+              JOIN evento USING (evento_id)
+              WHERE finalizado = 0 AND pedido > feito AND pendente_desde < NOW() - INTERVAL ' . self::INTERRUPTED_AFTER_SECONDS . ' SECOND'
                 . ($eventId === null ? '' : ' AND evento_id = ?') . ' ORDER BY pendente_desde',
             $eventId === null ? [] : [$eventId]
         )->fetchAll(\PDO::FETCH_NUM);
@@ -346,8 +349,8 @@ final class Recalculations
     {
         self::forgetLoadedRows();
         $prova = ProvaQuery::create()->filterByEventoId($eventId)->findOneByProvaId($provaId);
-        if ($prova === null || !self::isPending(self::mark($eventId, $provaId))) {
-            return [self::NOTHING, []];
+        if ($prova === null || !self::isPending(self::mark($eventId, $provaId)) || EventLock::isLocked($eventId)) {
+            return [self::NOTHING, []];  // in an event that has ended the mark stays, and the points too
         }
 
         $work = function () use (&$prova, $eventId, $provaId, $first, $by): array {
@@ -368,6 +371,7 @@ final class Recalculations
             $prova->workOutPoints();
 
             $marked = Transaction::run(Propel::getWriteConnection('resultados'), function () use ($prova, $eventId, $provaId, $first, $mark): array {
+                EventLock::hold($eventId);
                 // Only the notices read above: later ones wait for their own round.
                 $current = self::mark($eventId, $provaId, ' FOR UPDATE');
                 $left = array_slice($current['avisos'], count($mark['avisos']));

@@ -13,8 +13,6 @@ final class SaveResult
     public const CONFLICT = 'conflict';
     /** It has new errors ($problems). */
     public const REFUSED = 'refused';
-    /** The event is finished, and no reason was given. */
-    public const REASON_NEEDED = 'reason_needed';
     /** A new one whose id is taken. */
     public const EXISTS = 'exists';
 

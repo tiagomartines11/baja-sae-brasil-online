@@ -81,7 +81,8 @@ to the queue, or to another ending.
 - **History**: every change writes who, when, from what and to what in
   `fila_historico`, in the same transaction. Managers see it. The public and
   the teams never see a person's name.
-- A queue with numbers cannot be deleted. In a finished event nothing changes.
+- A queue with numbers cannot be deleted. In a finished event nothing
+  changes: the settings are only shown, and a save is refused (`event_finished`).
 
 ## Two people at the same time
 

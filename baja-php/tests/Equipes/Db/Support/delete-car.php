@@ -19,7 +19,7 @@ if (($why = WritableTestDatabase::whyUnavailable()) !== null) {
 WritableTestDatabase::propel()->query('SELECT 1')->fetchAll();
 echo "ready\n";
 try {
-    Cars::delete($argv[1], (int) $argv[2], null, 'ana');
+    Cars::delete($argv[1], (int) $argv[2], 'ana');
     echo 'deleted';
 } catch (Refused $refused) {
     echo $refused->reason;

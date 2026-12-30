@@ -1,17 +1,18 @@
 <!-- What the person may configure in an event. -->
 <script lang="ts">
 	import { site } from '#site';
-	import Notice from '#lib/components/Notice.svelte';
+	import EventEnded from '#lib/components/EventEnded.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
-	import { eventGroups } from '#lib/screens/inicio/homeView.ts';
+	import TestMark from '#lib/components/TestMark.svelte';
+	import { eventGroups, eventLabel } from '#lib/screens/inicio/homeView.ts';
 	import { editAddress, newAddress, type ConfigList } from './configApi.ts';
 	import { linksAddress } from './links/linksApi.ts';
 
 	let { list }: { list: ConfigList } = $props();
 
 	const sections = $derived([
-		{ kind: 'prova' as const, title: 'Provas', items: list.provas, mayCreate: list.may.create_prova, create: 'Nova prova' },
-		{ kind: 'resultado' as const, title: 'Resultados', items: list.resultados, mayCreate: list.may.edit_resultados, create: 'Novo resultado' }
+		{ kind: 'prova' as const, title: 'Provas', items: list.provas, mayCreate: list.may.create_prova && !list.event.finished, create: 'Nova prova' },
+		{ kind: 'resultado' as const, title: 'Resultados', items: list.resultados, mayCreate: list.may.edit_resultados && !list.event.finished, create: 'Novo resultado' }
 	]);
 </script>
 
@@ -19,9 +20,10 @@
 
 <div class="page">
 	<h1>Configurar</h1>
-	<PickerSheet name="event" label="Evento" selectedLabel={list.event.title} groups={eventGroups(list.events)} selectedValue={list.event.id} addressFor={(id) => `?evt=${id}`} />
+	<PickerSheet name="event" label="Evento" selectedLabel={eventLabel(list.event)} groups={eventGroups(list.events)} selectedValue={list.event.id} addressFor={(id) => `?evt=${id}`} />
+	<TestMark event={list.event} />
 	{#if list.event.finished}
-		<div class="finished"><Notice kind="warn" title="Este evento está finalizado">Dá para mudar, dizendo o motivo a cada vez que salvar.</Notice></div>
+		<div class="finished"><EventEnded>Cada configuração abre só para ver.</EventEnded></div>
 	{/if}
 	{#each sections as section (section.kind)}
 		{#if section.items.length > 0 || section.mayCreate}

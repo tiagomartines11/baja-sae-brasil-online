@@ -43,7 +43,7 @@ foreach ($eventos as $ev) {
     $evId = $ev->getEventoId();
     $filas = [];
     foreach ($filasByEvent[$evId] ?? [] as $f) $filas[] = ['id' => (string)$f->getFilaId(), 'nome' => $f->getNome()];
-    $eventsData[$evId] = ['nome' => $ev->getNome(), 'filas' => $filas];
+    $eventsData[$evId] = ['nome' => $ev->getNome() . \Baja\Evento\TestMark::suffix($ev), 'filas' => $filas];
 }
 
 /**

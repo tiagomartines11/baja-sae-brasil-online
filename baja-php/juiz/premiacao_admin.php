@@ -19,6 +19,7 @@ Authorization::require(Permission::PREMIACAO_MANAGE, Authorization::currentEvent
 // Every act changes something: no act runs without the form's token, which
 // also refuses a GET link carrying one (Baja\Auth\Csrf).
 if (isset($_REQUEST['act'])) Csrf::enforce();
+EndedEvent::refuse(isset($_REQUEST['act']));
 
 $currentEventId = EventoQuery::getCurrentEvent()->getEventoId();
 
@@ -113,6 +114,7 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova'] == 'true') {
 }
 
 Template::printHeader("Premiação", false);
+echo EndedEvent::hideButtons();
 
 ?>
 

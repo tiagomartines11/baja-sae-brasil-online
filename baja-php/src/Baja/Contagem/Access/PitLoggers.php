@@ -5,6 +5,7 @@ namespace Baja\Contagem\Access;
 
 use Baja\Contagem\Engine\Data\Source;
 use Baja\Contagem\Sync\DeviceTokens;
+use Baja\Evento\EventLock;
 use Baja\Model\Prova;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
@@ -45,6 +46,7 @@ final class PitLoggers
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold((string) $prova->getEventoId());
             $user = CounterLinks::findOrCreateUser($username);
             ContagemRoles::give(ContagemRoles::PIT_LOGGER, (string) $prova->getEventoId(), (string) $prova->getProvaId(), $user, $addedBy);
 
@@ -75,6 +77,7 @@ final class PitLoggers
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold((string) $prova->getEventoId());
             $user = UserQuery::create()->findOneByUsername($username);
             if ($user !== null) {
                 $username = (string) $user->getUsername();

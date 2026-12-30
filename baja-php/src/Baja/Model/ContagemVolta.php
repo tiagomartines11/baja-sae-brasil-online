@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\ContagemVolta as BaseContagemVolta;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\ContagemVolta as BaseContagemVolta;
  */
 class ContagemVolta extends BaseContagemVolta
 {
-
+    use HeldByItsEvent;
 }

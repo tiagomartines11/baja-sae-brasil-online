@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Premiacao as BasePremiacao;
 
 /**
@@ -14,6 +15,8 @@ use Baja\Model\Base\Premiacao as BasePremiacao;
  */
 class Premiacao extends BasePremiacao
 {
+    use HeldByItsEvent;
+
     /**
      * @return object|null
      */

@@ -95,7 +95,7 @@ final class PlaceCatalog
         }
 
         $eventos = [];
-        foreach ($con->query('SELECT evento_id, programa_id, nome, data, data_inicio, data_fim, ano FROM evento')->fetchAll(PDO::FETCH_NUM) as [$id, $programa, $nome, $data, $inicio, $fim, $ano]) {
+        foreach ($con->query("SELECT evento_id, programa_id, IF(teste, CONCAT(nome, ' (teste)'), nome), data, data_inicio, data_fim, ano FROM evento")->fetchAll(PDO::FETCH_NUM) as [$id, $programa, $nome, $data, $inicio, $fim, $ano]) {
             $eventos[] = [
                 'id' => (string) $id,
                 'programa' => (string) $programa,

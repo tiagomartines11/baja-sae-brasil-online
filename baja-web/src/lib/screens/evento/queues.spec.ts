@@ -15,7 +15,7 @@ import { lineText, queuesToShow } from './queues.ts';
 /** A closed queue that nobody is in. Each test changes what it is about. */
 function queue(changes: Partial<ListedQueue> = {}): ListedQueue {
 	return {
-		event: { id: '98FL', title: 'Evento das filas', finished: false },
+		event: { id: '98FL', title: 'Evento das filas', finished: false, test: false },
 		id: 1,
 		name: 'Inspeção',
 		open: false,
@@ -51,7 +51,7 @@ describe('queuesToShow', () => {
 	});
 
 	it('shows none of an event that is over, not even with cars left in it', () => {
-		const finished = { id: '98FL', title: 'Evento das filas', finished: true };
+		const finished = { id: '98FL', title: 'Evento das filas', finished: true, test: false };
 		expect(queuesToShow([queue({ event: finished, waiting_count: 3 })], [1])).toEqual([]);
 	});
 });

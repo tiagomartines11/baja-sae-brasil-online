@@ -9,12 +9,15 @@ const META_DEVICE = 'dispositivo';
 const META_REVOKED = 'token_revogado';
 
 const ERRO_DISPOSITIVO_REVOGADO = 'dispositivo_revogado';
+const ERRO_EVENTO_FINALIZADO = 'evento_finalizado';
 
 export const MOTIVO = {
     SEM_PERMISSAO: 'sem_permissao',
     DISPOSITIVO_REVOGADO: 'dispositivo_revogado',
     SEM_SESSAO: 'sem_sessao',
     SEM_REDE: 'sem_rede',
+    // The event has ended: no new token is issued until it is reopened.
+    EVENTO_FINALIZADO: 'evento_finalizado',
 };
 
 // After the server said "no" to this person, the page asks again only this
@@ -25,7 +28,7 @@ const TIMER_SLACK_MS = 500;
 const MOTIVOS_DE_RECUSA = [MOTIVO.SEM_PERMISSAO, MOTIVO.DISPOSITIVO_REVOGADO];
 
 export class TokenUnavailableError extends Error {
-    /** @param {string} motivo 'sem_permissao' | 'dispositivo_revogado' | 'sem_sessao' | 'sem_rede' */
+    /** @param {string} motivo one of MOTIVO.* */
     constructor(motivo) {
         super('Device token unavailable: ' + motivo);
         this.motivo = motivo;
@@ -70,6 +73,11 @@ export async function obtainDeviceToken({ store, requestToken, usuario }) {
         // again or presses "liberar"; the page must say exactly that.
         const blocked = Boolean(response.body) && response.body.erro === ERRO_DISPOSITIVO_REVOGADO;
         throw new TokenUnavailableError(blocked ? MOTIVO.DISPOSITIVO_REVOGADO : MOTIVO.SEM_PERMISSAO);
+    }
+    if (response.status === 409 && response.body && response.body.erro === ERRO_EVENTO_FINALIZADO) {
+        // Not a "no" to this person: asked again at every heartbeat, so that
+        // the queue goes up soon after the event is reopened.
+        throw new TokenUnavailableError(MOTIVO.EVENTO_FINALIZADO);
     }
     if (response.status !== 200 || !response.body || typeof response.body.token !== 'string') {
         // Typically the login page arriving instead of JSON: session expired.

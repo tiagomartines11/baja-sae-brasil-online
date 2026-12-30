@@ -34,6 +34,7 @@ if (ContagemAccess::isController($prova)) {
         Pagina::requireCsrfPost($prova);
         if (($_POST['acao'] ?? '') === 'marcar_aptos') {
             try {
+                Pagina::requireOpenEvent($prova);
                 // Only blank fields are filled. A car somebody marked NÃO
                 // was looked at and refused: it stays as it is and is named.
                 $outcome = $service->markAllPresentAsClassified(Pagina::username());
@@ -45,6 +46,8 @@ if (ContagemAccess::isController($prova)) {
                 $errorMessage = $refused->getMessage();
             } catch (LockBusy $busy) {
                 $errorMessage = 'A contagem está ocupada com outra operação. Nada foi alterado: tente de novo.';
+            } catch (\Throwable $error) {
+                $errorMessage = Pagina::endedEventMessage($error);
             }
         }
     }

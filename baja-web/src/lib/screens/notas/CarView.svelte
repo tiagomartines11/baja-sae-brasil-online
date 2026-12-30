@@ -146,7 +146,7 @@
 	// ---- Saving --------------------------------------------------------------------------
 
 	async function save(goOn: boolean) {
-		if (isSaving || !car) return;
+		if (isSaving || !car || model.hasEnded) return;
 		if (!form.check()) {
 			message = { text: form.problems[''] ?? 'Nada foi salvo: falta corrigir os campos marcados.', kind: 'wrong' };
 			await fields?.focusField(Object.keys(form.problems).find((code) => code !== ''));
@@ -162,7 +162,7 @@
 
 	async function clear() {
 		isClearing = false;
-		if (isSaving) return;
+		if (isSaving || model.hasEnded) return;
 		await send(model.newSave({ car: number, action: 'clear', version: form.version, values: form.sent }), false);
 	}
 
@@ -239,14 +239,17 @@
 			void save(event.submitter?.dataset.goOn !== undefined);
 		}}
 	>
-		<FormFields bind:this={fields} state={form} counted={car.values} />
+		<!-- What is there can be read; the buttons come back if the event is reopened. -->
+		<fieldset disabled={model.hasEnded}><FormFields bind:this={fields} state={form} counted={car.values} /></fieldset>
 		<div class="bar">
 			<p class={message.kind} role="status" title={message.text}>{message.text}</p>
-			<div class="buttons">
-				<button type="button" class="button quiet" disabled={isSaving || (!car.exists && !pending)} onclick={() => (isClearing = true)}>Limpar</button>
-				<button type="submit" class="button" disabled={isSaving}>Salvar</button>
-				<button type="submit" class="button primary" data-go-on disabled={isSaving}>Salvar e avançar</button>
-			</div>
+			{#if !model.hasEnded}
+				<div class="buttons">
+					<button type="button" class="button quiet" disabled={isSaving || (!car.exists && !pending)} onclick={() => (isClearing = true)}>Limpar</button>
+					<button type="submit" class="button" disabled={isSaving}>Salvar</button>
+					<button type="submit" class="button primary" data-go-on disabled={isSaving}>Salvar e avançar</button>
+				</div>
+			{/if}
 		</div>
 	</form>
 
@@ -286,6 +289,12 @@
 {/if}
 
 <style>
+	fieldset {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
 	nav,
 	.neighbours {
 		display: flex;

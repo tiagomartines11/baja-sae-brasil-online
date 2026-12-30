@@ -185,7 +185,7 @@ exceptions, on purpose:
    results page dies (or the judge's save). `SafeEngine` refuses them with a
    normal error: one empty cell, and the page goes on. Found so far:
    - two `? :` side by side without brackets, `$A ? 1 : $B ? 2 : 3`, and the
-     same with `?:` on one side (18SU's APR, in production). The error is
+     same with `?:` on one side (18SU's APR, in the test data). The error is
      PHP's own text: ``Unparenthesized `a ? b : c ? d : e` is not
      supported…``;
    - `isset(<not a variable>)`, `[1, , 2]`, `[[] => 1]` (an array as a key

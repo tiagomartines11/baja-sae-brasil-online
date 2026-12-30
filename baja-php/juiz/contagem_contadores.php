@@ -32,6 +32,7 @@ $messages = [
 if (Pagina::isPost()) {
     Pagina::requireCsrfPost($prova);
     try {
+        Pagina::requireOpenEvent($prova);
         $action = $_POST['acao'] ?? '';
         $username = is_string($_POST['usuario'] ?? null) ? trim($_POST['usuario']) : '';
         if ($action === 'box_adicionar' || $action === 'box_remover') {
@@ -62,6 +63,8 @@ if (Pagina::isPost()) {
         throw new InvalidArgumentException('Ação desconhecida.');
     } catch (InvalidArgumentException $invalid) {
         $errorMessage = $invalid->getMessage();
+    } catch (\Throwable $error) {
+        $errorMessage = Pagina::endedEventMessage($error);
     }
 }
 

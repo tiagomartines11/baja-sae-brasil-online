@@ -100,6 +100,7 @@ final class HomeEndpoint
             'id' => (string) $evento->getEventoId(),
             'title' => (string) $evento->getTitulo(),
             'year' => (int) $evento->getAno(),
+            'test' => $evento->isTeste(),
         ];
     }
 }

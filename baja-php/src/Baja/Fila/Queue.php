@@ -26,6 +26,7 @@ final class Queue
         public readonly int $version,
         public readonly string $eventTitle,
         public readonly bool $eventFinished,
+        public readonly bool $eventIsTest,
     ) {
     }
 
@@ -59,14 +60,14 @@ final class Queue
         if ($row === null || $row['evento_id'] !== $eventoId) {
             return null;
         }
-        $statement = $con->prepare('SELECT titulo, finalizado FROM evento WHERE evento_id = ?');
+        $statement = $con->prepare('SELECT titulo, finalizado, teste FROM evento WHERE evento_id = ?');
         $statement->execute([$eventoId]);
         $event = $statement->fetchAll(PDO::FETCH_ASSOC)[0];
-        return self::fromRow($row, (string) $event['titulo'], (bool) $event['finalizado']);
+        return self::fromRow($row, (string) $event['titulo'], (bool) $event['finalizado'], (bool) $event['teste']);
     }
 
     /** @param array<string, mixed> $row a row of `fila` */
-    public static function fromRow(array $row, string $eventTitle, bool $eventFinished): self
+    public static function fromRow(array $row, string $eventTitle, bool $eventFinished, bool $eventIsTest): self
     {
         $time = static fn(?string $stored): ?DateTimeImmutable => $stored === null ? null : new DateTimeImmutable($stored);
         $wait = (int) ($row['tempo_espera'] ?? 0);
@@ -82,6 +83,7 @@ final class Queue
             (int) $row['versao'],
             $eventTitle,
             $eventFinished,
+            $eventIsTest,
         );
     }
 }

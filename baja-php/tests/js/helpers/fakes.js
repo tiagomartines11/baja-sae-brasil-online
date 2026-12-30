@@ -198,6 +198,8 @@ export class FakeBrowserLocks {
  *   'revoked'       the token was revoked: HTTP 401 with {"erro": "token_invalido"}
  *   'no_permission' the token is fine but its user may not record here any
  *                   more: HTTP 403 with {"erro": "sem_permissao"}, nothing stored
+ *   'event_ended'   the event has ended: HTTP 409 with {"erro":
+ *                   "evento_finalizado"} and the server's times, nothing stored
  *   'other_401'     HTTP 401 that is NOT the server's verdict on the token
  *                   (what a hotel or track Wi-Fi login portal answers)
  */
@@ -235,6 +237,8 @@ export class FakeServer {
         this.insertCount = new Map();
         // Every request body that reached the server, in order.
         this.receivedRequests = [];
+        // Every request answered with "the event has ended", in order.
+        this.offersToEndedEvent = [];
 
         this.race = { largada_ms: null, encerramento_ms: null, estado: 'aguardando' };
         this.validCars = [{ numero: 7, nome: 'Equipe Sete' }, { numero: 41, nome: 'Equipe Quarenta e Um' }];
@@ -273,6 +277,19 @@ export class FakeServer {
         if (this.behaviour === 'no_permission') {
             this.deviceClock.advance(this.downloadDelayMs);
             return { status: 403, body: { erro: 'sem_permissao' } };
+        }
+        if (this.behaviour === 'event_ended') {
+            this.offersToEndedEvent.push(request);
+            this.deviceClock.advance(this.downloadDelayMs);
+            return {
+                status: 409,
+                body: {
+                    erro: 'evento_finalizado',
+                    server_now_ms: serverReceivedMs,
+                    server_received_ms: serverReceivedMs,
+                    server_sent_ms: serverReceivedMs,
+                },
+            };
         }
         if (this.behaviour === 'other_401') {
             return { status: 401, body: null };

@@ -22,14 +22,13 @@ final class History
     /**
      * @param ?array<string, mixed> $before null when it did not exist
      * @param ?array<string, mixed> $after null when it is gone
-     * @param ?string $reason asked when a car of a finished event changes
      */
-    public static function add(Kind $kind, int|string $id, ?int $teamId, string $action, string $user, ?array $before, ?array $after, ?string $reason = null): void
+    public static function add(Kind $kind, int|string $id, ?int $teamId, string $action, string $user, ?array $before, ?array $after): void
     {
         $json = static fn(?array $fields): ?string => $fields === null ? null : json_encode($fields, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         Records::rowsChanged(
-            'INSERT INTO equipe_historico (tipo, registro_id, equipe_permanente_id, acao, user, antes, depois, motivo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [$kind->value, (string) $id, $teamId, $action, $user, $json($before), $json($after), $reason]
+            'INSERT INTO equipe_historico (tipo, registro_id, equipe_permanente_id, acao, user, antes, depois) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$kind->value, (string) $id, $teamId, $action, $user, $json($before), $json($after)]
         );
     }
 

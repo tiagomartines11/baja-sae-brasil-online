@@ -14,15 +14,16 @@ final class EventCars
 {
     private const LATEST_FIRST = 'e.ano DESC, e.data_inicio DESC, e.evento_id DESC, c.equipe_id';
 
-    /** @return ?array{id: string, title: string, year: ?int, finished: bool, program: string} the program at the top */
+    /** @return ?array{id: string, title: string, year: ?int, finished: bool, test: bool, program: string} the program at the top */
     public static function event(string $eventId): ?array
     {
-        $row = Records::rows('SELECT evento_id, titulo, ano, finalizado, programa_id FROM evento WHERE evento_id = ?', [$eventId])[0] ?? null;
+        $row = Records::rows('SELECT evento_id, titulo, ano, finalizado, teste, programa_id FROM evento WHERE evento_id = ?', [$eventId])[0] ?? null;
         return $row === null ? null : [
             'id' => $row['evento_id'],
             'title' => (string) $row['titulo'],
             'year' => $row['ano'] === null ? null : (int) $row['ano'],
             'finished' => (bool) $row['finalizado'],
+            'test' => (bool) $row['teste'],
             'program' => TopProgram::tree()->topOf($row['programa_id']),
         ];
     }
@@ -50,7 +51,7 @@ final class EventCars
      * (never this one), ready to be added. A team that never had one comes
      * with a car made from the registry, without a number.
      *
-     * An event the public doesn't see is skipped, as in sources().
+     * An event the public doesn't see is skipped, as in sources(), and so is a test event.
      *
      * @param \Closure(string): bool $managesCars of this event
      * @return list<array<string, mixed>> schema CarTeam
@@ -61,7 +62,7 @@ final class EventCars
         $maySee = [];
         $rows = Records::rows(
             'SELECT c.*, e.ativo FROM equipe c JOIN evento e ON e.evento_id = c.evento_id
-             WHERE c.equipe_permanente_id IS NOT NULL AND c.evento_id <> ? ORDER BY ' . self::LATEST_FIRST,
+             WHERE c.equipe_permanente_id IS NOT NULL AND e.teste = 0 AND c.evento_id <> ? ORDER BY ' . self::LATEST_FIRST,
             [$eventId]
         );
         foreach ($rows as $row) {
@@ -97,7 +98,7 @@ final class EventCars
     /**
      * The events whose cars can be the start of this one's: of the same
      * program or its regions, and with cars. One the public doesn't see is
-     * only for who manages its cars.
+     * only for who manages its cars. Never a test event.
      *
      * @param \Closure(string): bool $managesCars of this event
      * @return list<array{id: string, title: string, year: ?int, cars: int}> the latest first
@@ -107,7 +108,7 @@ final class EventCars
         $programs = [$program, ...TopProgram::tree()->descendantsOf($program)];
         $rows = Records::rows(
             'SELECT e.evento_id, e.titulo, e.ano, e.ativo, COUNT(*) AS cars FROM evento e JOIN equipe c ON c.evento_id = e.evento_id
-             WHERE e.evento_id <> ? AND e.programa_id IN (' . implode(', ', array_fill(0, count($programs), '?')) . ')
+             WHERE e.evento_id <> ? AND e.teste = 0 AND e.programa_id IN (' . implode(', ', array_fill(0, count($programs), '?')) . ')
              GROUP BY e.evento_id ORDER BY e.ano DESC, e.data_inicio DESC, e.evento_id DESC',
             [$eventId, ...$programs]
         );

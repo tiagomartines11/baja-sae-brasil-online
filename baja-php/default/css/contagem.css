@@ -193,6 +193,7 @@ button {
 }
 
 .conexao-offline,
+.conexao-evento_finalizado,
 .conexao-conectando {
     background: #ffd24d;
 }

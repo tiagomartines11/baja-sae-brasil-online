@@ -132,6 +132,8 @@ final class EventoEndpoint
             // Shown in the results site's archive menu. An event that is
             // not is still public at its own address, here as there.
             'listed' => (bool)$evento->getAtivo(),
+            // Made to try things out: its results are not real, and no list has it.
+            'test' => $evento->isTeste(),
         ];
     }
 

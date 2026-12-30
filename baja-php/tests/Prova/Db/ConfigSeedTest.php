@@ -41,6 +41,8 @@ final class ConfigSeedTest extends TestCase
             $typed = OpenCheck::untouched($config);
             $connection->beginTransaction();
             try {
+                // Most of them have ended, and would refuse it.
+                $connection->prepare('UPDATE evento SET finalizado = 0 WHERE evento_id = ?')->execute([$eventId]);
                 ConfigStore::write($typed, null);
                 $after = ConfigStore::read($kind, $eventId, $id);
             } finally {

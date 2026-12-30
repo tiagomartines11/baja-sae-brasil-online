@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Contagem\Service;
 
 use Baja\Contagem\Engine\Data\Lap;
+use Baja\Evento\EventLock;
 use Baja\Model\Prova;
 use Propel\Runtime\Propel;
 
@@ -129,10 +130,10 @@ final class LapStore
 
     public function deleteAll(): void
     {
-        $statement = Propel::getWriteConnection('resultados')->prepare(
-            'DELETE FROM contagem_volta WHERE evento_id = :evento AND prova_id = :prova'
-        );
-        $statement->execute([':evento' => $this->eventoId, ':prova' => $this->provaId]);
+        $this->inOneTransaction(function ($connection): void {
+            $connection->prepare('DELETE FROM contagem_volta WHERE evento_id = ? AND prova_id = ?')
+                ->execute([$this->eventoId, $this->provaId]);
+        });
     }
 
     /**
@@ -260,6 +261,7 @@ final class LapStore
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold($this->eventoId);
             $work($connection);
             $connection->commit();
         } catch (\Throwable $error) {

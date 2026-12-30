@@ -2,8 +2,10 @@
 namespace Baja\Juiz;
 
 use Baja\Contagem\Access\ContagemAccess;
+use Baja\Contagem\Review\SourceAdmin;
 use Baja\Contagem\Shell\OfflineShell;
 use Baja\Contagem\Sync\DeviceTokens;
+use Baja\Evento\EventLock;
 use Baja\Session;
 
 // Pit log page shell. Like the count page: permission check, skeleton and
@@ -23,7 +25,16 @@ $provaId = $prova->getProvaId();
 // Pit devices are bound to the prova's internal "Box" source (created on
 // first use). Its id keeps this page's local log apart from any count page
 // opened on the same device.
-$fonte = DeviceTokens::boxSourceFor($prova);
+if (EventLock::isLocked((string) $prova->getEventoId())) {
+    // Nothing is created in an ended event. The page still opens where the
+    // source exists: a phone may hold records that were never sent.
+    $fonte = SourceAdmin::boxSource($prova);
+    if ($fonte === null) {
+        die("Este evento terminou e ninguém registrou o box nele: não há nada para mostrar aqui.");
+    }
+} else {
+    $fonte = DeviceTokens::boxSourceFor($prova);
+}
 
 $config = OfflineShell::provaConfig($prova) + [
     'tipo' => 'box',

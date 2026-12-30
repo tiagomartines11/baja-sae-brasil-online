@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\ContagemPassagem as BaseContagemPassagem;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\ContagemPassagem as BaseContagemPassagem;
  */
 class ContagemPassagem extends BaseContagemPassagem
 {
-
+    use HeldByItsEvent;
 }

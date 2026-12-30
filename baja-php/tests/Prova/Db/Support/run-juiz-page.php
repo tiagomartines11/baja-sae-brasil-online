@@ -29,7 +29,9 @@
  *         header() there is PHP's own);
  *   site  the program nginx says the address is about (SITE_PROGRAMA);
  *         left out, nothing is passed, as in any script;
- *   server  more $_SERVER values, such as a request header.
+ *   server  more $_SERVER values, such as a request header;
+ *   input  the body of a request that is not a form, which a page of the
+ *         judge area reads from php://input (the same trick as header()).
  * An empty event stands for an address that names none (/index.php), and an
  * empty username for a visitor who is not logged in.
  * Output: one JSON object {status, location, body, logged} on the standard
@@ -45,6 +47,12 @@ namespace Baja\Juiz {
     {
         $GLOBALS['__juizPageHeaders'][] = $header;
         \header($header, $replace, $responseCode);
+    }
+
+    /** The command line has no php://input; see above. */
+    function file_get_contents(string $filename): string|false
+    {
+        return $filename === 'php://input' ? (string) ($GLOBALS['request']['input'] ?? '') : \file_get_contents($filename);
     }
 }
 
@@ -80,7 +88,7 @@ namespace {
     $_SERVER['SCRIPT_NAME'] = '/' . $page;
     $_SERVER['QUERY_STRING'] = $query;
     $_SERVER['REQUEST_URI'] = '/' . ($request['event'] === '' ? '' : $request['event'] . '/') . $page . ($query === '' ? '' : '?' . $query);
-    $_SERVER['REQUEST_METHOD'] = $_POST === [] ? 'GET' : 'POST';
+    $_SERVER['REQUEST_METHOD'] = $_POST === [] && !isset($request['input']) ? 'GET' : 'POST';
     $_SERVER['CONTENT_TYPE'] = 'application/x-www-form-urlencoded';
     $_SERVER = (array)($request['server'] ?? []) + $_SERVER;
 

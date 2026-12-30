@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Fila as BaseFila;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\Fila as BaseFila;
  */
 class Fila extends BaseFila
 {
-
+    use HeldByItsEvent;
 }

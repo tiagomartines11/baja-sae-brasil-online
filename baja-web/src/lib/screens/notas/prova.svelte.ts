@@ -86,6 +86,16 @@ export class ProvaModel {
 		return number in this.#cars;
 	}
 
+	/** The event has ended: nothing can be saved until somebody reopens it. A sheet kept by an older app does not say. */
+	get hasEnded(): boolean {
+		return this.#sheet?.finished === true;
+	}
+
+	/** A test event: nothing in it counts. */
+	get isTest(): boolean {
+		return this.#sheet?.test === true;
+	}
+
 	/** Every car, by number. */
 	get cars(): Car[] {
 		return this.#sheet?.cars ?? [];
