@@ -34,8 +34,10 @@ final class SnapshotBuilder
      *    lap; `publicaveis` instead of `melhores` (which nothing read).
      * 3: `tempo_real` carries the track changes, the mass slowdowns and what
      *    was expected of each car before each change.
+     * 4: each car's account per counter (`conta_por_fonte`) and the passes no
+     *    counter recorded (`passagens_sem_contador`).
      */
-    public const FORMATO = 3;
+    public const FORMATO = 4;
 
     /**
      * @return array<string, mixed>

@@ -23,6 +23,15 @@ final class PassGroup
     /** @var Entry[] in time order; at most one per source */
     public array $entries = [];
 
+    /**
+     * Entries of OTHER counters that typed this pass a few seconds late (see
+     * LateThirdEntries). They are witnesses, not part of `$entries`: they
+     * change neither the pass time nor whether it counts. In time order.
+     *
+     * @var Entry[]
+     */
+    public array $atrasados = [];
+
     /** Time of the first entry. */
     public int $primeiroTsMs;
 
@@ -185,6 +194,7 @@ final class PassGroup
         return $this->tempoDoSensor && $this->tsMs > $lastMs ? $this->tsMs : $lastMs;
     }
 
+    /** Whether the source recorded this pass, on time or late. */
     public function hasSource(int $fonteId): bool
     {
         foreach ($this->entries as $entry) {
@@ -192,7 +202,34 @@ final class PassGroup
                 return true;
             }
         }
+        foreach ($this->atrasados as $entry) {
+            if ($entry->fonteId === $fonteId) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    /** @return int[] ids of every real source that recorded this pass, on time or late */
+    public function witnessIds(): array
+    {
+        $ids = $this->realSourceIds();
+        foreach ($this->atrasados as $entry) {
+            $ids[] = $entry->fonteId;
+        }
+        return $ids;
+    }
+
+    /** Whether this entry is one of the late ones (`$atrasados`). */
+    public function isLate(int $entryId): bool
+    {
+        return in_array($entryId, $this->lateEntryIds(), true);
+    }
+
+    /** @return int[] ids of the late entries (`$atrasados`) */
+    public function lateEntryIds(): array
+    {
+        return array_map(fn(Entry $entry): int => $entry->id, $this->atrasados);
     }
 
     /** @return int[] ids of the real sources in the group (the reviewer is not one) */

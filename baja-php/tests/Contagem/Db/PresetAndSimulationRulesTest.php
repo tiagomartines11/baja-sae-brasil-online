@@ -184,6 +184,7 @@ final class PresetAndSimulationRulesTest extends DbTestCase
         $this->assertSame(3, $preset->recalculoS);
         $this->assertSame(600, $preset->dispersaoAlertaMs);
         $this->assertLessThanOrEqual($preset->janelaMs, $preset->dispersaoAlertaMs);
+        $this->assertSame(600, $preset->entradaTardiaMs, 'never under the spread that raises an alert');
     }
 
     /**

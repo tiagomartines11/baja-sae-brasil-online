@@ -20,6 +20,7 @@ use Baja\Contagem\Engine\Data\Source;
  *   3. PassMatcher       group entries of the same crossing
  *      PassTimeFuser     the pass time of each group
  *      UnreadAssigner    the timing sensor's mark of each group, which is its pass time
+ *      LateThirdEntries  a third counter who typed the same pass a few seconds late
  *   4. PublishRule       which groups are official passes
  *      PassRoles         leave out the start crossing and late finishers
  *      HoldRule          hold a pass that comes too soon after the previous one
@@ -118,6 +119,15 @@ final class LapCounter
             PassTimeFuser::useSensorMarks($marked, $counter->sourcesById);
         }
         $unclassifiedCars = array_fill_keys($input->unclassifiedCars, true);
+        $counter->groupsByCar = LateThirdEntries::join(
+            $counter->groupsByCar,
+            $input->settings,
+            $counter->timeline,
+            $counter->availability,
+            $counter->sourcesById,
+            $unclassifiedCars,
+            $counter->duplicates
+        );
         $counter->ruleApplied = PublishRule::decide($counter->groupsByCar, $input->settings, $counter->availability, $unclassifiedCars);
         PassRoles::assign($counter->groupsByCar, $counter->timeline, $input->settings, $counter->ruleApplied);
 

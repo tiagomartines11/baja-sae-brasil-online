@@ -215,12 +215,37 @@ final class CountCarsTest extends EngineTestCase
         $input->settings->fontePrincipalId = 2;
         $input->settings->passagemInicial = $passagemInicial;
 
-        $this->assertEveryCarCountsTheSameOnItsOwn($input, Engine::run($input), $seed);
+        $full = Engine::run($input);
+        $this->assertEveryCarCountsTheSameOnItsOwn($input, $full, $seed);
+        $this->assertEveryAccountAddsUp($full);
 
         $reviewed = SyntheticReviewer::acceptEverySuggestion($input);
         $reassignments = array_filter($input->decisions, fn($decision) => $decision->tipo === Decision::REATRIBUIR);
         $this->assertNotEmpty($reassignments, 'The review must have moved entries between cars.');
         $this->assertEveryCarCountsTheSameOnItsOwn($input, $reviewed, $seed);
+        $this->assertEveryAccountAddsUp($reviewed);
+    }
+
+    /**
+     * The promise of the review screen: for every car and counter, seen +
+     * missed + out of its period + only the reviewer's + waiting = the car's
+     * official passes. (CounterAccountsTest checks what goes where.)
+     */
+    private function assertEveryAccountAddsUp(EngineResult $result): void
+    {
+        foreach ($result->cars as $number => $car) {
+            $official = count($this->officialPasses($result->laps, $number));
+            foreach ($car->contaPorFonte as $source => $account) {
+                $sum = $account['vistas'];
+                foreach (['perdidas', 'fora_do_periodo', 'so_revisor', 'aguardando'] as $kind) {
+                    foreach ($account[$kind] ?? [] as [$first, $last]) {
+                        $sum += $last - $first + 1;
+                    }
+                }
+                $this->assertSame($official, $sum, "Car $number, counter $source: " . json_encode($account));
+                $this->assertSame($car->contagemPorFonte[$source] ?? 0, $account['vistas'] + count($account['nao_oficiais'] ?? []), "Every entry of counter $source for car $number is seen or not official.");
+            }
+        }
     }
 
     /**
@@ -247,7 +272,7 @@ final class CountCarsTest extends EngineTestCase
      * - settings: any publish mode, any primary counter, either pass-zero
      *   rule, a start window of 0, 30 or 90 seconds, either rule for
      *   passes after the finish, several matching windows, agreement
-     *   spreads and minimum-lap fractions;
+     *   spreads, late-entry limits and minimum-lap fractions;
      * - the start corrected to a later time (so more entries fall before
      *   it);
      * - a counter switched off mid-race, or one that never took part;
@@ -268,7 +293,8 @@ final class CountCarsTest extends EngineTestCase
      * together, held or not for the same reason. Matching and the hold rule
      * depend on the car's own entries and on nothing else. And the full
      * run itself gives the same groups when the entries are handed over in
-     * another order: nothing depends on the order of arrival. (A 600-seed
+     * another order: nothing depends on the order of arrival. And for every
+     * car and counter the account adds up to the official passes. (A 600-seed
      * run of this passed when the round was written; the suite keeps
      * forty. See fuzzSeeds() to run more.)
      */
@@ -301,6 +327,7 @@ final class CountCarsTest extends EngineTestCase
 
         $full = Engine::run($input);
         $this->assertEveryCarCountsTheSameOnItsOwn($input, $full, $seed, 0);
+        $this->assertEveryAccountAddsUp($full);
 
         $inAnotherOrder = clone $input;
         $inAnotherOrder->entries = $dice->shuffleArray($input->entries);
@@ -320,9 +347,10 @@ final class CountCarsTest extends EngineTestCase
         $lines = [];
         foreach ($groups as $group) {
             $lines[] = sprintf(
-                'car %d: %s%s%s%s %s',
+                'car %d: %s%s%s%s%s %s',
                 $group->carro,
                 implode('+', $group->entryIds()),
+                $group->atrasados === [] ? '' : ' late ' . implode('+', $group->lateEntryIds()),
                 $group->contado ? ' counted' : '',
                 $group->referencia ? ' reference' : '',
                 $group->dispersa ? ' dispersed' : '',
@@ -344,6 +372,7 @@ final class CountCarsTest extends EngineTestCase
         $settings->janelaMs = [20000, 20000, 8000, 30000][$dice->getInt(0, 3)];
         $settings->dispersaoAlertaMs = [4000, 4000, 1500, 9000][$dice->getInt(0, 3)];
         $settings->fracaoVoltaMinima = [0.5, 0.5, 0.2, 0.9][$dice->getInt(0, 3)];
+        $settings->entradaTardiaMs = [7500, 7500, 0, 15000][$dice->getInt(0, 3)];
     }
 
     private function randomRaceControlAndSources(EngineInput $input, SyntheticRace $race, Randomizer $dice): void
