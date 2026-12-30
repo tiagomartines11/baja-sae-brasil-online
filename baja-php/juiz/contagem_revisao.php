@@ -4,6 +4,7 @@ namespace Baja\Juiz;
 use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Review\Pagina;
 use Baja\Contagem\Review\TrackChange;
+use Baja\Evento\EventLock;
 
 // Review screen. This file is only the shell: everything on it is drawn by
 // the modules in /js/contagem/revisao*.js from what contagem_estado.php answers.
@@ -13,6 +14,7 @@ ContagemAccess::requireController($prova);
 
 $h = [Pagina::class, 'h'];
 $simulationIsOn = Pagina::simulationBanner($prova) !== '';
+$eventHasEnded = EventLock::isLocked((string) $prova->getEventoId());
 $presetIsApplied = Pagina::testPresetBanner($prova) !== '';
 
 // /js/ is cached for 30 days. The entry module gets a version in its URL,
@@ -42,6 +44,7 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
       data-prova="<?= $h($prova->getProvaId()) ?>"
       data-csrf="<?= $h(Pagina::csrfToken($prova)) ?>"
       data-usuario="<?= $h(Pagina::username()) ?>">
+<?= \Baja\Evento\TestMark::band() ?>
 
 <?php // Phone only. One line of fixed height; a tap opens #situacao, which has everything that does not fit in it. ?>
 <button type="button" class="revisao-tira" id="tira" aria-expanded="false" aria-controls="situacao">
@@ -54,6 +57,8 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
 <div class="revisao-situacao" id="situacao">
 <?= Pagina::navigation($prova, 'Revisão') ?>
 
+<?php // While the event is over; kept in step with the server, as an event may be reopened. ?>
+<p class="contagem-aviso<?= $eventHasEnded ? '' : ' oculto' ?>" id="faixa-evento-terminado" role="status"><?= $h(Pagina::ENDED_EVENT_NOTICE) ?></p>
 <?php // Permanent while the prova accepts simulated entries; the script keeps it in step with the setting. ?>
 <p class="contagem-simulacao<?= $simulationIsOn ? '' : ' oculto' ?>" id="faixa-simulacao" role="alert">
     <strong>SIMULAÇÃO</strong> Esta prova aceita passagens simuladas. Desligue "Permitir simulação" em Fontes e configurações antes da corrida de verdade.

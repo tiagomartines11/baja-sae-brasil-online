@@ -21,6 +21,7 @@ Authorization::require(Permission::TIMER_MANAGE, Authorization::currentEvent());
 // one): no act runs without the form's token, which also refuses a GET link
 // carrying one (Baja\Auth\Csrf).
 if (isset($_REQUEST['act'])) Csrf::enforce();
+EndedEvent::refuse(isset($_REQUEST['act']));
 
 $currentEventId = EventoQuery::getCurrentEvent()->getEventoId();
 $username = Session::getCurrentUser()->getUsername();
@@ -144,6 +145,7 @@ $sons = Timer::availableSounds();
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
 
 Template::printHeader("Timer", false);
+echo EndedEvent::hideButtons();
 
 ?>
 

@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Timer as BaseTimer;
 
 /**
@@ -15,6 +16,8 @@ use Baja\Model\Base\Timer as BaseTimer;
  */
 class Timer extends BaseTimer
 {
+    use HeldByItsEvent;
+
     /** Entries kept in the log column; older ones are dropped. */
     const LOG_MAX = 500;
 

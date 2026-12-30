@@ -76,7 +76,7 @@ final class ListasFormacao
     {
         if (!isset($this->lidas['escolas'])) {
             $lista = [];
-            foreach ($this->banco->linhas('SELECT q.escola, q.escola_curto, COUNT(*) AS vezes, MAX(e.ano) AS ano FROM equipe q JOIN evento e USING (evento_id) GROUP BY q.escola, q.escola_curto ORDER BY ano DESC, vezes DESC, q.escola') as $e) {
+            foreach ($this->banco->linhas('SELECT q.escola, q.escola_curto, COUNT(*) AS vezes, MAX(e.ano) AS ano FROM equipe q JOIN evento e USING (evento_id) WHERE e.teste = 0 GROUP BY q.escola, q.escola_curto ORDER BY ano DESC, vezes DESC, q.escola') as $e) {
                 $nome = Entrada::linha($e['escola'], 'escola', 1000);
                 $chave = Busca::chave((string) $nome);
                 if (preg_match('/\p{L}{2}/u', $chave) !== 1) {

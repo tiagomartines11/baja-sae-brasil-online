@@ -83,7 +83,10 @@ final class SitePrograma
         return $this->programas ??= [$this->id, ...$this->resolver->descendantsOf($this->id)];
     }
 
-    /** The events of this site, listed or not, to filter and order further. */
+    /**
+     * The events of this site, listed or not, to filter and order further.
+     * Test events too: a list that the public reads leaves them out itself.
+     */
     public function eventos(): EventoQuery
     {
         return EventoQuery::create()->filterByProgramaId($this->programas(), Criteria::IN);
@@ -103,24 +106,26 @@ final class SitePrograma
     /**
      * The event to open when the address names none: the one marked "Evento
      * padrão site?" (evento.em_andamento), else the newest listed Nacional.
-     * Null when there is neither.
+     * Null when there is neither. Never a test event.
      */
     public function eventoPadrao(): ?Evento
     {
-        return $this->eventos()->filterByEmAndamento(true)->orderByAno('desc')->orderByTipo('asc')->findOne()
-            ?? $this->eventos()->filterByAtivo(true)->filterByTipo(EventoTableMap::COL_TIPO_NACIONAL)->orderByAno('desc')->findOne();
+        return $this->eventos()->filterByTeste(false)->filterByEmAndamento(true)->orderByAno('desc')->orderByTipo('asc')->findOne()
+            ?? $this->eventos()->filterByTeste(false)->filterByAtivo(true)->filterByTipo(EventoTableMap::COL_TIPO_NACIONAL)->orderByAno('desc')->findOne();
     }
 
     /**
      * eventoPadrao() among the events somebody may open: this site's marked
      * one, else its newest. When none of them is this site's (a Fórmula judge
-     * in Baja's app), the same rule over all of them.
+     * in Baja's app), the same rule over all of them. A test event only when
+     * they may open nothing else.
      *
      * @param list<Evento> $eventos newest first
      */
     public function preferidoEntre(array $eventos): ?Evento
     {
-        $candidatos = array_values(array_filter($eventos, $this->inclui(...))) ?: $eventos;
+        $reais = array_values(array_filter($eventos, static fn(Evento $evento): bool => !$evento->isTeste())) ?: $eventos;
+        $candidatos = array_values(array_filter($reais, $this->inclui(...))) ?: $reais;
         foreach ($candidatos as $evento) {
             if ($evento->getEmAndamento()) {
                 return $evento;

@@ -7,6 +7,9 @@ use Baja\Certificado\Insercao\Csrf;
 use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Engine\Settings;
 use Baja\Contagem\Service\ContagemService;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
+use Baja\Juiz\EndedEvent;
 use Baja\Juiz\Template;
 use Baja\Model\Prova;
 use Baja\Session;
@@ -82,6 +85,33 @@ final class Pagina
             http_response_code(403);
             die('Sua sessão expirou ou o formulário é inválido. Volte, recarregue a página e tente de novo.');
         }
+    }
+
+    /**
+     * First line of every action. In an ended event nothing is changed, and
+     * asking before anything is done means that no action of several steps
+     * stops half way. (Whoever writes asks again, in the transaction.)
+     *
+     * @throws EventLocked
+     */
+    public static function requireOpenEvent(Prova $prova): void
+    {
+        if (EventLock::isLocked((string) $prova->getEventoId())) {
+            throw new EventLocked((string) $prova->getEventoId());
+        }
+    }
+
+    /**
+     * What a page says when an action was refused because the event has
+     * ended. Any other error is thrown on, as if it had not been caught.
+     */
+    public static function endedEventMessage(\Throwable $error): string
+    {
+        $ended = EventLocked::in($error);
+        if ($ended === null) {
+            throw $error;
+        }
+        return $ended->getMessage();
     }
 
     /** Same check for the JSON endpoints, which carry the token in a header. */
@@ -196,13 +226,24 @@ final class Pagina
         return '<link rel="stylesheet" href="/' . $path . '?v=' . self::assetVersion($path) . '">';
     }
 
+    /** Said on every controller page of an ended event. */
+    public const ENDED_EVENT_NOTICE = 'Este evento terminou. A contagem pode ser consultada e exportada, mas nada mais pode ser '
+        . 'alterado aqui. Para corrigir alguma coisa, peça a quem administra o evento para reabri-lo.';
+
+    /** Set by printHeader(), for printFooter(). */
+    private static bool $eventHasEnded = false;
+
     /** Standard juiz header plus the lap counting style sheet and navigation. */
     public static function printHeader(Prova $prova, string $title): void
     {
-        Template::printHeader($title . ' - ' . $prova->getNome(), false);
+        Template::printHeader($title . ' - ' . $prova->getNome(), false, true, false);
         echo self::stylesheetTag();
         echo '<div class="contagem-pagina">';
         echo self::navigation($prova, $title);
+        self::$eventHasEnded = EventLock::isLocked((string) $prova->getEventoId());
+        if (self::$eventHasEnded) {
+            echo '<p class="contagem-aviso" role="status">' . self::h(self::ENDED_EVENT_NOTICE) . '</p>' . EndedEvent::hideButtons();
+        }
         echo self::simulationBanner($prova);
         echo self::testPresetBanner($prova);
     }
@@ -269,6 +310,11 @@ final class Pagina
     public static function printFooter(): void
     {
         echo '</div>';
+        if (self::$eventHasEnded) {
+            // What the forms hold stays readable. The server refuses them anyway.
+            echo '<script>document.querySelectorAll(\'.contagem-pagina form[method="POST" i]\').forEach(function (form) {'
+                . ' [].forEach.call(form.elements, function (control) { control.disabled = true; }); });</script>';
+        }
         Template::printFooter();
     }
 

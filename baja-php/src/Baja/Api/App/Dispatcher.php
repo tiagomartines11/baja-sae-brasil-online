@@ -10,6 +10,7 @@ use Baja\Api\Resultados\Endpoint as ResultadosEndpoint;
 use Baja\Api\Resultados\Query;
 use Baja\Auth\PhpbbSessionShim;
 use Baja\Auth\SessionStoreException;
+use Baja\Evento\EventLocked;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -100,6 +101,10 @@ final class Dispatcher
             $unavailable = new ApiError(503, ApiError::UNAVAILABLE, 'O servidor está indisponível. Tente de novo em instantes.');
             return new Answer(503, $unavailable->body());
         } catch (\Throwable $error) {
+            if (EventLocked::in($error) !== null) {
+                $ended = ApiError::eventFinished();
+                return new Answer($ended->status, $ended->body());
+            }
             ApiLogger::error('App API failed', $error);
             return self::internalError();
         } finally {

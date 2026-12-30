@@ -179,6 +179,7 @@ final class OfflineShell
     <script type="module" src="<?= htmlspecialchars(self::versioned(self::SCRIPT_FOLDER . '/' . $entryModule)) ?>"></script>
 </head>
 <body>
+<?= \Baja\Evento\TestMark::band() ?>
         <?php
     }
 
@@ -221,7 +222,7 @@ final class OfflineShell
 </header>
 <section id="turno-encerrado" class="turno-encerrado" role="status" hidden>
     <h2>Turno encerrado</h2>
-    <p>Este aparelho avisou que parou de contar e não está mais enviando nada.
+    <p id="turno-encerrado-texto">Este aparelho avisou que parou de contar e não está mais enviando nada.
        Tudo o que você registrou continua guardado aqui.</p>
     <button type="button" id="btn-retomar-turno" class="botao-registrar">Retomar contagem</button>
 </section>

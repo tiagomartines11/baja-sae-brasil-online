@@ -61,6 +61,11 @@
     <column name="local" phpName="Local" type="VARCHAR" size="120"/>
     <column name="em_andamento" phpName="EmAndamento" type="BOOLEAN" required="true" default="false"/>
     <column name="carga_horaria" phpName="CargaHoraria" type="integer" required="false" size="4"/>
+    <!-- An event for trying things out (BAJAAPP-160): never in a public list,
+         menu, team page or notification, and the only kind that can be
+         deleted on the screen. Chosen when the event is created; the class
+         Evento refuses to change it later. -->
+    <column name="teste" phpName="Teste" type="BOOLEAN" required="true" default="false"/>
     <!-- The competition program this event belongs to (BAJA, AERO, ...).
          Stored, never worked out from the event code: see programa below. -->
     <column name="programa_id" phpName="ProgramaId" type="VARCHAR" size="16" required="true"/>
@@ -243,14 +248,15 @@
     <column name="historico_id" phpName="HistoricoId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
     <!-- prova, resultado or menu, and its id ("" for the menu). Or links: those of
-         the event's page, evento_link, with "". -->
+         the event's page, evento_link, with "". Or evento: the event itself, with "". -->
     <column name="tipo" phpName="Tipo" type="VARCHAR" size="10" required="true"/>
     <column name="config_id" phpName="ConfigId" type="VARCHAR" size="8" required="true" defaultValue=""/>
-    <!-- criar, copiar, salvar or restaurar. Of the links also importar and conferir. -->
+    <!-- criar, copiar, salvar or restaurar. Of the links also importar and conferir. Of the event
+         only reabrir: it had ended and was opened again (Baja\Evento\EventEnding). -->
     <column name="acao" phpName="Acao" type="VARCHAR" size="10" required="true"/>
     <column name="user" phpName="User" type="VARCHAR" size="255" sqlType="varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" required="true"/>
     <column name="quando" phpName="Quando" type="TIMESTAMP" sqlType="datetime" required="true" defaultExpr="CURRENT_TIMESTAMP"/>
-    <!-- Why a finished event was changed. -->
+    <!-- Why a finished event was changed, or opened again. -->
     <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" sqlType="varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"/>
     <!-- What it was copied from ("25BR_END"), or which backup was put back. -->
     <column name="origem" phpName="Origem" type="VARCHAR" size="60" sqlType="varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"/>

@@ -2,6 +2,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import type { EventCars } from '#lib/api/appClient.ts';
+	import EventEnded from '#lib/components/EventEnded.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { askBeforeLosing } from '#lib/screens/configurar/unsaved.ts';
 	import FormField from '#lib/screens/equipes/FormField.svelte';
 	import type { Loaded } from '#lib/screens/equipes/loaded.svelte.ts';
@@ -10,7 +12,6 @@
 	import CarFields from './CarFields.svelte';
 	import { carForm, EMPTY, HIGHEST_NUMBER, newCar, refilled, startOf } from './cars.ts';
 	import { carsAddress } from './place.ts';
-	import ReasonField from './ReasonField.svelte';
 	import TeamChooser from './TeamChooser.svelte';
 
 	let { event, page, list }: { event: string; page: EventCars; list: Loaded<EventCars> } = $props();
@@ -18,7 +19,6 @@
 	let form = $state(carForm(EMPTY));
 	/** What the last choice of a team filled in. */
 	let start = $state.raw<Parameters<typeof carForm>[0]>(EMPTY);
-	let reason = $state('');
 	const saving = new Saving();
 	const id = $props.id();
 
@@ -47,34 +47,38 @@
 
 	async function save(submit: SubmitEvent) {
 		submit.preventDefault();
-		if ((await saving.send('POST', `/cars?evt=${event}`, { cars: [newCar(form)], reason: reason.trim() || null })) === null) return;
+		if ((await saving.send('POST', `/cars?evt=${event}`, { cars: [newCar(form)] })) === null) return;
 		isSaved = true;
 		await goto(carsAddress(event));
 	}
 </script>
 
 <h1>Novo carro</h1>
-<form onsubmit={save} aria-label="Carro">
-	<TeamChooser
-		{page}
-		{form}
-		title="Equipe do carro novo"
-		wrong={wrong.team_id}
-		onchoose={choose}
-		oncreate={(team) => {
-			created = team;
-			list.again();
-		}}
-	/>
-	<p class="from">{start.team_id !== null && 'event' in start && start.event ? `Preenchido com o carro da equipe em ${start.event}. Confira e mude o que precisar.` : ''}</p>
-	<FormField id="{id}-number" label="Número" help="De 1 a {HIGHEST_NUMBER}. Não muda depois." wrong={taken ?? wrong.number}>
-		<input id="{id}-number" type="number" bind:value={form.number} min="1" max={HIGHEST_NUMBER} aria-describedby="{id}-number-about" />
-	</FormField>
-	<CarFields bind:form storedState={null} {wrong} />
-	<label class="check"><input type="checkbox" bind:checked={form.present} /> Presente</label>
-	{#if page.event.finished}<ReasonField bind:reason wrong={wrong.reason} />{/if}
-	<SaveBar {saving} canSave={taken === undefined} />
-</form>
+<TestMark event={page.event} />
+{#if page.event.finished}
+	<EventEnded />
+{:else}
+	<form onsubmit={save} aria-label="Carro">
+		<TeamChooser
+			{page}
+			{form}
+			title="Equipe do carro novo"
+			wrong={wrong.team_id}
+			onchoose={choose}
+			oncreate={(team) => {
+				created = team;
+				list.again();
+			}}
+		/>
+		<p class="from">{start.team_id !== null && 'event' in start && start.event ? `Preenchido com o carro da equipe em ${start.event}. Confira e mude o que precisar.` : ''}</p>
+		<FormField id="{id}-number" label="Número" help="De 1 a {HIGHEST_NUMBER}. Não muda depois." wrong={taken ?? wrong.number}>
+			<input id="{id}-number" type="number" bind:value={form.number} min="1" max={HIGHEST_NUMBER} aria-describedby="{id}-number-about" />
+		</FormField>
+		<CarFields bind:form storedState={null} {wrong} />
+		<label class="check"><input type="checkbox" bind:checked={form.present} /> Presente</label>
+		<SaveBar {saving} canSave={taken === undefined} />
+	</form>
+{/if}
 
 <style>
 	h1 {

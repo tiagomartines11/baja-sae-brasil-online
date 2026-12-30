@@ -5,6 +5,8 @@ namespace Baja\Notas;
 
 use Baja\Contagem\Review\ManualScoreFields;
 use Baja\Contagem\Service\LockBusy;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Juiz\EntryValidator;
 use Baja\Model\EquipeQuery;
 use Baja\Model\JSON\Field;
@@ -257,14 +259,17 @@ final class ScoreSaver
     private function attempt(bool $clearing, ?int $car, array $post, callable $step): SaveOutcome
     {
         $save = fn(): array => ScoreRows::step(function () use ($step, $car): array {
-            if ($this->sendId === null || $car === null) {
-                return $step();
-            }
-            $answered = SentSaves::answered($this->sendId, $this->user, $this->eventId, $this->provaId, $car);
+            $answered = $this->sendId === null || $car === null ? null
+                : SentSaves::answered($this->sendId, $this->user, $this->eventId, $this->provaId, $car);
             if ($answered !== null) {
-                return [$answered, []];
+                return [$answered, []];  // stored before the event ended: the phone may forget it
             }
+            // First of all, so that even "nothing to change" is said only of an event still open.
+            EventLock::hold($this->eventId);
             $result = $step();
+            if ($this->sendId === null || $car === null) {
+                return $result;
+            }
             if (!$result[0]->wasRefused()) {
                 SentSaves::remember($this->sendId, $this->user, $this->eventId, $this->provaId, $car, $result[0]);
             }
@@ -274,6 +279,9 @@ final class ScoreSaver
             return ManualScoreFields::isLapsProva($this->prova)
                 ? ManualScoreFields::underCountLock($this->prova, $save)
                 : $save()[0];
+        } catch (EventLocked) {
+            $this->logNotSaved($clearing, $car, $post, 'o evento terminou');
+            return SaveOutcome::eventEnded($clearing);
         } catch (LockBusy) {
             $this->logNotSaved($clearing, $car, $post, 'a contagem de voltas estava ocupada, e a tela desistiu de esperar');
             return SaveOutcome::busy($clearing);

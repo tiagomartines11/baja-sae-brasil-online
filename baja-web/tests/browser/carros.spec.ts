@@ -182,20 +182,17 @@ test('a team that is not in the registry yet', async ({ page }, info) => {
 	await expect(row(page, team)).toContainText('50');
 });
 
-test('a finished event asks why', async ({ page }, info) => {
+test('in a finished event only the team can change', async ({ page }, info) => {
 	const evt = event(info, 'F');
 	await logIn(page, manager(info));
 	await page.goto(`/gestao/carros?evt=${evt}`);
-	await expect(page.getByText('O evento terminou')).toBeVisible();
+	await expect(page.getByText('Este evento terminou: nada mais pode ser alterado nele')).toBeVisible();
 	await expect(page.getByRole('checkbox')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Do Passado' }).click();
-	await page.getByLabel('Presente').uncheck();
-	await save(page);
-	await expect(page.getByText('Este evento terminou. Diga por que está mudando.')).toBeVisible();
-	await page.getByLabel('Motivo').fill('Não veio');
-	await save(page);
-	await expect(page.getByText('Carro salvo.')).toBeVisible();
-	await expect(page.getByText('Motivo: Não veio')).toBeVisible();
+	await expect(page.getByText('Só a equipe permanente do carro ainda pode mudar.')).toBeVisible();
+	await expect(page.getByLabel('Nome no evento')).not.toBeEditable();
+	await expect(page.getByLabel('Presente')).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Escolher a equipe' })).toBeEnabled();
 });
 
 test('nobody else gets in', async ({ page }, info) => {

@@ -27,7 +27,8 @@
 		nameError,
 		preview,
 		ask,
-		onlive
+		onlive,
+		isLocked = false
 	}: {
 		event: string;
 		kind: Kind;
@@ -48,6 +49,8 @@
 		preview: Preview | null;
 		ask: Ask;
 		onlive: (problems: Problem[], text: string) => void;
+		/** Only to read. A prova then shows its text, without the forms that change it. */
+		isLocked?: boolean;
 	} = $props();
 
 	let editor = $state<JsonEditor>();
@@ -88,7 +91,7 @@
 	<div class="fields">
 		<div>
 			<label for="{id}-name">Nome</label>
-			<input id="{id}-name" type="text" maxlength="45" bind:value={name} aria-describedby="{id}-name-error" aria-invalid={nameError !== ''} autocomplete="off" />
+			<input id="{id}-name" type="text" maxlength="45" readonly={isLocked} bind:value={name} aria-describedby="{id}-name-error" aria-invalid={nameError !== ''} autocomplete="off" />
 			<p class="error" id="{id}-name-error">{nameError}</p>
 		</div>
 		{#if kind === 'resultado'}
@@ -96,14 +99,14 @@
 				<legend>Provas que ele lê</legend>
 				<div class="provas">
 					{#each choices as prova (prova.id)}
-						<label><input type="checkbox" checked={provas.includes(prova.id)} onchange={(event) => tick(prova.id, event.currentTarget.checked)} /> {prova.label}</label>
+						<label><input type="checkbox" checked={provas.includes(prova.id)} disabled={isLocked} onchange={(event) => tick(prova.id, event.currentTarget.checked)} /> {prova.label}</label>
 					{/each}
 				</div>
 			</fieldset>
 		{/if}
 	</div>
 {/if}
-{#if kind === 'prova'}
+{#if kind === 'prova' && !isLocked}
 	<ProvaEditor
 		bind:this={provaEditor}
 		bind:text
@@ -118,7 +121,7 @@
 	/>
 {:else}
 	<div class="work">
-		<div class="text"><JsonEditor bind:this={editor} bind:text problems={problems ?? []} describedBy="{id}-summary" /></div>
+		<div class="text"><JsonEditor bind:this={editor} bind:text {isLocked} problems={problems ?? []} describedBy="{id}-summary" /></div>
 		<div class="found"><Problems {problems} {note} summaryId="{id}-summary" online={goToLine} /></div>
 	</div>
 {/if}

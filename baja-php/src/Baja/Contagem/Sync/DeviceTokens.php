@@ -5,6 +5,7 @@ namespace Baja\Contagem\Sync;
 
 use Baja\Contagem\Engine\Data\Source;
 use Baja\Contagem\Service\Clock;
+use Baja\Evento\EventLock;
 use Baja\Model\ContagemDispositivo;
 use Baja\Model\ContagemDispositivoQuery;
 use Baja\Model\ContagemFonte;
@@ -60,7 +61,7 @@ final class DeviceTokens
      * query of the whole feature. Revoked devices are returned too; the
      * caller decides what to answer.
      *
-     * @return array{dispositivo_id: int, fonte_id: int, usuario: ?string, revogado_em_ms: ?int, sincronizado_ate_ms: ?int, fonte_nome: string, fonte_tipo: string, evento_id: string, prova_id: string}|null
+     * @return array{dispositivo_id: int, fonte_id: int, usuario: ?string, revogado_em_ms: ?int, sincronizado_ate_ms: ?int, fonte_nome: string, fonte_tipo: string, evento_id: string, prova_id: string, evento_finalizado: bool}|null
      */
     public static function describeByToken(string $plainToken): ?array
     {
@@ -69,9 +70,10 @@ final class DeviceTokens
         }
         $statement = Propel::getWriteConnection('resultados')->prepare(
             'SELECT d.dispositivo_id, d.fonte_id, d.usuario, d.revogado_em_ms, d.sincronizado_ate_ms,
-                    f.nome AS fonte_nome, f.tipo AS fonte_tipo, f.evento_id, f.prova_id
+                    f.nome AS fonte_nome, f.tipo AS fonte_tipo, f.evento_id, f.prova_id, e.finalizado
                FROM contagem_dispositivo d
                JOIN contagem_fonte f ON f.fonte_id = d.fonte_id
+               JOIN evento e ON e.evento_id = f.evento_id
               WHERE d.token_hash = ?'
         );
         $statement->execute([self::hash($plainToken)]);
@@ -90,6 +92,7 @@ final class DeviceTokens
             'fonte_tipo' => (string) $row['fonte_tipo'],
             'evento_id' => (string) $row['evento_id'],
             'prova_id' => (string) $row['prova_id'],
+            'evento_finalizado' => (bool) $row['finalizado'],
         ];
     }
 
@@ -123,6 +126,7 @@ final class DeviceTokens
      */
     public static function revokeForUserOnSource(ContagemFonte $fonte, string $usuario): int
     {
+        EventLock::hold((string) $fonte->getEventoId());
         $statement = Propel::getWriteConnection('resultados')->prepare(
             'UPDATE contagem_dispositivo
                 SET revogado_em_ms = :agora
@@ -174,6 +178,7 @@ final class DeviceTokens
      */
     public static function release(ContagemFonte $fonte, string $usuario): void
     {
+        EventLock::hold((string) $fonte->getEventoId());
         $nowMs = Clock::nowMs();
         $connection = Propel::getWriteConnection('resultados');
         $update = $connection->prepare(

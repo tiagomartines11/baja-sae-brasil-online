@@ -29,7 +29,10 @@ declare(strict_types=1);
  * 15RB (phone) and 15RC (computer) are like the first ones, for the test of
  * what each counter saw of each car.
  *
- * The invented logins revisao1 to revisao12 review one event each; the
+ * 15RD (phone) and 15RE (computer) go on, until their test
+ * (evento-terminado.spec.ts) ends the event and opens it again.
+ *
+ * The invented logins revisao1 to revisao14 review one event each; the
  * password is that of everybody in the development database.
  *
  * Prints one line of JSON: event => the tokens of its three counters' phones.
@@ -60,7 +63,7 @@ foreach (['Pos', 'EquipeNum', 'Equipe'] as $constant) {
 }
 
 const PROVA = 'LAP';
-const EVENTS = 12;
+const EVENTS = 14;
 /** These have ended. */
 const ENDED_EVENTS = [7, 8];
 /** These have no pass yet. */

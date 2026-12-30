@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Juiz;
 
+use Baja\Evento\EventLocked;
 use Baja\Model\JSON\Field;
 use Baja\Notas\Conflict;
 use Baja\Notas\SaveOutcome;
@@ -34,6 +35,7 @@ final class RefusedSave
         $text = match ($outcome->status) {
             SaveOutcome::INVALID => 'Nada foi salvo. Corrija e salve de novo:' . self::list($outcome->errors),
             SaveOutcome::CONFLICT => Html::e($nothing . ' ' . self::whatHappened($outcome->conflict)) . self::differences($outcome, $fields),
+            SaveOutcome::EVENT_ENDED => Html::e($nothing . ' ' . EventLocked::MESSAGE . ($outcome->clearing ? '' : ' O que você digitou está abaixo.')),
             SaveOutcome::BUSY => Html::e($nothing . ' A contagem de voltas está ocupada com outra operação. O que você digitou está abaixo: tente de novo.'),
             default => 'Erro no servidor: a nota pode não ter sido salva. O que você digitou está abaixo: tente de novo.',
         };

@@ -185,24 +185,17 @@ test('a save on the old page is noticed', async ({ page }, info) => {
 	await expect(page.getByLabel('Nome', { exact: true })).toHaveValue('Pela página antiga');
 });
 
-test('a finished event asks why, each time', async ({ page }, info) => {
+test('a finished event is only read', async ({ page }, info) => {
 	await logIn(page, admin(info, 2));
-	await page.goto(address('resultado', `14SU_${info.project.name === 'celular' ? 'A01' : 'A02'}`, '14SU'));
-	await expect(page.locator('.notice')).toContainText('Este evento está finalizado');
-	await page.getByLabel('Nome', { exact: true }).fill('Resultado corrigido');
-	await check(page).click();
-	await dialog(page).getByRole('button', { name: 'Salvar' }).click();
-	await expect(dialog(page)).toContainText('Escreva o motivo para salvar.');
-	await expect(dialog(page).getByLabel('Por que mudar um evento finalizado?')).toBeFocused();
-	await dialog(page).getByLabel('Por que mudar um evento finalizado?').fill('O nome estava errado');
-	await saveInReview(page);
-
-	await page.getByRole('button', { name: 'Histórico' }).click();
-	await expect(dialog(page)).toContainText('Motivo: O nome estava errado');
-	await page.keyboard.press('Escape');
-	await page.getByLabel('Nome', { exact: true }).fill('Outra vez');
-	await check(page).click();
-	await expect(dialog(page).getByLabel('Por que mudar um evento finalizado?')).toHaveValue('');
+	await page.goto(address('resultado', '14SU_A01', '14SU'));
+	await expect(page.getByText('Este evento terminou: nada mais pode ser alterado nele')).toBeVisible();
+	await expect(page.getByLabel('Nome', { exact: true })).not.toBeEditable();
+	await expect(check(page)).toHaveCount(0);
+	await page.goto(address('prova', 'A01', '14SU'));
+	await expect(text(page)).toHaveValue(/Tempo \[s\]/);
+	await expect(text(page)).not.toBeEditable();
+	await page.getByRole('button', { name: 'Backups' }).click();
+	await expect(dialog(page).getByRole('button', { name: 'Guardar' })).toHaveCount(0);
 });
 
 test('backups: one with a name, and going back to a version', async ({ page }, info) => {

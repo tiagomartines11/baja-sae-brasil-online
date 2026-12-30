@@ -11,6 +11,7 @@
 import { CONEXAO } from './sync-queue.js';
 import { ARMAZENAMENTO } from './storage-open.js';
 import { TEXTO_BLOQUEIO } from './access.js';
+import { MOTIVO } from './device-token.js';
 
 const TEXTO_REVOGADO = 'Este aparelho foi desconectado desta contagem e não está enviando. '
     + 'Tudo o que você registrou continua guardado aqui. Toque em “Exportar meus dados” '
@@ -64,10 +65,40 @@ const TEXTO_ARMAZENAMENTO = {
     [ARMAZENAMENTO.NAO_ABRIU]: TEXTO_DISCO_NAO_ABRIU,
 };
 
+/** The server said the event has ended, to an upload or to the request for a token. */
+function eventHasEnded(state, problems) {
+    return state.eventoFinalizado === true || problems.tokenProblem === MOTIVO.EVENTO_FINALIZADO;
+}
+
+/**
+ * The first sentences are what the closed banner shows: whether anything is
+ * missing on the server comes right after "O evento terminou".
+ */
+function describeEndedEvent(state, armazenamento) {
+    const waiting = state.pendentes;
+    const onDisk = armazenamento === ARMAZENAMENTO.DISCO;
+    if (waiting === 0) {
+        // "Everything" is only said when this page can know it.
+        const everythingWasSent = onDisk && (state.recusados || []).length === 0;
+        return 'O evento terminou. ' + (everythingWasSent
+            ? 'Tudo o que foi registrado neste aparelho já foi enviado.'
+            : 'Esta página não tem nada esperando envio.');
+    }
+    const one = waiting === 1;
+    return 'O evento terminou. '
+        + (one ? '1 registro deste aparelho NÃO foi enviado. ' : waiting + ' registros deste aparelho NÃO foram enviados. ')
+        + (one ? 'Ele continua guardado ' : 'Eles continuam guardados ') + (onDisk ? 'aqui' : 'só nesta página')
+        + (one ? ' e vai sozinho' : ' e vão sozinhos') + ' se o evento for reaberto ou se uma correção for aberta. '
+        + (onDisk
+            ? 'Deixe esta página aberta e não limpe os dados do navegador. '
+            : 'NÃO recarregue nem feche esta página. ')
+        + 'Avise o responsável pela prova.';
+}
+
 /**
  * @param {object}  state    SyncQueue.getState()
  * @param {object}  problems
- * @param {?string} problems.tokenProblem  'sem_permissao' | 'dispositivo_revogado' | 'sem_sessao' | 'sem_rede' | null
+ * @param {?string} problems.tokenProblem  device-token.js MOTIVO.* or null
  * @param {string}  problems.armazenamento one of ARMAZENAMENTO.*
  * @param {?string} [problems.bloqueio]   access.js BLOQUEIO.* while nothing new may be recorded
  * @returns {{avisos: string[], tipos: string[], oferecerNovaTentativa: boolean}}
@@ -92,6 +123,13 @@ export function describeBanner(state, problems) {
     if (storageWarning !== null) {
         avisos.push(storageWarning);
         tipos.push('armazenamento:' + problems.armazenamento);
+    }
+
+    // Not on a device that was shut out: there the queue does not go up by
+    // itself when the event is reopened, and the text below says what to do.
+    if (eventHasEnded(state, problems) && state.conexao !== CONEXAO.REVOGADO) {
+        avisos.push(describeEndedEvent(state, problems.armazenamento));
+        tipos.push(state.pendentes > 0 ? 'evento_finalizado:pendentes' : 'evento_finalizado');
     }
 
     let uploadWarning = null;
@@ -133,6 +171,9 @@ export function describeConnection(state, problems) {
     if (state.turnoEncerrado) {
         return 'Turno encerrado';
     }
+    if (state.conexao === CONEXAO.CONECTANDO && eventHasEnded(state, problems)) {
+        return 'Evento terminou';
+    }
     if (state.conexao === CONEXAO.CONECTANDO && problems.armazenamento !== ARMAZENAMENTO.DISCO) {
         // A memory-only page does not call the server until there is
         // something to send; "Conectando…" would never go away.
@@ -144,6 +185,7 @@ export function describeConnection(state, problems) {
         [CONEXAO.OFFLINE]: 'Sem conexão',
         [CONEXAO.REVOGADO]: 'Envio bloqueado',
         [CONEXAO.SEM_PERMISSAO]: 'Sem permissão',
+        [CONEXAO.EVENTO_FINALIZADO]: 'Evento terminou',
     }[state.conexao];
 }
 

@@ -58,6 +58,7 @@
 
 	async function add(event: SubmitEvent) {
 		event.preventDefault();
+		if (model.hasEnded) return;
 		hasLeftCar = true;
 		const isFormRight = form.check();
 		if (!car) {
@@ -205,7 +206,7 @@
 	});
 </script>
 
-<form class="entry-form" onsubmit={add} novalidate>
+<form class="entry-form" onsubmit={add} novalidate hidden={model.hasEnded}>
 	<div class="car">
 		<label for="rolling-car">Carro</label>
 		<input
@@ -257,9 +258,9 @@
 					<span class="values" title={valuesText(row.values)}>{valuesText(row.values)}</span>
 					<span class="about">{row.at}{#if row.tag !== ''}<b class:alarm={row.tag === 'precisa de você'}>{row.tag}</b>{/if}</span>
 					<span class="buttons">
-						{#if row.save?.status === 'attention'}
+						{#if row.save?.status === 'attention' && !model.hasEnded}
 							<button type="button" class="button" onclick={() => solve(row.save!)}>Resolver</button>
-						{:else if row.entry && !row.isBusy}
+						{:else if row.entry && !row.isBusy && !model.hasEnded}
 							<button type="button" class="button" aria-label="Corrigir o lançamento do carro {row.car}, {valuesText(row.values)}" onclick={() => ask('correct', row.car, row.entry!)}>Corrigir</button>
 							<button type="button" class="button" aria-label="Remover o lançamento do carro {row.car}, {valuesText(row.values)}" onclick={() => ask('remove', row.car, row.entry!)}>Remover</button>
 						{:else if row.save?.action === 'add' && row.save.tries === 0}

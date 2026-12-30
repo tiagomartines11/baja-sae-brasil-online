@@ -5,6 +5,7 @@ namespace Baja\Contagem\Service;
 
 use Baja\Contagem\Engine\Data\EngineResult;
 use Baja\Contagem\Engine\PublishedValues;
+use Baja\Evento\EventLocked;
 use Baja\Model\Prova;
 
 /**
@@ -24,7 +25,7 @@ use Baja\Model\Prova;
  *     from an older picture would take laps away again.
  *
  * IN AN EVENT THAT HAS ENDED (`evento.finalizado`) it writes nothing to the
- * scores. Its results are official, and a recalculation can happen there
+ * scores nor to the laps. Its results are official, and a recalculation can happen there
  * without anybody asking for one: somebody opens the review page after a new
  * version was installed, or after Redis was restarted. A new version must
  * never change a past result. What differs is shown to the reviewer instead
@@ -63,9 +64,11 @@ final class FullRunSettlement
      */
     public function settle(EngineResult $result, ?int $changesSeen): void
     {
-        $this->lapStore->updateTimingColumns($result->laps);
-
+        if ($this->service->eventHasEnded()) {
+            return;
+        }
         try {
+            $this->lapStore->updateTimingColumns($result->laps);
             $this->service->withLock(function () use ($result, $changesSeen): void {
                 $this->prova->reload();
                 if ($this->service->eventHasEnded()) {
@@ -98,6 +101,8 @@ final class FullRunSettlement
                 }
                 $this->publishLog->note($publisher->publishBest($bestSecondsByCar, $result->timeline));
             }, ProvaLock::WAIT_FOR_AN_UPLOAD_SECONDS);
+        } catch (EventLocked) {
+            // It ended while this ran. What is stored stays.
         } catch (LockBusy $busy) {
             // Counts as a change, so the next recalculation tries again.
             $this->changes->markChanged();

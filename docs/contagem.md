@@ -578,7 +578,7 @@ made for 360 px and never slides sideways. From top to bottom:
   pages.
 - **The notice**: one line, always there. Connection first, then the answer to
   the last action, an ended event whose published values differ from the
-  count (said shorter here, with what a decision would change), "A pista
+  count (said shorter here), an ended event (nothing can be decided), "A pista
   mudou?", publishing and points, corrected counts, a new pace being
   learned. "+2" means two more behind the ⓘ.
 
@@ -1059,6 +1059,20 @@ period is kept as a period off (`periodos_fora`). To count it after all,
 tick "ao reativar, contar também o que ela enviou enquanto estava
 desativada" when activating it. A source can also be created switched off
 ("criar desativada"), so nothing it sends counts until it is switched on.
+
+**The event has ended and a phone still has passes to send.** Nothing of an
+ended event changes, so the server stores none of them. The phone keeps them,
+shows **Evento terminou** and says how many were NOT sent, and offers them
+again every few seconds. Ask the counter to leave the page open and not to
+clear the browser's data. When whoever administers the event reopens it, or
+opens a correction of it, they go up by themselves, once, with the times they
+were typed at. It works the same for the pit log, after a reload, and on a
+phone that was closed and is opened later. The counter can still record: an
+event may have been ended by mistake in the middle of a race. "Encerrar meu
+turno" ends only when nothing is waiting.
+
+On the controller's pages everything can still be read and exported; every
+button that changes something is off, and the server refuses it too.
 
 **A counter must be removed, or one phone must be stopped.** On
 **Usuários**, "remover" takes the person off the source (or, under Box e
@@ -1853,11 +1867,11 @@ Rules that make this safe:
   (`SnapshotBuilder::FORMATO`), or after Redis was restarted. A new version
   never changes a past result, so `VOLTAS`, `LAST` and `BEST` stay as they
   are, and the review page lists what differs from the count ("não corrigido:
-  o evento já terminou") for as long as it does. What a person does on
-  purpose there still publishes: a decision, a race-control event, a setting
-  or "Republicar tudo" publishes **every** car, so it also carries the
-  listed differences along; an upload publishes `VOLTAS` and `LAST` of its
-  own cars. While the event is on, everything is as described above.
+  o evento já terminou") for as long as it does. Nor does anything a person or
+  a phone does there: a decision, a race-control event, a setting,
+  "Republicar tudo" and an upload are all refused (`Baja\Evento\EventLock`).
+  Once the event is reopened everything is as described above, so the next
+  recalculation publishes the listed differences too.
 - **A slow run can finish late, and must not undo what happened meanwhile.**
   Settings are read again once the lock is held (publishing may have been
   switched off), a snapshot is not stored over one that has seen more
@@ -2204,6 +2218,15 @@ the fueling station.
 The token endpoint (`POST contagem_dispositivo.php`) answers 403
 `{"erro": "dispositivo_revogado"}` to a user whose device on that source was
 revoked, until a controller links them again or presses "liberar".
+
+In an event that has ended the upload endpoint answers **409**
+`{"erro": "evento_finalizado"}` to everything, heartbeats included, and
+changes no row. The answer carries `server_now_ms`, `server_received_ms` and
+`server_sent_ms`, so the phone still sets its clock and gives their time to
+records that were waiting for it. The phone marks nothing as sent or refused
+and offers the same uuids again at every heartbeat; the first 200 clears the
+state. An external system must do the same. A revoked token is still answered
+401. The token endpoint issues no new token there and answers the same 409.
 
 ### Concurrent reviewers
 

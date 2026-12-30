@@ -3,6 +3,7 @@
 namespace Baja\Model;
 
 use Baja\Formula\VariableName;
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Prova as BaseProva;
 use Baja\Model\JSON\Field;
 use Baja\Model\Map\ProvaTableMap;
@@ -27,6 +28,8 @@ use Propel\Runtime\Propel;
  */
 class Prova extends BaseProva
 {
+    use HeldByItsEvent;
+
 
     /**
      * @return object

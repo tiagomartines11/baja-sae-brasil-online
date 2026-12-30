@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Tournament as BaseTournament;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\Tournament as BaseTournament;
  */
 class Tournament extends BaseTournament
 {
-
+    use HeldByItsEvent;
 }

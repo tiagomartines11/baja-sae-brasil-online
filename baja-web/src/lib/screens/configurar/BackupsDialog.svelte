@@ -9,6 +9,7 @@
 		isOpen,
 		backups,
 		typed,
+		isLocked = false,
 		busy,
 		message,
 		onuse,
@@ -19,6 +20,8 @@
 		isOpen: boolean;
 		backups: ConfigPage['backups'];
 		typed: Content;
+		/** The event has ended: they can be read, and not kept or deleted. */
+		isLocked?: boolean;
 		busy: boolean;
 		/** What became of keeping or deleting one. */
 		message: string;
@@ -42,14 +45,16 @@
 </script>
 
 <Dialog {isOpen} wide title="Backups" {onclose}>
-	<form onsubmit={keep}>
-		<label for={id}>Guardar o texto que está no editor com o nome</label>
-		<div class="keep">
-			<input {id} type="text" maxlength="60" bind:value={name} autocomplete="off" />
-			<button type="submit" class="button" aria-disabled={busy || name.trim() === ''}>Guardar</button>
-		</div>
-		<p class="message" role="status">{message}</p>
-	</form>
+	{#if !isLocked}
+		<form onsubmit={keep}>
+			<label for={id}>Guardar o texto que está no editor com o nome</label>
+			<div class="keep">
+				<input {id} type="text" maxlength="60" bind:value={name} autocomplete="off" />
+				<button type="submit" class="button" aria-disabled={busy || name.trim() === ''}>Guardar</button>
+			</div>
+			<p class="message" role="status">{message}</p>
+		</form>
+	{/if}
 	{#if backups.length === 0}<p>Nenhum backup ainda. A cada vez que você salva, a versão anterior fica guardada aqui: as cinco últimas.</p>{/if}
 	<ul>
 		{#each backups as one (one.name)}
@@ -57,8 +62,8 @@
 				<p><strong>{backupName(one.name)}</strong></p>
 				<div class="buttons">
 					<button type="button" class="button" aria-expanded={open === one.name} onclick={() => (open = open === one.name ? null : one.name)}>Comparar com o editor</button>
-					<button type="button" class="button" onclick={() => onuse(one.text, one.name)}>Pôr no editor</button>
-					{#if !one.automatic}
+					<button type="button" class="button" onclick={() => onuse(one.text, one.name)}>{isLocked ? 'Ver o texto' : 'Pôr no editor'}</button>
+					{#if !one.automatic && !isLocked}
 						<button type="button" class="button quiet" onclick={() => !busy && confirm(`Apagar o backup "${one.name}"? Não dá para desfazer.`) && onremove(one.name)}>Apagar</button>
 					{/if}
 				</div>

@@ -42,6 +42,7 @@ $recusa ??= null;
 $versaoAberta = $recusa === null || $recusa->conflict !== null ? $nota->version : ScoreSaver::openedVersion($_POST);
 
 Template::printHeader($prova->getNome(), false);
+echo EndedEvent::hideButtons();
 // theme.blue.css gives every judge page a body of at least 520 px, which on
 // a phone (360 px) only adds sideways scrolling: this form is 250 px wide.
 echo '<style>body { min-width: 0; }</style>';
@@ -121,7 +122,7 @@ $scriptGroups = EntryValidator::entryPasses($fields);
 <tfoot>
 <tr style="border: solid 2px black; height: 60px">
     <th colspan="2">
-        <input type="submit" name="submit" id="submit1" value="Salvar" disabled /> &nbsp&nbsp&nbspOU&nbsp&nbsp&nbsp <input type="submit" name="submit" id="submit2" value="Salvar e Avançar" disabled /></th>
+        <input type="submit" name="submit" id="submit1" value="Salvar" disabled /> <span class="cria-no-evento">&nbsp;&nbsp;&nbsp;OU&nbsp;&nbsp;&nbsp;</span> <input type="submit" name="submit" id="submit2" value="Salvar e Avançar" disabled /></th>
 </tr>
 <tr style="border: solid 2px black; height: 60px">
     <?php if ($isLapsProva) { // laps prova: the lap count in this row is not this page's to delete ?>

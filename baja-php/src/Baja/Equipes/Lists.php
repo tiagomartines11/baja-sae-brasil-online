@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Equipes;
 
-/** What the registry's screens show. Only reads. */
+/** What the registry's screens show. Only reads. The cars of a test event are in none of it. */
 final class Lists
 {
     /**
@@ -27,8 +27,7 @@ final class Lists
             'SELECT t.equipe_permanente_id, t.nome, t.nome_curto, t.campus_id, t.ativo,
                     COUNT(c.equipe_id) AS cars, COUNT(DISTINCT c.evento_id) AS events, MIN(e.ano) AS first_year, MAX(e.ano) AS last_year
              FROM equipe_permanente t
-             LEFT JOIN equipe c ON c.equipe_permanente_id = t.equipe_permanente_id
-             LEFT JOIN evento e ON e.evento_id = c.evento_id
+             LEFT JOIN (equipe c JOIN evento e ON e.evento_id = c.evento_id AND e.teste = 0) ON c.equipe_permanente_id = t.equipe_permanente_id
              WHERE t.programa_id = ?
              GROUP BY t.equipe_permanente_id ORDER BY t.nome, t.equipe_permanente_id',
             [$program]
@@ -114,7 +113,7 @@ final class Lists
             'state' => $row['estado'],
         ], Records::rows(
             "SELECT c.evento_id, c.equipe_id, c.equipe, c.escola, c.cidade, c.estado, e.titulo, e.ano
-             FROM equipe c JOIN evento e ON e.evento_id = c.evento_id WHERE $where
+             FROM equipe c JOIN evento e ON e.evento_id = c.evento_id AND e.teste = 0 WHERE $where
              ORDER BY e.ano DESC, e.data_inicio DESC, e.evento_id DESC, c.equipe_id",
             $values
         ));

@@ -32,6 +32,9 @@ export function homeView(
 	return { kind: 'event', home: { ...home, event: home.event } };
 }
 
+/** An event in a list or a menu. A test event says so. */
+export const eventLabel = ({ title, test }: { title: string; test: boolean }): string => (test ? `${title} (teste)` : title);
+
 /** The events under their years, for the menu. They arrive newest first. */
 export function eventGroups(events: HomeAnswer['events']): ListGroup[] {
 	const groups: ListGroup[] = [];
@@ -39,7 +42,7 @@ export function eventGroups(events: HomeAnswer['events']): ListGroup[] {
 		const title = String(event.year);
 		let group = groups.find((candidate) => candidate.title === title);
 		if (!group) groups.push((group = { title, entries: [] }));
-		group.entries.push({ value: event.id, label: event.title });
+		group.entries.push({ value: event.id, label: eventLabel(event) });
 	}
 	return groups;
 }

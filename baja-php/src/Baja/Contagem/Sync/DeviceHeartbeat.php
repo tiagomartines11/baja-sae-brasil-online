@@ -71,13 +71,16 @@ final class DeviceHeartbeat
         // and move the mark backwards.
         //
         // "AND revogado_em_ms IS NULL": if a controller revoked the device a
-        // moment ago, its row is left exactly as the revocation found it.
+        // moment ago, its row is left exactly as the revocation found it. The
+        // same when the event has just ended (Baja\Evento\EventLock).
         $statement = Propel::getWriteConnection('resultados')->prepare(
-            'UPDATE contagem_dispositivo
-                SET visto_em_ms = GREATEST(COALESCE(visto_em_ms, 0), ?),
-                    sincronizado_ate_ms = IF(? IS NULL, sincronizado_ate_ms, GREATEST(COALESCE(sincronizado_ate_ms, 0), ?)),
-                    fechado_em_ms = ?
-              WHERE dispositivo_id = ? AND revogado_em_ms IS NULL'
+            'UPDATE contagem_dispositivo d
+               JOIN contagem_fonte f ON f.fonte_id = d.fonte_id
+               JOIN evento e ON e.evento_id = f.evento_id
+                SET d.visto_em_ms = GREATEST(COALESCE(d.visto_em_ms, 0), ?),
+                    d.sincronizado_ate_ms = IF(? IS NULL, d.sincronizado_ate_ms, GREATEST(COALESCE(d.sincronizado_ate_ms, 0), ?)),
+                    d.fechado_em_ms = ?
+              WHERE d.dispositivo_id = ? AND d.revogado_em_ms IS NULL AND e.finalizado = 0'
         );
         $statement->execute([
             $this->nowMs,

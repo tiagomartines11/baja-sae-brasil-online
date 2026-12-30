@@ -107,6 +107,16 @@ describe('a refused save', () => {
 		expect(list[0].problem?.message).toBe('Você não tem acesso.');
 		expect(sendAgain(list, 'a')[0]).toMatchObject({ status: 'waiting', problem: null });
 	});
+
+	it('the event has ended: the save stays here with what was typed, and goes again when somebody asks', () => {
+		const ended = 'Este evento terminou: nada mais pode ser alterado nele.';
+		expect(isWorthRetrying(new ApiError(ended, 409, 'event_finished'))).toBe(false);
+		const typed = save('a');
+		const [kept] = afterRefusal(listOf(typed), 'a', ended);
+		expect(kept).toMatchObject({ status: 'attention', problem: { message: ended } });
+		expect(kept.values).toEqual(typed.values);
+		expect(sendAgain([kept], 'a')[0]).toMatchObject({ id: 'a', status: 'waiting', problem: null });
+	});
 });
 
 describe('the server keeps failing on one save', () => {

@@ -2,6 +2,8 @@
 <script lang="ts">
 	import { SvelteMap } from 'svelte/reactivity';
 	import type { EventCar, EventCars } from '#lib/api/appClient.ts';
+	import EventEnded from '#lib/components/EventEnded.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { Loaded } from '#lib/screens/equipes/loaded.svelte.ts';
 	import LoadFailed from '#lib/screens/equipes/LoadFailed.svelte';
 	import { teamAddress } from '#lib/screens/equipes/place.ts';
@@ -46,7 +48,7 @@
 		const saving = new Saving(versions.get(car.number) ?? car.version);
 		sending.set(car.number, true);
 		failed = null;
-		const done = await saving.send('PUT', `/car?evt=${event}&car=${car.number}`, { ...carSave({ ...carForm(car), present: now }, '') });
+		const done = await saving.send('PUT', `/car?evt=${event}&car=${car.number}`, { ...carSave({ ...carForm(car), present: now }) });
 		sending.delete(car.number);
 		if (done === null) {
 			// Back to what is stored, as far as this page knows.
@@ -63,16 +65,20 @@
 	<LoadFailed title="Carros do evento" error={page.error} refused="Você não cuida dos carros deste evento" help="Se deveria, fale com quem organiza o evento." onretry={() => page.again()} />
 {:else}
 	<h1>Carros do evento</h1>
-	<p class="event">{page.answer === null ? '' : `${page.answer.event.title} (${event})`}</p>
+	<p class="event">{page.answer === null ? '' : `${page.answer.event.title} (${event})`} <TestMark event={page.answer?.event} /></p>
 	<div class="tools">
 		<input type="search" aria-label="Buscar" placeholder="Buscar número, nome ou escola" bind:value={typed} autocomplete="off" />
-		<a class="button" href={carAddress(event, 'new')}>Novo carro</a>
-		<a class="button" href={addManyAddress(event)}>Adicionar vários</a>
+		<!-- Until the answer says that the event goes on, they would only come and go. -->
+		{#if page.answer !== null && !page.answer.event.finished}
+			<a class="button" href={carAddress(event, 'new')}>Novo carro</a>
+			<a class="button" href={addManyAddress(event)}>Adicionar vários</a>
+		{/if}
 	</div>
 	{#if page.answer === null}
 		<div role="status" aria-label="Carregando"><span class="placeholder" style="height: 400px"></span></div>
 	{:else}
-		<p class="count">{countText(cars.length, 'carro', 'carros')}, {countText(present, 'presente', 'presentes')}{page.answer.event.finished ? '. O evento terminou: abra o carro para mudar, e diga por quê.' : ''}</p>
+		{#if page.answer.event.finished}<EventEnded>Só a equipe permanente ainda pode mudar: abra o carro.</EventEnded>{/if}
+		<p class="count">{countText(cars.length, 'carro', 'carros')}, {countText(present, 'presente', 'presentes')}</p>
 		<p class="failed" role="alert">{failed ?? ''}</p>
 		<RegistryTable label="Carros" columns={COLUMNS} rows={search(cars, typed, textOf)} keyOf={(car) => car.number} empty={cars.length === 0 ? 'Este evento ainda não tem carros.' : 'Nada com este nome.'}>
 			{#snippet cell(car, column)}

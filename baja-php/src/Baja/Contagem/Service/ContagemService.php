@@ -9,6 +9,7 @@ use Baja\Contagem\Engine\Data\EngineInput;
 use Baja\Contagem\Engine\Data\EngineResult;
 use Baja\Contagem\Engine\Engine;
 use Baja\Contagem\Engine\Settings;
+use Baja\Evento\EventLock;
 use Baja\Model\Prova;
 use Propel\Runtime\Propel;
 
@@ -237,9 +238,7 @@ final class ContagemService
      */
     public function eventHasEnded(): bool
     {
-        $statement = Propel::getWriteConnection('resultados')->prepare('SELECT finalizado FROM evento WHERE evento_id = ?');
-        $statement->execute([$this->prova->getEventoId()]);
-        return (bool) $statement->fetchColumn();
+        return EventLock::isLocked((string) $this->prova->getEventoId());
     }
 
     /**

@@ -84,7 +84,7 @@ test('the queues that matter now, and what changed in them a minute later', asyn
 	await page.route('**/api/resultados/filas.php*', async (route) => {
 		asked++;
 		const queue = (id: number, name: string, changes: object) => ({
-			event: { id: site.event, title: 'Evento', finished: false }, id, name, open: false, opens_at_ms: null, closes_at_ms: null,
+			event: { id: site.event, title: 'Evento', finished: false, test: false }, id, name, open: false, opens_at_ms: null, closes_at_ms: null,
 			allows_swap: true, allows_multiple: false, calls_while_waiting: true, wait_seconds: 120, waiting_count: 0, at_door_count: 0, ...changes
 		});
 		await route.fulfill({

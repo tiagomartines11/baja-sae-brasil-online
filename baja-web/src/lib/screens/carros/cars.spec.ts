@@ -30,7 +30,7 @@ describe('one new car', () => {
 
 	it('sends null for what is empty', () => {
 		expect(newCar(carForm(EMPTY))).toEqual({ number: 0, name: '', short_name: null, school: null, short_school: null, city: null, state: null, team_id: null, present: true });
-		expect(carSave(carForm(here(1)), '  ')).toMatchObject({ reason: null, disqualified: false });
+		expect(carSave(carForm(here(1)))).toMatchObject({ disqualified: false });
 	});
 });
 
@@ -63,7 +63,7 @@ describe('adding many', () => {
 		rows[0]!.isChosen = false;
 		rows[2]!.number = 30;
 		expect(carsToAdd(rows).map(({ number, name }) => [number, name])).toEqual([[2, 'Carro 2'], [30, 'Carro 3']]);
-		expect([...problemsByRow({ '1.number': 'Já é de outro.', reason: 'Diga por quê.' }, rows)]).toEqual([[2, 'Já é de outro.']]);
+		expect([...problemsByRow({ '1.number': 'Já é de outro.', cars: 'Valor inválido.' }, rows)]).toEqual([[2, 'Já é de outro.']]);
 	});
 });
 

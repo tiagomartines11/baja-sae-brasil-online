@@ -488,11 +488,12 @@ test('the sum of each counter gives the official passes', async ({ page }, info)
 
 /*
  * The results of an ended event are official: a published value that differs
- * from the count is shown and not corrected. A decision would change it too,
- * so the reviewer must read that before deciding, also in a phone's two lines.
+ * from the count is shown and not corrected, also in a phone's two lines. No
+ * decision can be taken either, and the page says so.
  */
 test('an ended event says what differs from the count', async ({ page }, info) => {
 	await openReview(page, new Race(page, endedRace(info)));
+	await expect(page.locator('#faixa-evento-terminado')).toContainText('terminou');
 	const inFull = page.locator('#aviso-diferencas');
 	await expect(inFull).toContainText('não corrigido: o evento já terminou');
 	await expect(inFull).toContainText('BEST');
@@ -507,7 +508,7 @@ test('an ended event says what differs from the count', async ({ page }, info) =
 		return;
 	}
 	const notice = page.locator('#recado .recado-texto');
-	await expect(notice).toContainText('qualquer decisão aqui também muda esse valor');
+	await expect(notice).toContainText('Ele não foi corrigido.');
 	expect(await notice.evaluate((text) => text.scrollHeight <= text.clientHeight + 1), 'the whole notice fits').toBe(true);
 	await expectNoSidewaysScroll(page);
 	await picture(page, info, 'evento-terminado');

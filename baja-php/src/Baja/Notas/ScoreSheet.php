@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace Baja\Notas;
 
 use Baja\Contagem\Review\ManualScoreFields;
+use Baja\Evento\EventLock;
 use Baja\Juiz\EntryValidator;
+use Baja\Model\EventoQuery;
 use Baja\Model\JSON\Field;
 use Baja\Model\Prova;
 use Baja\Url;
@@ -58,6 +60,9 @@ final class ScoreSheet
             'name' => (string) $prova->getNome(),
             'old_page_url' => Url::subdomain('juiz', "/$eventId/$page?p=" . rawurlencode($provaId)),
             'form' => ScoreSaver::fieldsMark($fields),
+            // Nothing can be saved then. In the state too: an open screen finds out by itself.
+            'finished' => EventLock::isLocked($eventId),
+            'test' => (bool) EventoQuery::create()->findPk($eventId)?->isTeste(),
         ] + self::form($prova, $counted) + ['cars' => $cars];
         // What the app sends back to ask "did anything change?".
         return ['state' => substr(hash('sha256', serialize($sheet)), 0, 16)] + $sheet;

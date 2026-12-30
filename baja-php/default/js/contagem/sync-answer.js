@@ -49,6 +49,36 @@ function serverTimesOf(body) {
 }
 
 /**
+ * What every answer with the server's times is good for, whatever else it
+ * says: the clock is anchored, the records that were waiting for the official
+ * time get it, and the anchor is kept on disk (the fresher the pairing of
+ * server time and system clock, the better the estimate a later page load can
+ * make from it for records it finds without a time, brief 6.4).
+ *
+ * Used for a proper 200 and for "this event has ended", which stores nothing
+ * but tells the time as well.
+ *
+ * @param {object} context  {store, clock, body, timing}, as in applySyncAnswer()
+ * @returns {Promise<{carimbados: number, answeredAtServerMs: ?number}>}
+ *          `answeredAtServerMs`: null when this answer could not be used as an
+ *          anchor and while the anchor there is is in doubt: no time is
+ *          written down from those.
+ */
+export async function applyServerTimes({ store, clock, body, timing }) {
+    const serverTimes = serverTimesOf(body);
+    if (timing.usable !== false && Number.isFinite(serverTimes.receivedMs)) {
+        clock.addSample(timing.sentMonoMs, timing.receivedMonoMs, serverTimes.receivedMs, serverTimes.sentMs);
+    }
+    // First thing after the anchor: the records that were waiting for it.
+    const carimbados = await resolveHeldRecords(store, clock);
+    const answeredAtServerMs = clock.trustedServerNowMs();
+    if (answeredAtServerMs !== null) {
+        await store.setMeta(META_ANCHOR, clock.anchorToPersist());
+    }
+    return { carimbados, answeredAtServerMs };
+}
+
+/**
  * Corrections of a "??": `fixed_uuids` the server stored, `fixes_recusados`
  * the ones it will never apply (the entry is not this device's, or was not
  * stored without a number). Either answer takes the correction out of the
@@ -136,15 +166,7 @@ async function applyRefusals({ store, tracker, request, body, stored, voided, fi
  *          their time from this answer (those can go up in the next request)
  */
 export async function applySyncAnswer({ store, clock, tracker, request, body, timing }) {
-    if (timing.usable !== false) {
-        const serverTimes = serverTimesOf(body);
-        clock.addSample(timing.sentMonoMs, timing.receivedMonoMs, serverTimes.receivedMs, serverTimes.sentMs);
-    }
-    // First thing after the anchor: the records that were waiting for it.
-    const carimbados = await resolveHeldRecords(store, clock);
-    // Null when this answer could not be used as an anchor either, and while
-    // the anchor there is is in doubt: no time is written down from those.
-    const answeredAtServerMs = clock.trustedServerNowMs();
+    const { carimbados, answeredAtServerMs } = await applyServerTimes({ store, clock, body, timing });
 
     // Only uuids that were in THIS request and that the server named are
     // marked. Anything the server left out stays in the queue.
@@ -165,10 +187,6 @@ export async function applySyncAnswer({ store, clock, tracker, request, body, ti
     await store.setMeta(META_SERVER_INFO, serverInfoFrom(body));
     if (answeredAtServerMs !== null) {
         await store.setMeta(META_LAST_SYNC, answeredAtServerMs);
-        // Refreshed on every answer: the fresher the pairing of server time
-        // and system clock, the better the estimate a later page load can
-        // make from it for records it finds without a time (brief 6.4).
-        await store.setMeta(META_ANCHOR, clock.anchorToPersist());
     }
 
     return {

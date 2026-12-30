@@ -22,7 +22,7 @@ import { guardarFiltros, lerFiltrosGuardados, normalizarFiltros } from './revisa
 import { criarLinhaDoTempo } from './revisao-linha.js';
 import { ligarFiltrosDoHistorico } from './revisao-tabela.js';
 import {
-  agoraServidorMs, aoMudarDeLargura, armazenamentoLocal, avisarDeMensagem, ehCelular, horarioOficialMs, mostrarAba, mostrarMensagem, pagina,
+  agoraServidorMs, aoMudarDeLargura, armazenamentoLocal, avisarDeMensagem, ehCelular, eventoTerminou, horarioOficialMs, mostrarAba, mostrarMensagem, pagina,
   relogioOficial, tela,
 } from './revisao-tela.js';
 
@@ -318,7 +318,7 @@ document.addEventListener('keydown', (evento) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
     return;
   }
-  if (tela.detalheParado) {
+  if (tela.detalheParado || eventoTerminou()) {
     return; // the keys are the buttons, and those are off
   }
   // K does nothing on a flag that has no K button (a repeat): confirmarAlerta checks.

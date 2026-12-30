@@ -124,7 +124,8 @@ Baja's, regional ones included. See
         "program": {"id": "BAJA", "name": "Baja SAE BRASIL", "site": "BAJA"},
         "location": "em São José dos Campos - SP",
         "dates": "25 a 29 de Março de 2026",
-        "listed": true
+        "listed": true,
+        "test": false
       },
       "status": {"default_event": true, "finished": true, "spoilers_active": false},
       "url": "/resultados/evento.php?evt=26BR"
@@ -134,11 +135,12 @@ Baja's, regional ones included. See
 }
 ```
 
-Fields as in `evento.php`. Two other kinds of event are left out:
+Fields as in `evento.php`. Three other kinds of event are left out:
 
 - events not `listed`, as the results site's archive menu leaves them out.
   They still answer at their own `evento.php` URL;
-- events of type `Outro`, for now. They too answer at their own URL.
+- events of type `Outro`, for now. They too answer at their own URL;
+- [test events](evento.md#evento-de-teste). They too answer at their own URL.
 
 Cached like the event that changes soonest: 5 s while any listed event is
 not finished, else 300 (see [Caching](#caching)).
@@ -158,7 +160,8 @@ not finished, else 300 (see [Caching](#caching)).
     "program": {"id": "BAJA", "name": "Baja SAE BRASIL", "site": "BAJA"},
     "location": "em São José dos Campos - SP",
     "dates": "25 a 29 de Março de 2026",
-    "listed": true
+    "listed": true,
+    "test": false
   },
   "status": {"default_event": true, "finished": true, "spoilers_active": false},
   "resultados": [
@@ -189,6 +192,7 @@ not finished, else 300 (see [Caching](#caching)).
 |---|---|
 | `event.type` | `Nacional`, `Sudeste`, `Nordeste`, `Sul` or `Outro` (anything else: a test or side event, not in `eventos.php`), or null if the event has none |
 | `event.listed` | shown in the results site's archive menu. An event that is not is still public at its own address, here as on the site |
+| `event.test` | a [test event](evento.md#evento-de-teste): its results are not real. Say so wherever you show it |
 | `event.program` | the competition program the event is of. `id` and `name` are its own, which can be a region's (`BAJA_SU`, "Baja Sul"). `site` is the program at the top (`BAJA`), whose site lists the event. Ids may be added |
 | `status.default_event` | the event the results site opens when no event is named in its address; at most one event of each program has it, so two programs can each have one. It says **nothing about whether the event is running**: a finished event can be the default (26BR above), a running one may not be. Use `finished` for that |
 | `status.finished` | the event is over and its results are official. **The only "live or finished" flag**: everything else that depends on it (spoilers, cache times) follows it. An event without it counts as running |

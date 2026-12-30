@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Contagem\Review;
 
+use Baja\Evento\EventLock;
 use Baja\Model\ContagemFonte;
 use Baja\Model\ContagemTotal;
 use Baja\Model\ContagemTotalQuery;
@@ -113,6 +114,7 @@ final class TotalsImport
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::holdSource((int) $fonte->getFonteId());
             ContagemTotalQuery::create()->filterByFonteId($fonte->getFonteId())->delete($connection);
             foreach ($totals as $car => $laps) {
                 $row = new ContagemTotal();

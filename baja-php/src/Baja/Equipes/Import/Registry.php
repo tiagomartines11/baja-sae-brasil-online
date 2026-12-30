@@ -43,10 +43,11 @@ final class Registry
         }
         $tree = TopProgram::tree();
         $programs = $cars = $lastActions = $imported = [];
-        foreach (Records::rows('SELECT evento_id, programa_id FROM evento') as $row) {
+        // Without the test events: their cars are of no team.
+        foreach (Records::rows('SELECT evento_id, programa_id FROM evento WHERE teste = 0') as $row) {
             $programs[$row['evento_id']] = $tree->topOf($row['programa_id']);
         }
-        foreach (Records::rows('SELECT evento_id, equipe_id, equipe, equipe_permanente_id FROM equipe ORDER BY evento_id, equipe_id') as $row) {
+        foreach (Records::rows('SELECT evento_id, equipe_id, equipe, equipe_permanente_id FROM equipe JOIN evento USING (evento_id) WHERE teste = 0 ORDER BY evento_id, equipe_id') as $row) {
             $cars[History::carId($row['evento_id'], (int) $row['equipe_id'])] = [
                 'name' => $row['equipe'],
                 'team' => $row['equipe_permanente_id'] === null ? null : (int) $row['equipe_permanente_id'],

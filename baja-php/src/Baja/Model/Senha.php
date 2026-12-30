@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Senha as BaseSenha;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\Senha as BaseSenha;
  */
 class Senha extends BaseSenha
 {
-
+    use HeldByItsEvent;
 }

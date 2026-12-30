@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Equipes;
 
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Model\ProvaQuery;
 use Baja\Notas\Recalculations;
 use Baja\Posicoes\DerivedEntries;
@@ -12,8 +14,8 @@ use Baja\Posicoes\DerivedEntries;
  * (see Kind for the words). Whether the person manages the event's cars is the
  * caller's to check.
  *
- *   - In a finished event, a change asks for a reason. Linking a car to its
- *     team doesn't: it changes no result.
+ *   - After the event ends nothing of a car changes (EventLocked). Only its
+ *     link to a team still does: it changes no result.
  *   - A car that has anything in the event is not deleted, by anybody:
  *     keptBy() says what it has. It can be marked as absent.
  *   - Its number never changes: scores, queues and laps are kept by it.
@@ -31,8 +33,9 @@ final class Cars
      *
      * @param list<array<string, mixed>> $cars each with "number" and every field of a car but "disqualified"
      * @throws Refused with INVALID, fields named "3.number": the fourth car's number
+     * @throws EventLocked
      */
-    public static function add(string $eventId, array $cars, ?string $reason, string $user): void
+    public static function add(string $eventId, array $cars, string $user): void
     {
         $wrong = $clean = $places = [];
         foreach ($cars as $place => $typed) {
@@ -52,9 +55,9 @@ final class Cars
                 }
             }
         }
-        Change::run(static function () use ($eventId, $cars, $clean, $places, $wrong, $reason, $user): void {
+        Change::run(static function () use ($eventId, $cars, $clean, $places, $wrong, $user): void {
             $event = self::event($eventId);
-            $wrong += self::reasonMissing($event, $reason);
+            EventLock::hold($event['id']);
             foreach (Records::rows('SELECT equipe_id, equipe FROM equipe WHERE evento_id = ? FOR SHARE', [$event['id']]) as $row) {
                 if (isset($places[(int) $row['equipe_id']])) {
                     $wrong["{$places[(int) $row['equipe_id']]}.number"] = "O número {$row['equipe_id']} já é de {$row['equipe']} neste evento.";
@@ -79,7 +82,7 @@ final class Cars
                     'INSERT INTO equipe (evento_id, equipe_id, ' . implode(', ', array_keys($columns)) . ') VALUES (?, ?' . str_repeat(', ?', count($columns)) . ')',
                     [$event['id'], $number, ...array_values($columns)]
                 );
-                History::add(Kind::CAR, History::carId($event['id'], $number), null, History::CREATED, $user, null, $own, $reason);
+                History::add(Kind::CAR, History::carId($event['id'], $number), null, History::CREATED, $user, null, $own);
                 if ($teams[$place] !== null) {
                     CarLinks::store($event['id'], $number, $car['name'], null, null, $car['team_id'], $teams[$place]['name'], $user);
                 }
@@ -91,32 +94,32 @@ final class Cars
      * @param array<string, mixed> $typed every field of a car
      * @param string $opened Records::version() of what the person had on the screen
      * @return string the new version
+     * @throws EventLocked when more than the team changes
      */
-    public static function save(string $eventId, int $number, array $typed, string $opened, ?string $reason, string $user): string
+    public static function save(string $eventId, int $number, array $typed, string $opened, string $user): string
     {
-        return Change::run(static function () use ($eventId, $number, $typed, $opened, $reason, $user): string {
+        return Change::run(static function () use ($eventId, $number, $typed, $opened, $user): string {
             $event = self::event($eventId);
             $stored = self::locked($event['id'], $number);
             $after = array_merge($stored, Fields::check(Kind::CAR, $typed, $stored));
             if ($after === $stored) {
                 return Records::version($stored); // also when somebody else saved exactly the same
             }
+            [$ownBefore, $ownAfter] = [array_diff_key($stored, ['team_id' => 0]), array_diff_key($after, ['team_id' => 0])];
+            if ($ownBefore !== $ownAfter) {
+                EventLock::hold($event['id']);
+            }
             if (Records::version($stored) !== $opened) {
                 $last = History::last(Kind::CAR, History::carId($event['id'], $number));
                 throw new Refused(Refused::CONFLICT, ($last['by'] ?? 'Outra pessoa') . ' salvou este carro enquanto a sua tela estava aberta. Nada seu foi salvo ainda. Confira: salvar de novo grava o que está na sua tela por cima.', stored: $stored);
             }
-            [$ownBefore, $ownAfter] = [array_diff_key($stored, ['team_id' => 0]), array_diff_key($after, ['team_id' => 0])];
             if ($ownBefore !== $ownAfter) {
-                $missing = self::reasonMissing($event, $reason);
-                if ($missing !== []) {
-                    throw Refused::invalid($missing);
-                }
                 $columns = self::columns(array_filter($ownAfter, static fn(mixed $value, string $field): bool => $value !== $ownBefore[$field], ARRAY_FILTER_USE_BOTH));
                 Records::rowsChanged(
                     'UPDATE equipe SET ' . implode(', ', array_map(static fn(string $column): string => "$column = ?", array_keys($columns))) . ' WHERE evento_id = ? AND equipe_id = ?',
                     [...array_values($columns), $event['id'], $number]
                 );
-                History::add(Kind::CAR, History::carId($event['id'], $number), null, History::SAVED, $user, $ownBefore, $ownAfter, $reason);
+                History::add(Kind::CAR, History::carId($event['id'], $number), null, History::SAVED, $user, $ownBefore, $ownAfter);
             }
             if ($after['team_id'] !== $stored['team_id']) {
                 try {
@@ -134,20 +137,18 @@ final class Cars
      * Only a car that has nothing in the event: one added by mistake.
      *
      * @return list<string> the provas whose points have to be worked out again (Recalculations::afterAnswer())
+     * @throws EventLocked
      */
-    public static function delete(string $eventId, int $number, ?string $reason, string $user): array
+    public static function delete(string $eventId, int $number, string $user): array
     {
-        return Change::run(static function () use ($eventId, $number, $reason, $user): array {
+        return Change::run(static function () use ($eventId, $number, $user): array {
             $event = self::event($eventId);
+            EventLock::hold($event['id']);
             // A judge saving this car's first score waits here for us, or we for them.
             $stored = self::locked($event['id'], $number);
             $keptBy = self::keptBy($event['id'], $number, ' FOR SHARE');
             if ($keptBy !== []) {
                 throw new Refused(Refused::RULE, 'Este carro não pode ser apagado, porque tem ' . implode('; ', $keptBy) . '. Se ele não veio, marque como ausente.');
-            }
-            $missing = self::reasonMissing($event, $reason);
-            if ($missing !== []) {
-                throw Refused::invalid($missing);
             }
             // What is left are the empty entries that a derived prova makes for every car.
             $provas = array_column(Records::rows('SELECT prova_id FROM input WHERE evento_id = ? AND equipe_id = ?', [$event['id'], $number]), 'prova_id');
@@ -155,7 +156,7 @@ final class Cars
                 self::storeLink($event['id'], $number, (string) $stored['name'], $stored['team_id'], null, null, $user);
             }
             Records::rowsChanged('DELETE FROM equipe WHERE evento_id = ? AND equipe_id = ?', [$event['id'], $number]);
-            History::add(Kind::CAR, History::carId($event['id'], $number), null, History::DELETED, $user, array_diff_key($stored, ['team_id' => 0]), null, $reason);
+            History::add(Kind::CAR, History::carId($event['id'], $number), null, History::DELETED, $user, array_diff_key($stored, ['team_id' => 0]), null);
             foreach ($provas as $provaId) {
                 Recalculations::request($event['id'], $provaId);
             }
@@ -221,19 +222,13 @@ final class Cars
     /**
      * The event, which nobody moves to another program or finishes until the transaction ends.
      *
-     * @return array{id: string, program: string, finished: bool} the program at the top
+     * @return array{id: string, program: string} the program at the top
      */
     private static function event(string $eventId): array
     {
-        $row = Records::rows('SELECT evento_id, programa_id, finalizado FROM evento WHERE evento_id = ? FOR SHARE', [$eventId])[0]
+        $row = Records::rows('SELECT evento_id, programa_id FROM evento WHERE evento_id = ? FOR SHARE', [$eventId])[0]
             ?? throw new Refused(Refused::NOT_FOUND, 'Este evento não existe.');
-        return ['id' => $row['evento_id'], 'program' => TopProgram::tree()->topOf($row['programa_id']), 'finished' => (bool) $row['finalizado']];
-    }
-
-    /** @return array<string, string> what is wrong, if anything */
-    private static function reasonMissing(array $event, ?string $reason): array
-    {
-        return $event['finished'] && $reason === null ? ['reason' => 'Este evento terminou. Diga por que está mudando.'] : [];
+        return ['id' => $row['evento_id'], 'program' => TopProgram::tree()->topOf($row['programa_id'])];
     }
 
     private static function storeLink(string $eventId, int $number, string $carName, ?int $from, ?int $to, ?string $toName, string $user): void

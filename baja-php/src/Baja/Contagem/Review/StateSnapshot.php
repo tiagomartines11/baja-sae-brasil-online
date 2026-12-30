@@ -160,7 +160,7 @@ final class StateSnapshot
     private const LIVE_STATE_KEYS = [
         'versao', 'calculado_em_ms', 'mudancas_pendentes', 'servidor_agora_ms', 'corrida', 'revisores', 'publicado_em_ms', 'pontuacao',
         'publicacao_desligada', 'simulacao', 'predefinicao_de_teste', 'correcoes_da_reconciliacao',
-        'diferencas_nao_corrigidas',
+        'diferencas_nao_corrigidas', 'evento_finalizado',
     ];
 
     /**
@@ -224,6 +224,8 @@ final class StateSnapshot
             // In an event that has ended nothing is put right by itself:
             // what differs is only shown.
             'diferencas_nao_corrigidas' => $service->differencesLeftAlone($snapshot),
+            // Nothing can be decided any more: the screen switches its buttons off.
+            'evento_finalizado' => $service->eventHasEnded(),
         ];
     }
 

@@ -23,6 +23,7 @@ $equipes = EquipeQuery::create()->filterByEventoId($currentEventId)->filterByPre
 $prova = ProvaQuery::create()->filterByEventoId($currentEventId)->findOneByProvaId($_page);
 
 Template::printHeader($prova->getNome(), false);
+echo EndedEvent::hideButtons();
 
 echo '
 <table class="tablesorter-blue" style="margin: 0 auto; width: 250px; border: solid 2px black; border-collapse: collapse">
@@ -62,7 +63,7 @@ foreach ($fields as $k=>$field) {
     <tfoot>
     <tr style="border: solid 2px black; height: 60px">
         <th colspan="2">
-            <input type="submit" name="submit" id="submit1" value="Salvar" disabled />&nbsp&nbsp&nbspOU&nbsp&nbsp&nbsp <input type="submit" name="submit" id="submit2" value="Salvar e Avançar" disabled /></th>
+            <input type="submit" name="submit" id="submit1" value="Salvar" disabled /><span class="cria-no-evento">&nbsp;&nbsp;&nbsp;OU&nbsp;&nbsp;&nbsp;</span> <input type="submit" name="submit" id="submit2" value="Salvar e Avançar" disabled /></th>
     </tr>
     <tr>
         <th colspan="2">

@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Equipe as BaseEquipe;
 
 /**
@@ -16,5 +17,5 @@ use Baja\Model\Base\Equipe as BaseEquipe;
  */
 class Equipe extends BaseEquipe
 {
-
+    use HeldByItsEvent;
 }

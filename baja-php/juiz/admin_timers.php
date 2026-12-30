@@ -15,6 +15,7 @@ $timers = TimerQuery::create()->filterByEventoId($evento)->orderByTimerId()->fin
 $voltar = Authorization::currentUserCan(Permission::EVENTO_MANAGE, Authorization::currentEvent()) ? 'admin.php' : 'timer.php';
 
 Template::printHeader("Admin");
+echo EndedEvent::hideButtons();
 
 ?>
 
@@ -56,7 +57,7 @@ Template::printHeader("Admin");
         <tfoot>
             <tr>
                 <th colspan="7" style="height: 30px">
-                    <input type="button" onclick="location.href='timer_admin.php?nova=true';" value="Novo Timer"/>
+                    <input type="button" class="cria-no-evento" onclick="location.href='timer_admin.php?nova=true';" value="Novo Timer"/>
                 </th>
             </tr>
         </tfoot>

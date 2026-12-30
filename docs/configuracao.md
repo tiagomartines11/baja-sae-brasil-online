@@ -94,7 +94,8 @@ code comes back.
 `Baja\Configuracao\ConfigSaver` is the one way the app stores a config. In one
 transaction, with the config's row locked:
 
-1. The event is finished and no reason was given: nothing is stored.
+1. The event has ended: nothing is stored ([evento.md](evento.md), "Depois do
+   fim"). Its configs can still be read, compared and copied to another event.
 2. It is what is stored already: nothing is stored.
 3. Somebody changed it since it was opened: nothing is stored, and the person
    sees both texts. Nothing is ever put together by itself.
@@ -159,9 +160,12 @@ may not configure.
 ## The history
 
 Table `config_historico`: one line for each save, creation, copy and return to
-an older version made in the app, with who, when, why (finished events) and the
+an older version made in the app, with who, when and the
 config before and after. Nothing else writes in it. When the stored config is
 not the one the last line left, the app says that it changed outside the editor.
+
+Until BAJAAPP-160 a finished event could be changed by giving a reason. Those
+lines keep it (`motivo`), and the app still shows it.
 
 The lines go away with their event (`ON DELETE CASCADE`).
 
