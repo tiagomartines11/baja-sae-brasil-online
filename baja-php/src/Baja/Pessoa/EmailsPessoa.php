@@ -116,13 +116,23 @@ final class EmailsPessoa
      * The secret of the link, made when the e-mail is about to go. Mensagens
      * calls this.
      *
-     * @return array{segredo: string, expira_em: \DateTimeImmutable}
+     * @return array{segredo: string, expira_em: \DateTimeImmutable}|null null: they took the address back a moment ago
      */
-    public static function criarLink(Banco $banco, \DateTimeImmutable $agora, int $pendenteId): array
+    public static function criarLink(Banco $banco, \DateTimeImmutable $agora, int $pendenteId): ?array
     {
         $link = ['segredo' => Links::novoSegredo(), 'expira_em' => $agora->modify(self::VALIDADE)];
-        $banco->executar('UPDATE pessoa_email_pendente SET token_hash = ?, expira_em = ? WHERE pendente_id = ?', [Links::marca($link['segredo']), $link['expira_em']->format('Y-m-d H:i:s'), $pendenteId]);
-        return $link;
+        // Asked here again: without it, an address cancelled since the message was picked up would wait again.
+        $mudou = $banco->executar(
+            'UPDATE pessoa_email_pendente SET token_hash = ?, expira_em = ? WHERE pendente_id = ? AND (expira_em IS NULL OR expira_em > ?)',
+            [Links::marca($link['segredo']), $link['expira_em']->format('Y-m-d H:i:s'), $pendenteId, $agora->format('Y-m-d H:i:s')]
+        );
+        return $mudou === 1 ? $link : null;
+    }
+
+    /** The message with the link did not go: the address waits for the next one. Not if they took it back meanwhile. */
+    public static function desfazerLink(Banco $banco, int $pendenteId): void
+    {
+        $banco->executar('UPDATE pessoa_email_pendente SET token_hash = NULL, expira_em = NULL WHERE pendente_id = ? AND token_hash IS NOT NULL', [$pendenteId]);
     }
 
     /**
@@ -143,8 +153,8 @@ final class EmailsPessoa
                 [Links::marca($segredo), $this->agora(), ...$registros]
             ) ?? throw new Recusado(Recusado::LINK_INVALIDO, 'Este link não vale mais, ou é de outra conta do fórum. Peça outro no seu perfil.');
             $outras = array_diff($this->pessoas->porEmail($pendente['email']), $registros);
-            $this->registro->pessoa($registros[0], Quem::pessoa(), function () use ($registros, $pendente): void {
-                $this->pessoas->adicionarEmail($registros[0], $pendente['email']);
+            $this->registro->pessoa($registros[0], Quem::pessoa(), function () use ($registros, $pendente, $conta): void {
+                $this->pessoas->adicionarEmail($registros[0], $pendente['email'], $conta->id);
                 $this->banco->executar('UPDATE pessoa_email SET confirmado_em = COALESCE(confirmado_em, ?) WHERE email = ? AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), $pendente['email'], ...$registros]);
             });
             foreach ($outras as $outra) {

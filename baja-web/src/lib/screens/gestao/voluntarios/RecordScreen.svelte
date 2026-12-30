@@ -18,9 +18,9 @@
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
-	import AccountDialog from './components/AccountDialog.svelte';
 	import DecisionDialog, { type Decision } from './components/DecisionDialog.svelte';
 	import Concerns from './components/Concerns.svelte';
+	import EmailDialog from './components/EmailDialog.svelte';
 	import EvaluateDialog from './components/EvaluateDialog.svelte';
 	import ExceptionDialog from './components/ExceptionDialog.svelte';
 	import IdentityDialog from './components/IdentityDialog.svelte';
@@ -33,13 +33,16 @@
 	import RemovePhotoDialog from './components/RemovePhotoDialog.svelte';
 	import Unpublished from './components/Unpublished.svelte';
 	import { photoAddress, teamsAnswer } from '#lib/screens/perfil/cards.ts';
-	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, TO_CHECK, type ManagedProgram, type Registration, problemOf, profileProblems, relationState, seatLine } from './words.ts';
+	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, toCheckLine, type ManagedProgram, type Registration, problemOf, profileProblems, relationState, seatLine } from './words.ts';
 
 	let { program, id }: { program: ManagedProgram; id: string } = $props();
 	const screen = loadScreen<Registration>(() => `${API}/registration?prog=${program.id}&id=${encodeURIComponent(id)}`);
 
+	/** For a regional: the program whose HR decides the rank, and opens a registration again. */
+	const above = $derived(program.registrations_of);
+
 	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
-	let open = $state.raw<Decision | 'identity' | 'account' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | 'photo' | null>(null);
+	let open = $state.raw<Decision | 'identity' | 'email' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | 'photo' | null>(null);
 	/** The line of the history that a dialog is about. */
 	let line = $state.raw<Registration['history'][number] | null>(null);
 	/** The event somebody was just let into. */
@@ -92,6 +95,8 @@
 	/** Each has its own row or section below. What is not one of them goes in a row of its own. */
 	const SHOWN = ['identity.name', 'contact.phone', 'contact.emails', 'identity.cpf', 'education.items', 'teams.text', 'photo.photo'];
 	const others = (problems: Map<string, string>) => [...problems].filter(([key]) => !SHOWN.some((field) => key === field || key.startsWith(`${field}.`))).map(([, problem]) => problem);
+	/** With an account, the address is the forum's, and only the person changes it. */
+	const mayCorrectEmail = ({ account }: Registration) => program.may_approve && account.state === 'none';
 	const accountLine = ({ state, username }: Registration['account']) =>
 		state === 'none' ? null : state === 'unknown' ? 'O fórum não respondeu. Recarregue a página.' : state === 'inactive' ? 'Ligada a uma conta que não está ativa' : username;
 </script>
@@ -111,22 +116,33 @@
 					{#if data.duplicates !== null && (data.duplicates.pairs.length > 0 || data.duplicates.hidden > 0)}
 						<h2>Pode ser a mesma pessoa que</h2>
 						<ul>
-							{#each data.duplicates.pairs as pair, index (index)}<li><a href={pairAddress(program.id, pair.id)}>{pair.name}</a> ({signsLine(pair.signs)})</li>{/each}
-							{#if data.duplicates.hidden > 0}<li>{data.duplicates.hidden === 1 ? 'Uma pessoa' : `${data.duplicates.hidden} pessoas`} de outro programa, que você não pode ver</li>{/if}
+							{#each data.duplicates.pairs as pair, index (index)}<li><a href={pairAddress(program.id, pair.id)}>{pair.name}</a> ({signsLine(pair.signs)}){#if pair.waiting_since !== null}. Esperando a pessoa confirmar desde {momentLabel(pair.waiting_since)}{/if}</li>{/each}
+							{#if data.duplicates.hidden > 0}<li>{data.duplicates.hidden === 1 ? 'Uma pessoa' : `${data.duplicates.hidden} pessoas`} {above === null ? 'de outro programa, que você não pode ver' : `que não é deste regional. Quem decide é o RH da ${above.name}`}</li>{/if}
 						</ul>
 					{/if}
 					<!-- Last, because it is what gets shorter: only the empty room before the buttons grows. -->
-					{#if !isDecided && data.to_check.length > 0}
+					{#if !isDecided && (data.to_check.length > 0 || data.waits_for_rank)}
 						<h2>Para conferir</h2>
 						<!-- A shorter list is another list: no line slides up. -->
-						{#key data.to_check.length}<ul>{#each data.to_check as reason (reason)}<li>{TO_CHECK[reason].long}</li>{/each}</ul>{/key}
+						{#key data.to_check.length}
+							<ul>
+								{#if data.waits_for_rank}<li>Um regional espera por esta pessoa. Uma planilha antiga sugere um cargo para ela, e só o RH daqui decide.</li>{/if}
+								{#each data.to_check as reason (reason)}<li>{toCheckLine(reason, program)}</li>{/each}
+							</ul>
+						{/key}
 					{/if}
 					{#if program.may_approve}
 						<div class="actions">
-							{#if isDecided}
+							{#if isDecided && above !== null}
+								<p class="muted">Quem pode reabrir este cadastro é o RH da {above.name}.</p>
+							{:else if isDecided}
 								<button type="button" class="button" onclick={() => (open = 'reopen')}>Reabrir o cadastro</button>
 							{:else}
-								<button type="button" class="button primary" onclick={() => (open = 'approve')}>Aprovar</button>
+								{#if above !== null && data.to_check.includes('no_rank')}
+									<button type="button" class="button primary" onclick={() => (open = 'education')}>Pedir a formação</button>
+								{:else if !data.to_check.includes('rank_elsewhere')}
+									<button type="button" class="button primary" onclick={() => (open = 'approve')}>Aprovar</button>
+								{/if}
 								<button type="button" class="button" onclick={() => (open = 'ask')}>Pedir uma informação</button>
 								<button type="button" class="button" onclick={() => (open = 'refuse')}>Não aprovar</button>
 							{/if}
@@ -168,6 +184,7 @@
 						<h2 id="history">Já trabalhou em</h2>
 						<HistoryBlocks history={data.history} oncorrect={program.may_prepare ? (fact) => openLine('correction', fact) : undefined} />
 						{#if program.may_prepare && data.history.some((fact) => fact.is_own)}<p class="muted">O que a própria pessoa contou, só ela pode mudar.</p>{/if}
+						{#if above !== null && program.may_prepare && data.history.some((fact) => !fact.is_own && !fact.may_correct)}<p class="muted">Aqui você corrige o que é dos eventos de {program.name}. O resto é com o RH da {above.name}.</p>{/if}
 					</section>
 
 					<section aria-label="Vínculo com equipes">
@@ -241,11 +258,11 @@
 								...(others(problems).length === 0 ? [] : [row('Também está errado no perfil', others(problems))])
 							]}
 						/>
-						{#if program.may_approve || (data.cpf_masked !== null && (program.may_prepare || program.may_read_cpf))}
+						{#if mayCorrectEmail(data) || (data.cpf_masked !== null && (program.may_prepare || program.may_read_cpf))}
 							<div class="buttons">
 								{#if program.may_read_cpf && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (reveal = readCpf())}>Ver o CPF completo</button>{/if}
 								{#if program.may_prepare && data.cpf_masked !== null}<button type="button" class="button" onclick={() => (open = 'identity')}>Conferir a identidade</button>{/if}
-								{#if program.may_approve}<button type="button" class="button" onclick={() => (open = 'account')}>{data.account.state === 'none' ? 'Ligar uma conta do fórum' : 'Desligar a conta do fórum'}</button>{/if}
+								{#if mayCorrectEmail(data)}<button type="button" class="button" onclick={() => (open = 'email')}>Corrigir o e-mail</button>{/if}
 							</div>
 						{/if}
 					</section>
@@ -288,10 +305,18 @@
 
 			{#if open === 'identity'}
 				<IdentityDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
-			{:else if open === 'account'}
-				<AccountDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open === 'email'}
+				<EmailDialog
+					name={data.name}
+					current={data.emails[0] ?? null}
+					send={async (change) => {
+						await session.send('POST', `${API}/registration/correct-email?prog=${program.id}`, { id: data.id, ...change });
+						screen.reload();
+					}}
+					onclose={closed}
+				/>
 			{:else if open === 'relation'}
-				<EvaluateDialog program={program.id} item={data} ondone={() => screen.reload()} onclose={closed} />
+				<EvaluateDialog {program} item={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'name'}
 				<NameDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'mistake'}

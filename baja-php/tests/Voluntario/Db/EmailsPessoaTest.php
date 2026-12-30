@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\ContaForum;
+use Baja\Pessoa\EmailsPessoa;
 use Baja\Pessoa\Recusado;
 use Baja\Util\Entrega;
 use PHPUnit\Framework\Attributes\Group;
@@ -91,6 +92,29 @@ final class EmailsPessoaTest extends InscricaoDbTestCase
         $this->clock->moveTo('2099-01-11 10:00:00');
         $this->s->emailsPessoa->cancelar($this->ana, self::NOVO);
         $usar($segredo, $this->conta);
+        $this->assertSame(['ana@exemplo.invalid' => 'principal'], $this->emails());
+    }
+
+    /**
+     * Ana types an address, sees that it is wrong, and takes it back. That very
+     * second the message is on its way. The address must stay away from her
+     * profile, whichever of the two is first.
+     */
+    public function testAnAddressTakenBackWhileItsMessageLeaves(): void
+    {
+        // The message was already picked up, and has no link yet: it gets none.
+        $this->pedir();
+        $espera = (int) $this->banco->valor('SELECT pendente_id FROM pessoa_email_pendente WHERE email = ?', [self::NOVO]);
+        $this->s->emailsPessoa->cancelar($this->ana, self::NOVO);
+        $this->assertNull(EmailsPessoa::criarLink($this->banco, $this->clock->now(), $espera));
+        $this->assertSame(['ana@exemplo.invalid' => 'principal'], $this->emails());
+        $this->enviarFila();
+
+        // The link is in the message, she takes the address back, and the message is not delivered.
+        $this->pedir('segundo@exemplo.invalid');
+        $this->carteiro->durante = fn() => $this->s->emailsPessoa->cancelar($this->ana, 'segundo@exemplo.invalid');
+        $this->carteiro->respostas = [Entrega::NAO_ATENDE];
+        $this->enviarFila();
         $this->assertSame(['ana@exemplo.invalid' => 'principal'], $this->emails());
     }
 

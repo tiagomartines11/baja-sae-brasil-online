@@ -11,6 +11,7 @@ use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Voluntario\Db\InscricaoDbTestCase;
 use Baja\Voluntario\Cli\Comando;
 use Baja\Voluntario\Cli\DuplicatasComando;
+use Baja\Voluntario\EstadoCadastro;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Historico;
 use Baja\Voluntario\Importacao\Tabela;
@@ -61,11 +62,12 @@ final class DuplicatasTest extends InscricaoDbTestCase
         parent::tearDown();
     }
 
-    /** A record as an import leaves it: a name, an address, and one job in 2098. */
+    /** A record as an import leaves it: a name, an address, a registration, and one job in 2098. */
     private function antiga(string $nome, string $email = 'antigo@exemplo.invalid', string $atividade = 'projeto'): int
     {
         $id = $this->s->pessoas->criar(['nome' => $nome], 'importacao');
         $this->s->pessoas->adicionarEmail($id, $email);
+        $this->s->registroCadastro->criar('ZZEXEMPLO', $id, EstadoCadastro::APROVADO, 'importacao');
         $this->trabalhou($id, $atividade);
         return $id;
     }
@@ -93,11 +95,17 @@ final class DuplicatasTest extends InscricaoDbTestCase
         return $r;
     }
 
-    /** They are the same person, and the first record stays. */
+    /** They are the same person, and the first record stays. When she has to confirm it, she opens the link (ConfirmacaoUniaoTest). */
     private function unir(int $fica, int $sai): void
     {
+        $this->esvaziarFila();
         $r = $this->decidir($fica, $sai, Duplicatas::MESMA);
         $this->assertTrue($r['feito'], $r['texto']);
+        if ($r['espera']) {
+            $this->enviarFila();
+            $conta = $this->s->pessoas->contaForum($fica) ?? $this->s->pessoas->contaForum($sai);
+            $this->assertSame($fica, $this->s->duplicatas->usarLink($this->carteiro->segredo(), self::conta($conta, 'ana'), 'ZZEXEMPLO'));
+        }
     }
 
     /** What the system knows about a person, whichever of their records is asked. */

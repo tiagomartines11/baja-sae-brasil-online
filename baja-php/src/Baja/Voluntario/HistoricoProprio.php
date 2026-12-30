@@ -8,10 +8,7 @@ use Baja\Perfil\Entrada;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
-use Baja\Rbac\Authorization;
 use Baja\Rbac\Clock;
-use Baja\Rbac\Permission\Permission;
-use Baja\Rbac\Scope\ScopeNode;
 use Baja\Registro\Quem;
 use Baja\Registro\Registro;
 use Baja\Validacao\Ano;
@@ -186,14 +183,14 @@ final class HistoricoProprio
      * HR read it. $corrigido: they corrected it somewhere else. Correcting it
      * with HistoricoRh answers by itself. False: it is right as it is, and
      * the person sees that somebody looked. Needs
-     * voluntario.manage in the program of the activity.
+     * voluntario.manage in the program of the activity, or in the event (HistoricoRh::pode).
      *
      * @throws Recusado SEM_PERMISSAO; ESTADO when it was answered already
      */
     public function responder(int $apontamentoId, bool $corrigido, User $autor): void
     {
-        $programa = $this->banco->valor('SELECT a.programa_id FROM voluntario_historico_apontamento p JOIN voluntario_historico h USING (historico_id) JOIN atividade_catalogo a USING (atividade_catalogo_id) WHERE p.apontamento_id = ?', [$apontamentoId]);
-        if ($programa === null || !Authorization::can($autor, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa((string) $programa))) {
+        $linha = $this->banco->linha('SELECT a.programa_id, h.evento_id FROM voluntario_historico_apontamento p JOIN voluntario_historico h USING (historico_id) JOIN atividade_catalogo a USING (atividade_catalogo_id) WHERE p.apontamento_id = ?', [$apontamentoId]);
+        if ($linha === null || !HistoricoRh::pode($autor, (string) $linha['programa_id'], $linha['evento_id'])) {
             throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a este histórico, ou ele não existe.');
         }
         if ($this->banco->executar('UPDATE voluntario_historico_apontamento SET respondido_em = ?, corrigido = ?, autor_id = ? WHERE apontamento_id = ? AND respondido_em IS NULL', [$this->agora(), (int) $corrigido, $autor->getUserId(), $apontamentoId]) !== 1) {

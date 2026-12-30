@@ -5,6 +5,10 @@
 	undone. Two different CPFs are two people, unless one was mistyped: then
 	HR says which record is right, and the other number is erased.
 
+	When a forum account would start to see the other record, the person has to
+	say so too, by a link. Until then the pair waits here, and HR may send
+	another link, correct the address, or give up.
+
 	The table does not sort: its lines are the same things about two people, in
 	the order they are on a record.
 -->
@@ -17,16 +21,19 @@
 	import { session } from '#lib/session/session.svelte.ts';
 	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
 	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
-	import { API, comparedLine, registrationAddress, signsLine, type ComparedRecord, type ManagedProgram } from './words.ts';
+	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
+	import EmailDialog from './components/EmailDialog.svelte';
+	import { API, comparedLine, linkLine, registrationAddress, signsLine, type ComparedRecord, type ManagedProgram, type Pair, type WaitingPair } from './words.ts';
 
 	let { program, id }: { program: ManagedProgram; id: string } = $props();
-	type Pair = { id: number; signs: string[]; may_decide: boolean; records: ComparedRecord[] };
 	const screen = loadScreen<Pair>(() => `${API}/duplicate?prog=${program.id}&pair=${encodeURIComponent(id)}`);
 
-	let open = $state<'same' | 'different' | null>(null);
+	let open = $state<'same' | 'different' | 'send-again' | 'correct-email' | 'give-up' | null>(null);
 	let stays = $state('');
 	let isCpfWrong = $state(false);
 	let done = $state<'same' | 'different' | null>(null);
+	/** What they kept for the next event was deleted when the two were joined. */
+	let areAnswersGone = $state(false);
 	let heading = $state<HTMLElement>();
 
 	const LINES: [keyof ComparedRecord['says'], string][] = [
@@ -40,9 +47,28 @@
 		const haveCpf = pair.records.every(({ has_cpf }) => has_cpf);
 		if (open === 'same' && stays === '') throw new ApiError('Escolha o cadastro que fica.', 0, null);
 		if (open === 'same' && haveCpf && !isCpfWrong) throw new ApiError('Dois CPFs diferentes são duas pessoas. Confirme que um deles está errado.', 0, null);
-		await session.send('POST', `${API}/duplicate/decide?prog=${program.id}`, { pair: pair.id, decision: open === 'same' && haveCpf ? 'same_wrong_cpf' : open, stays: open === 'same' ? stays : null });
-		done = open;
+		const decision = open === 'same' ? (haveCpf ? 'same_wrong_cpf' : 'same') : 'different';
+		joinedOrWaiting(await send('decide', pair, { decision, stays: open === 'same' ? stays : null }), decision === 'different' ? 'different' : 'same');
 	}
+	type Result = { waits_for_person: boolean; kept_answers_deleted: boolean };
+	const send = (what: string, pair: Pair, more: object = {}) => session.send<Result>('POST', `${API}/duplicate/${what}?prog=${program.id}`, { pair: pair.id, ...more });
+	/** The person may have confirmed it already: then the two are joined, and there is nothing to wait for. */
+	function joinedOrWaiting(result: Result, what: 'same' | 'different' = 'same') {
+		if (result.waits_for_person) return screen.reload();
+		areAnswersGone = result.kept_answers_deleted;
+		done = what;
+	}
+	async function giveUp(pair: Pair) {
+		await send('give-up', pair);
+		screen.reload();
+	}
+	/** The record whose address gets the link: the one that the account does not have. */
+	const asked = (pair: Pair, waiting: WaitingPair) => {
+		const [goes] = pair.records.filter(({ code }) => code !== waiting.stays);
+		const [remains] = pair.records.filter(({ code }) => code === waiting.stays);
+		return remains.has_account ? goes : remains;
+	};
+	const chosen = (pair: Pair) => pair.records.find(({ code }) => code === stays)?.asks_person ?? null;
 	function closed() {
 		open = null;
 		// The buttons are gone: the keyboard goes on from what happened.
@@ -59,7 +85,7 @@
 {:else}
 	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 		{#snippet children(pair: Pair)}
-			<p class="signs">Os dois têm: {signsLine(pair.signs)}.</p>
+			<p class="signs">Os dois têm: {signsLine(pair.signs, pair.cpf_not_checked)}.</p>
 			<table>
 				<thead>
 					<tr>
@@ -85,7 +111,22 @@
 
 			<div class="actions">
 				{#if done !== null}
-					<p>{done === 'same' ? 'Foi engano? Quem cuida do sistema pode separar os dois.' : 'Este par não aparece mais na lista.'}</p>
+					<p>{done === 'same' ? 'Foi engano? Quem cuida do sistema pode separar os dois.' : 'Este par não aparece mais na lista.'}{#if areAnswersGone}<br />O que a pessoa tinha guardado para o próximo evento, sobre alimentação, foi apagado: ela responde de novo.{/if}</p>
+				{:else if pair.waiting !== null}
+					{@const record = asked(pair, pair.waiting)}
+					<section class="waiting" aria-label="Esperando a pessoa">
+						<h2>Esperando a pessoa confirmar</h2>
+						<p>Desde {momentLabel(pair.waiting.since)}{pair.waiting.by === null ? '' : `, por ${pair.waiting.by}`}. Os dois cadastros só se juntam quando a pessoa abrir o link e disser que é ela.</p>
+						<p>{linkLine(pair.waiting, nameOf(record))}</p>
+						{#if pair.waiting.both_have_accounts}<p>Os dois têm conta do fórum. Ela precisa abrir o link com a conta do cadastro que fica: avise.</p>{/if}
+						{#if pair.may_decide && program.may_approve}
+							<div class="buttons">
+								{#if pair.waiting.email !== null}<button type="button" class="button" onclick={() => (open = 'send-again')}>Mandar outro link</button>{/if}
+								{#if !pair.waiting.both_have_accounts}<button type="button" class="button" onclick={() => (open = 'correct-email')}>Corrigir o e-mail</button>{/if}
+								<button type="button" class="button" onclick={() => (open = 'give-up')}>Desistir de esperar</button>
+							</div>
+						{/if}
+					</section>
 				{:else if pair.may_decide && program.may_approve}
 					<button type="button" class="button primary" onclick={() => (open = 'same')}>É a mesma pessoa</button>
 					<button type="button" class="button" onclick={() => (open = 'different')}>São duas pessoas</button>
@@ -99,7 +140,8 @@
 					<p>Os dois cadastros ficam como estão, e o sistema não pergunta mais sobre este par.</p>
 				</ConfirmDialog>
 			{:else if open === 'same'}
-				<ConfirmDialog title="É a mesma pessoa?" confirmLabel="Juntar os dois" confirm={() => decide(pair)} onclose={closed}>
+				{@const asks = chosen(pair)}
+				<ConfirmDialog title="É a mesma pessoa?" confirmLabel={asks === null ? 'Juntar os dois' : 'Pedir para a pessoa confirmar'} errorLines={3} confirm={() => decide(pair)} onclose={closed}>
 					<fieldset>
 						<legend>Qual cadastro fica? O outro passa a fazer parte dele.</legend>
 						{#each pair.records as record, index (record.code)}
@@ -114,6 +156,22 @@
 					{/if}
 					{#if pair.records.every(({ has_account }) => has_account)}<p>Os dois têm conta do fórum. Só a do cadastro que fica continua valendo: avise a pessoa.</p>{/if}
 					<p>Se os dois se inscreveram no mesmo evento, vale uma inscrição só.</p>
+					{#if pair.records.some(({ asks_person }) => asks_person !== null)}
+						<p>
+							Uma conta do fórum vai passar a ver um cadastro que não era dela. Por isso a pessoa confirma antes, por um link que
+							{#if asks !== null && asks.email === null}vai para o e-mail daquele cadastro. Ele não tem nenhum: você escreve um em seguida.{:else if asks !== null}mandamos para <strong>{asks.email}</strong>.{:else}vai para o e-mail daquele cadastro.{/if}
+						</p>
+					{/if}
+				</ConfirmDialog>
+			{:else if open === 'send-again'}
+				<ConfirmDialog title="Mandar outro link?" confirmLabel="Mandar" confirm={async () => joinedOrWaiting(await send('send-again', pair))} onclose={closed}>
+					<p>Ele vai para {pair.waiting?.email}, e o que foi antes deixa de valer.</p>
+				</ConfirmDialog>
+			{:else if open === 'correct-email' && pair.waiting !== null}
+				<EmailDialog name={nameOf(asked(pair, pair.waiting))} current={pair.waiting.email} send={async (change) => joinedOrWaiting(await send('correct-email', pair, change))} onclose={closed} />
+			{:else if open === 'give-up'}
+				<ConfirmDialog title="Desistir de esperar?" confirmLabel="Desistir de esperar" cancelLabel="Continuar esperando" confirm={() => giveUp(pair)} onclose={closed}>
+					<p>O link deixa de valer, os dois cadastros ficam como estão, e o par volta para a lista.</p>
 				</ConfirmDialog>
 			{/if}
 		{/snippet}
@@ -136,6 +194,20 @@
 	}
 	.signs {
 		margin-bottom: var(--space-4);
+	}
+	h2 {
+		font: 600 20px/28px var(--font-data);
+	}
+	.waiting {
+		display: grid;
+		gap: var(--space-2);
+		overflow-wrap: anywhere;
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+		margin-top: var(--space-2);
 	}
 	table {
 		width: 100%;

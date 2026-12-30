@@ -108,6 +108,11 @@ export class Voluntario {
     return this.#entrarE(() => this.#cadastro.corrigir())
   }
 
+  /** HR found an old record that may be this person's, and the system asked at the address of that record. */
+  dizerSouEu(): Promise<void> {
+    return this.#entrarE(() => this.#cadastro.dizerSouEu())
+  }
+
   completar(): Promise<void> {
     return this.#entrarE(() => this.#cadastro.completar())
   }

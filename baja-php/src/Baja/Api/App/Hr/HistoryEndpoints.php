@@ -20,6 +20,9 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
  *     POST registration/correct-history    a line gives place to another
  *     POST registration/annul-history      it did not happen
  *
+ * HR of a regional does this only with the lines of its own events: each line
+ * of a record says it in "may_correct".
+ *
  * What the person wrote is theirs, and the service refuses to change it. A
  * corrected line has another number, so whoever still has the old one on the
  * screen is told, and changes nothing.
@@ -44,10 +47,12 @@ final class HistoryEndpoints
 
     private static function options(HrArea $area, Request $request): array
     {
-        $options = $area->services->historicoRh->opcoes($area->services->programas->doCadastro(HrArea::program($request)), HrArea::user($request));
+        $options = $area->services->historicoRh->opcoes(HrArea::program($request), HrArea::user($request));
         $labels = static fn(array $words): array => array_map(static fn(string $code, string $label): array => ['code' => $code, 'label' => $label], array_keys($words), array_values($words));
         return [
             'events' => array_map(static fn(array $e): array => ['code' => $e['codigo'], 'name' => $e['nome'], 'year' => $e['ano']], $options['eventos']),
+            // Not for HR of a regional, which corrects only the lines of its own events.
+            'other_event' => $options['outro_evento'],
             'activities' => array_map(static fn(array $a): array => ['id' => (int) $a['atividade_catalogo_id'], 'name' => $a['nome'], 'level' => (int) $a['nivel'], 'asks_which' => $a['pede_qual']], $options['atividades']),
             'certainties' => $labels($options['certezas']), 'results' => $labels($options['resultados']),
         ];

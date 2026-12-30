@@ -68,18 +68,19 @@ await Promise.all([
 ])
 
 const rh = new Rh(cena)
+const confirmar = (p: Pessoa): Promise<boolean> => semParar(p.conta, () => new Voluntario(cena, p, enviou).dizerSouEu())
 await semParar('RH', async () => {
   await rh.entrar()
   if (pedido.modo === 'popular') {
     // Leaves work for the real HR to try: half the people, and every duplicate, stay as they are.
     contar('O RH olhando metade dos cadastros...')
     const metade = pessoas.filter((p) => p.numero % 2 === 0 && p.chegada !== 'repetida')
-    await rh.trabalhar(metade)
+    await rh.trabalhar(metade, confirmar)
     await rh.tentarLerComida(metade)
     return
   }
   contar('O RH olhando os cadastros...')
-  await rh.trabalhar(pessoas)
+  await rh.trabalhar(pessoas, confirmar)
   contar('Quem teve o cadastro devolvido voltando para corrigir...')
   const voltam = pessoas.filter((p) => p.rh.decisao === 'perguntar' || p.rh.decisao === 'recusar')
   await emFila(voltam, pedido.juntos, (p) => semParar(p.conta, () => new Voluntario(cena, p, enviou).voltar()))

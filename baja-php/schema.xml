@@ -1895,6 +1895,7 @@
     <column name="principal" phpName="Principal" type="BOOLEAN" required="true" description="the one we write to"/>
     <column name="confirmado_em" phpName="ConfirmadoEm" type="TIMESTAMP" sqlType="DATETIME" description="when the person proved it is theirs"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="trazido_por_conta" phpName="TrazidoPorConta" type="INTEGER" description="forum user id of the account that brought this address. Empty: it was on file in another way"/>
     <foreign-key foreignTable="pessoa" name="pessoa_email_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaEmailPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
@@ -2374,6 +2375,11 @@
     <column name="decidido_por" phpName="DecididoPor" type="INTEGER"/>
     <column name="decidido_em" phpName="DecididoEm" type="TIMESTAMP" sqlType="DATETIME"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="espera_decisao" phpName="EsperaDecisao" type="VARCHAR" size="20" description="mesma or mesma-cpf-errado: what HR decided, while the person has not confirmed it. Empty: nobody is waited for"/>
+    <column name="espera_fica_id" phpName="EsperaFicaId" type="INTEGER" description="the record that stays"/>
+    <column name="espera_conta" phpName="EsperaConta" type="INTEGER" description="forum user id of the account that has to open the link"/>
+    <column name="espera_por" phpName="EsperaPor" type="INTEGER" description="who decided, empty when that login is deleted"/>
+    <column name="espera_em" phpName="EsperaEm" type="TIMESTAMP" sqlType="DATETIME"/>
     <foreign-key foreignTable="pessoa" name="pessoa_duplicata_pessoa_a_id" phpName="PessoaAIdRef" refPhpName="PessoaDuplicataPessoaAId" onDelete="CASCADE">
       <reference local="pessoa_a_id" foreign="pessoa_id"/>
     </foreign-key>
@@ -2382,6 +2388,12 @@
     </foreign-key>
     <foreign-key foreignTable="user" name="pessoa_duplicata_decidido_por" phpName="DecididoPorRef" refPhpName="PessoaDuplicataDecididoPor" onDelete="SETNULL">
       <reference local="decidido_por" foreign="user_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="pessoa" name="pessoa_duplicata_espera_fica_id" phpName="EsperaFicaIdRef" refPhpName="PessoaDuplicataEsperaFicaId" onDelete="CASCADE">
+      <reference local="espera_fica_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="pessoa_duplicata_espera_por" phpName="EsperaPorRef" refPhpName="PessoaDuplicataEsperaPor" onDelete="SETNULL">
+      <reference local="espera_por" foreign="user_id"/>
     </foreign-key>
     <unique name="pessoa_duplicata_pessoa_a_pessoa_b_unique">
       <unique-column name="pessoa_a_id"/>
@@ -2392,6 +2404,15 @@
     </index>
     <index name="pessoa_duplicata_decidido_por_idx">
       <index-column name="decidido_por"/>
+    </index>
+    <index name="pessoa_duplicata_espera_fica_id_idx">
+      <index-column name="espera_fica_id"/>
+    </index>
+    <index name="pessoa_duplicata_espera_conta_idx">
+      <index-column name="espera_conta"/>
+    </index>
+    <index name="pessoa_duplicata_espera_por_idx">
+      <index-column name="espera_por"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
@@ -2656,14 +2677,21 @@
     <column name="atividade_id" phpName="AtividadeId" type="INTEGER" primaryKey="true" required="true"/>
     <column name="pessoa_id" phpName="PessoaId" type="INTEGER" primaryKey="true" required="true"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="grant_id" phpName="GrantId" type="BIGINT" description="the role this appointment gave, in user_role: taking the lead away ends this one, whoever has an account today. Empty: they had no account"/>
     <foreign-key foreignTable="voluntario_atividade" name="voluntario_atividade_lider_atividade_id" phpName="AtividadeIdRef" refPhpName="VoluntarioAtividadeLiderAtividadeId" onDelete="RESTRICT">
       <reference local="atividade_id" foreign="atividade_id"/>
     </foreign-key>
     <foreign-key foreignTable="pessoa" name="voluntario_atividade_lider_pessoa_id" phpName="PessoaIdRef" refPhpName="VoluntarioAtividadeLiderPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
+    <foreign-key foreignTable="user_role" name="voluntario_atividade_lider_grant_id" phpName="GrantIdRef" refPhpName="VoluntarioAtividadeLiderGrantId" onDelete="SETNULL">
+      <reference local="grant_id" foreign="grant_id"/>
+    </foreign-key>
     <index name="voluntario_atividade_lider_pessoa_id_idx">
       <index-column name="pessoa_id"/>
+    </index>
+    <index name="voluntario_atividade_lider_grant_id_idx">
+      <index-column name="grant_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
@@ -2929,12 +2957,13 @@
   <table name="pessoa_conta_mudanca" idMethod="native" phpName="PessoaContaMudanca">
     <column name="mudanca_id" phpName="MudancaId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
-    <column name="acao" phpName="Acao" type="VARCHAR" size="12" required="true" description="conectada or desconectada"/>
+    <column name="acao" phpName="Acao" type="VARCHAR" size="12" required="true" description="conectada, desconectada, or separada: this account never connects to this record again"/>
     <column name="meio" phpName="Meio" type="VARCHAR" size="12" required="true" description="inscricao (the person is new), email (same confirmed address), link or rh"/>
     <column name="forum_user_id" phpName="ForumUserId" type="INTEGER" required="true"/>
     <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" description="required when HR did it"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <column name="email_antes_id" phpName="EmailAntesId" type="INTEGER" description="which address was the main one before this account, in pessoa_email. It may not exist any more"/>
     <foreign-key foreignTable="pessoa" name="pessoa_conta_mudanca_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaContaMudancaPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>
@@ -4347,6 +4376,36 @@
     <unique name="pessoa_email_pendente_token_hash_unique">
       <unique-column name="token_hash"/>
     </unique>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <table name="pessoa_email_correcao" idMethod="native" phpName="PessoaEmailCorrecao" description="Each time HR corrected the address of a record that has no forum account.">
+    <column name="correcao_id" phpName="CorrecaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
+    <column name="email_antigo" phpName="EmailAntigo" type="VARCHAR" size="254" description="the address there was, which is told that it was changed. Empty: the record had none">
+      <vendor type="mysql">
+        <parameter name="Charset" value="utf8mb4"/>
+        <parameter name="Collate" value="utf8mb4_bin"/>
+      </vendor>
+    </column>
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" required="true" description="only HR reads it"/>
+    <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="pessoa" name="pessoa_email_correcao_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaEmailCorrecaoPessoaId" onDelete="CASCADE">
+      <reference local="pessoa_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="user" name="pessoa_email_correcao_autor_id" phpName="AutorIdRef" refPhpName="PessoaEmailCorrecaoAutorId" onDelete="SETNULL">
+      <reference local="autor_id" foreign="user_id"/>
+    </foreign-key>
+    <index name="pessoa_email_correcao_pessoa_id_idx">
+      <index-column name="pessoa_id"/>
+    </index>
+    <index name="pessoa_email_correcao_autor_id_idx">
+      <index-column name="autor_id"/>
+    </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
       <parameter name="Charset" value="utf8mb4"/>

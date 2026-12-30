@@ -35,6 +35,8 @@ interface Ficha extends Linha {
   duplicates: { pairs: { id: number }[]; hidden: number }
 }
 interface Par {
+  /** Not null while the person has not confirmed yet. */
+  waiting: { state: string } | null
   records: { code: string; names: string[]; has_account: boolean; says: { emails: string[] } }[]
 }
 /** A registration that waits, and the robot it is about. */
@@ -87,13 +89,17 @@ export class Rh {
     return dados.programs.find((p) => p.id === this.#cena.programa)
   }
 
-  /** Goes through everybody of `quem` who waits for HR, the two robots sharing the work. */
-  async trabalhar(quem: readonly Pessoa[]): Promise<void> {
+  /**
+   * Goes through everybody of `quem` who waits for HR, the two robots sharing the work.
+   *
+   * @param confirmar what a person does who is asked, by e-mail, whether an old record is theirs
+   */
+  async trabalhar(quem: readonly Pessoa[], confirmar: (p: Pessoa) => Promise<unknown>): Promise<void> {
     // Everybody's answer, also of who was approved years ago: without it they cannot have a place.
     const esperam = await this.#listar(quem, { relation: 'aguarda' })
     this.#quemEspera(quem, esperam)
     await this.#avaliarEquipes(esperam)
-    await this.#resolverDuplicatas(await this.#esperando(quem))
+    await this.#resolverDuplicatas(await this.#esperando(quem), confirmar)
     const casos = await this.#esperando(quem) // Read again: joining two records changes the lists.
     const juntos = casos.filter((c) => c.pessoa.rh.os_dois_juntos)
     await this.#aprovarEmLote(casos.filter((c) => c.pessoa.rh.decisao === 'aprovar' && !juntos.includes(c) && c.linha.to_check.length === 0))
@@ -225,9 +231,14 @@ export class Rh {
 
   // ---- Duplicates ------------------------------------------------------------
 
-  async #resolverDuplicatas(casos: Caso[]): Promise<void> {
+  /**
+   * "É a mesma pessoa". The old record has an address of its own, so the system
+   * asks there first: the two are still two until the person opens that link.
+   */
+  async #resolverDuplicatas(casos: Caso[], confirmar: (p: Pessoa) => Promise<unknown>): Promise<void> {
     await emFila(casos.filter((c) => c.pessoa.chegada === 'repetida'), 1, async (caso) => {
       const s = this.#duas[0]!
+      const { conta } = caso.pessoa
       for (const { id } of (await this.#abrir(s, caso))?.duplicates.pairs ?? []) {
         const { dados } = await s.pedir<Par>('RH: comparar duas fichas', 'GET', `${this.#url('duplicate')}&pair=${id}`)
         const [uma, outra] = dados.records
@@ -237,7 +248,12 @@ export class Rh {
           continue
         }
         // The one with the account stays: it is the one the person is using.
-        await s.pedir('RH: juntar duas fichas', 'POST', this.#url('duplicate/decide'), { pair: id, decision: 'same', stays: (uma!.has_account ? uma : outra)!.code })
+        const { dados: resposta } = await s.pedir<{ waits_for_person: boolean }>('RH: juntar duas fichas', 'POST', this.#url('duplicate/decide'), { pair: id, decision: 'same', stays: (uma!.has_account ? uma : outra)!.code })
+        const espera = (await s.pedir<Par>('RH: comparar duas fichas', 'GET', `${this.#url('duplicate')}&pair=${id}`, undefined, [200, 403])).dados.waiting
+        this.#cena.diario.conferir('uniao_confirmada', conta, 'RH: juntar duas fichas', resposta.waits_for_person && Boolean(espera), 'foram juntadas sem perguntar à pessoa')
+        await confirmar(caso.pessoa)
+        const sobraram = (await this.#abrir(s, caso))?.duplicates.pairs.some((par) => par.id === id)
+        this.#cena.diario.conferir('uniao_confirmada', conta, 'RH: ver a ficha depois do "Sou eu"', sobraram === false, 'a pessoa confirmou, e as fichas continuam separadas')
         this.#cena.diario.feito('duplicatas juntadas')
       }
     })

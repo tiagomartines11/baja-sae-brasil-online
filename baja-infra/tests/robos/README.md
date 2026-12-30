@@ -55,6 +55,10 @@ something on, its rules are listed as not tested.
 - **The rules.** Some press "enviar" without the tick.
 - **Teams.** "Não", or "sim" with a text. HR reads only the second. Who changes
   from "sim" to "não" does wait for HR.
+- **On file, and "é minha primeira vez".** A few are there twice, and HR says that
+  the two are one person. The system must ask first, at the address of the old
+  record: HR's robot looks that they are still two, the person opens the link
+  and says "Sou eu", and only then they are one.
 - **Course and school.** Some take a name from the suggestions, typed without
   accents; the others write their own. Some forget the school.
 - **Food.** Those who answer write "comida do robo-NNN", so it is easy to find

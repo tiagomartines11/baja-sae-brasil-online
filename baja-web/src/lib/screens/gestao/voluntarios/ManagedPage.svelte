@@ -25,7 +25,7 @@
 		children
 	}: {
 		title: string;
-		/** A regional has events of its own, and its registrations are of the program above. */
+		/** Not for a program that keeps no registrations, and has none above it that does. */
 		needsRegistrations?: boolean;
 		/** Who only reads has nothing here: the server refuses it too. */
 		isToPrepare?: boolean;
@@ -40,6 +40,8 @@
 		{ name: 'Seleção', path: `${MANAGE_VOLUNTEERS_PATH}/selecao`, ofRegistrations: false, isToPrepare: false },
 		{ name: 'Repetidos', path: `${MANAGE_VOLUNTEERS_PATH}/repetidos`, ofRegistrations: true, isToPrepare: true }
 	];
+	/** A regional has the ones of the program above, of the people it reaches. */
+	const hasRegistrations = ({ keeps_registrations, registrations_of }: ManagedProgram) => keeps_registrations || registrations_of !== null;
 	const path = $derived(page.url.pathname.replace(/\/$/, ''));
 	const isHere = (section: string) => path === section || (section === MANAGE_VOLUNTEERS_PATH ? path === `${section}/cadastro` : path.startsWith(`${section}/`));
 
@@ -57,7 +59,7 @@
 			{#if program !== undefined}
 				{#if !program.may_prepare}<p class="reading">Você está só consultando</p>{/if}
 				<nav aria-label="Gestão de voluntários">
-					{#each SECTIONS.filter((one) => (program.keeps_registrations || !one.ofRegistrations) && (program.may_prepare || !one.isToPrepare)) as section (section.path)}
+					{#each SECTIONS.filter((one) => (hasRegistrations(program) || !one.ofRegistrations) && (program.may_prepare || !one.isToPrepare)) as section (section.path)}
 						<a href="{section.path}?prog={program.id}" aria-current={isHere(section.path) ? 'page' : undefined}>{section.name}</a>
 					{/each}
 				</nav>
@@ -72,8 +74,8 @@
 			{/if}
 			{#if program === undefined}
 				<Notice kind="warn" title="Você não tem acesso a esta página">Se deveria ter, fale com quem administra os papéis.</Notice>
-			{:else if needsRegistrations && !program.keeps_registrations}
-				<Notice kind="info" title="Os cadastros de {program.name} ficam no programa principal">Aqui você vê as inscrições e os prazos.</Notice>
+			{:else if needsRegistrations && !hasRegistrations(program)}
+				<Notice kind="info" title="{program.name} ainda não tem cadastros">Aqui você vê as inscrições e os prazos.</Notice>
 			{:else if isToPrepare && !program.may_prepare}
 				<Notice kind="info" title="Esta página não faz parte da consulta">Ela é de quem prepara os eventos e a seleção.</Notice>
 			{:else}
