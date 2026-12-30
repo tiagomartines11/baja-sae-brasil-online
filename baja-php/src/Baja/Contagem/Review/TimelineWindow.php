@@ -304,6 +304,9 @@ final class TimelineWindow
             // car is that pass's). A mark that times no pass is out of use
             // instead (`motivo_fora_de_uso` 'marca_do_sensor').
             'marca_do_sensor' => $timedGroup !== null,
+            // Typed a few seconds after the counters who agree: it is in the
+            // pass as a witness, and does not time it (LateThirdEntries).
+            'atrasado' => $group !== null && $group->isLate($raw->id),
             // In no group and nobody voided it: before the start, or its
             // source was off or excluded at that moment.
             'fora_de_uso' => in_array($reasonNotInUse, [
@@ -387,6 +390,8 @@ final class TimelineWindow
             // of its own) belongs to when a car is in focus.
             'carro' => $group->carro,
             'passagem_ids' => $group->entryIds(),
+            // Who else saw it, typed too late to time it (LateThirdEntries).
+            'atrasados_ids' => $group->lateEntryIds(),
             'ts_ms' => $group->tsMs,
             'papel' => $role,
             // "contado" keeps its old meaning for the screen: an official pass.

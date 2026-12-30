@@ -61,6 +61,20 @@ final class CarState
      */
     public array $contagemPorFonte = [];
 
+    /**
+     * What became of each official pass, source by source (CounterAccounts).
+     *
+     * @var array<int, array<string, mixed>> fonteId => its account
+     */
+    public array $contaPorFonte = [];
+
+    /**
+     * Official passes no counter recorded: a reviewer added them.
+     *
+     * @var array<int, array{numero_volta: int, ts_ms: int}>
+     */
+    public array $passagensSemContador = [];
+
     /** Position in the standings (1 = leader). Null for a car with no laps. */
     public ?int $posicao = null;
 
@@ -82,6 +96,8 @@ final class CarState
             'status' => $this->status,
             'status_desde_ms' => $this->statusDesdeMs,
             'contagem_por_fonte' => $this->contagemPorFonte,
+            'conta_por_fonte' => $this->contaPorFonte,
+            'passagens_sem_contador' => $this->passagensSemContador,
             'posicao' => $this->posicao,
         ];
     }

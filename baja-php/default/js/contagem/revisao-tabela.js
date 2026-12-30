@@ -9,9 +9,10 @@ import {
   NOMES_DE_SITUACAO, avisoDeVoltasCurtas, dispositivosDaFonte, fonteSilenciosa, situacaoDoCarroFora,
 } from './revisao-fila.js';
 import {
-  DICA_DE_ACIMA, celulaDaFonte, colunaDaFonte, colunasDeFontes, desdeDoStatus, indicadorDaOrdem, ordemEmVigor, ordenarCarros, sinaisDoCarro,
-  textoDeAcima, textoDeCurtas, textoDosAlertas,
+  celulaDaFonte, colunaDaFonte, colunasDeFontes, desdeDoStatus, indicadorDaOrdem, ordemEmVigor, ordenarCarros, sinaisDoCarro,
+  textoDeCurtas, textoDosAlertas,
 } from './revisao-carros.js';
+import { avisoSemContador, frasePassagensEVoltas, linhasDaConta } from './revisao-conta.js';
 import { descreverParada } from './revisao-raias-logica.js';
 import { manterOrdem } from './revisao-parada.js';
 import { exclusoesAbertas } from './revisao-decisoes.js';
@@ -25,10 +26,12 @@ import {
 import { linhasDoSensor, resumoDoSensor, textoDosIlegiveis } from './revisao-ilegivel.js';
 
 // One column header: a button that sorts by it (see proximaOrdem), with
-// aria-sort and an arrow on the column in use.
+// aria-sort and an arrow on the column in use. The class "coluna-…" is where
+// the stylesheet gives the column its width; the sources share "fonte".
 function cabecalhoOrdenavel(coluna, rotulo, ordem, aoOrdenar, atributos = {}) {
   const { ariaSort, seta } = indicadorDaOrdem(ordem, coluna);
-  return el('th', { ...atributos, 'aria-sort': ariaSort },
+  const classe = [`coluna-${coluna}`, atributos.class].filter(Boolean).join(' ');
+  return el('th', { ...atributos, class: classe, 'aria-sort': ariaSort },
     el('button', {
       type: 'button',
       class: 'ordenar',
@@ -37,17 +40,33 @@ function cabecalhoOrdenavel(coluna, rotulo, ordem, aoOrdenar, atributos = {}) {
     }, rotulo, el('span', { class: 'seta', 'aria-hidden': 'true' }, seta)));
 }
 
+// The row under a car while one of its counters' cells is open: which passes
+// that counter has nothing for, with their laps and times.
+function linhaDaConta(carro, fonte, conta, largada, quantasColunas) {
+  const linhas = linhasDaConta(conta, largada);
+  return el('tr', { class: 'conta-aberta', id: 'conta-aberta' }, el('td', { colspan: quantasColunas },
+    // Held to the width in view: the table is wider than a phone.
+    el('div', { class: 'conta-texto' },
+      el('strong', {}, `${fonte.nome}, carro ${carro.carro}: viu ${conta.vistas} de ${frasePassagensEVoltas(carro)}`),
+      linhas.length === 0
+        ? el('p', {}, 'Não falta nenhuma passagem.')
+        : el('ul', {}, linhas.map((linha) => el('li', {}, el('strong', {}, linha.rotulo), `: ${linha.texto} `, el('small', {}, `(${linha.explica})`)))))));
+}
+
 // `ordem`: {coluna, direcao} or null for the standings; `aoOrdenar(coluna)`
 // is called by a click on a header (see revisao-carros.js). `numeros`: the
 // car numbers whose order must be kept (a phone), or null.
+// `conta`: {aberta: {carro, fonteId} or null, aoAlternar(carro, fonteId)},
+// the counter's cell that is open.
 // Returns {numeros, mudaram}: the order drawn, and whether it is behind.
-export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscolherCarro, ordemEscolhida = null, aoOrdenar = null, numeros = null) {
+export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscolherCarro, ordemEscolhida = null, aoOrdenar = null, numeros = null, conta = {}) {
   const colunas = colunasDeFontes(estado);
   const largada = estado.corrida.largada_ms;
   const ordem = ordemEmVigor(ordemEscolhida, colunas);
   // The table is drawn anew on every change. A reviewer who sorted with the
-  // keyboard keeps the focus on the same header.
-  const colunaEmFoco = tabela.contains(document.activeElement) ? document.activeElement.dataset?.coluna ?? null : null;
+  // keyboard, or opened a counter's cell, keeps the focus on the same button.
+  const emFoco = tabela.contains(document.activeElement) ? document.activeElement.dataset ?? {} : {};
+  const quantasColunas = 9 + colunas.length;
 
   const cabecalho = el('thead', {}, el('tr', {},
     cabecalhoOrdenavel('posicao', 'Pos', ordem, aoOrdenar),
@@ -56,13 +75,13 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
     cabecalhoOrdenavel('voltas', 'Voltas', ordem, aoOrdenar, { title: 'voltas oficiais (a passagem zero não é volta)' }),
     cabecalhoOrdenavel('avisos', 'Avisos', ordem, aoOrdenar, {
       class: 'avisos',
-      title: 'alertas abertos do carro, contagem acima de todos os contadores e voltas curtas confirmadas',
+      title: 'alertas abertos do carro, passagens que nenhum contador viu e voltas curtas confirmadas',
     }),
     colunas.map((coluna) => cabecalhoOrdenavel(colunaDaFonte(coluna.fonte), coluna.fonte.nome, ordem, aoOrdenar, {
       class: coluna.comparada || coluna.fonte.tipo === 'totais' ? 'fonte' : 'fonte nao-comparada',
       title: [coluna.fonte.tipo === 'totais'
         ? 'total de voltas importado, como diferença para as voltas oficiais'
-        : 'passagens registradas por esta fonte, como diferença para as passagens oficiais (com a passagem zero); o número está na dica de cada célula',
+        : 'passagens oficiais que esta fonte viu + as que ela não tem, e por quê = o total de passagens oficiais (com a passagem zero); clique na célula para ver as voltas',
       coluna.motivo].filter(Boolean).join('; '),
     })),
     cabecalhoOrdenavel('ultima_passagem', 'Última passagem', ordem, aoOrdenar),
@@ -76,19 +95,39 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
   const { carros: emOrdem, mudaram } = manterOrdem(ordenarCarros(estado.carros ?? [], ordem, { estado, colunas }), numeros);
 
   const linhas = emOrdem.map((carro) => {
+    let contaDoCarro = null;
     const celulasDasFontes = colunas.map((coluna) => {
       const celula = celulaDaFonte(carro, coluna);
-      return el('td', { class: coluna.comparada || coluna.fonte.tipo === 'totais' ? 'num fonte' : 'num fonte nao-comparada', title: celula.titulo },
-        celula.texto);
+      const classe = coluna.comparada || coluna.fonte.tipo === 'totais' ? 'num fonte' : 'num fonte nao-comparada';
+      if (celula.conta === null) {
+        return el('td', { class: classe, title: celula.titulo }, celula.texto);
+      }
+      const aberta = conta.aberta?.carro === carro.carro && conta.aberta?.fonteId === coluna.fonte.id;
+      if (aberta) {
+        contaDoCarro = linhaDaConta(carro, coluna.fonte, celula.conta, largada, quantasColunas);
+      }
+      return el('td', { class: classe }, el('button', {
+        type: 'button',
+        class: aberta ? 'conta ativo' : 'conta',
+        title: celula.titulo,
+        'data-conta': `${carro.carro}:${coluna.fonte.id}`,
+        'aria-expanded': aberta ? 'true' : 'false',
+        'aria-controls': aberta ? 'conta-aberta' : null,
+        onclick: (evento) => {
+          // Not a click on the row, which opens the car.
+          evento.stopPropagation();
+          conta.aoAlternar?.(carro.carro, coluna.fonte.id);
+        },
+        onkeydown: (evento) => evento.stopPropagation(),
+      }, celula.texto));
     });
-    const passagemZero = (carro.passagens ?? 0) > carro.voltas;
-
     const foraDaProva = carro.classificado === false;
     const voltasCurtas = avisoDeVoltasCurtas(carro, largada);
-    const sinais = sinaisDoCarro(carro, estado, colunas);
+    const sinais = sinaisDoCarro(carro, estado);
+    const semContador = avisoSemContador(carro, largada);
     const alertas = textoDosAlertas(sinais);
 
-    return el('tr', {
+    const linha = el('tr', {
       class: [carro.carro === carroSelecionado ? 'selecionado' : '', `status-${carro.status}`, foraDaProva ? 'nao-classificado' : '']
         .filter(Boolean).join(' '),
       'data-carro': carro.carro,
@@ -108,12 +147,10 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
         ? el('span', { class: 'etiqueta-fora' }, ` ${situacaoDoCarroFora(carro).etiqueta}`) : null),
     el('td', {
       class: voltasCurtas ? 'num voltas volta-curta-confirmada' : 'num voltas',
-      title: [passagemZero ? `${carro.voltas} voltas + a passagem zero = ${carro.passagens} passagens oficiais` : '', voltasCurtas ?? '']
-        .filter(Boolean).join('\n'),
-    }, carro.voltas),
+      title: voltasCurtas ?? null,
+    }, el('span', { class: 'numero' }, carro.voltas), el('small', { class: 'passagens' }, frasePassagensEVoltas(carro))),
     el('td', { class: 'avisos' },
-      sinais.acima === null ? null
-        : el('span', { class: 'sinal acima', title: DICA_DE_ACIMA }, textoDeAcima(sinais.acima)),
+      semContador === null ? null : el('span', { class: 'sinal sem-contador' }, semContador),
       alertas === null ? null
         : el('span', { class: sinais.emDuvida > 0 ? 'sinal alertas em-duvida' : 'sinal alertas', title: alertas.titulo }, alertas.texto),
       sinais.curtas === 0 ? null
@@ -123,20 +160,23 @@ export function desenharTabelaDeCarros(tabela, estado, carroSelecionado, aoEscol
     el('td', { class: 'num', title: AVISO_TEMPO_DE_VOLTA }, duracao(carro.ultima_volta_ms)),
     el('td', { class: 'num', title: AVISO_TEMPO_DE_VOLTA }, duracao(carro.melhor_volta_ms)),
     el('td', { class: 'situacao' }, NOMES_DE_STATUS[carro.status] ?? carro.status ?? '', desdeDoStatus(carro, largada)));
+    return [linha, contaDoCarro];
   });
 
   // No team at all is marked present: then every number typed is "not a
   // present team". That is ONE problem, with the attendance list, and it is
   // said once, here, instead of as a label on every car.
   const semPresentes = estado.sem_equipes_presentes
-    ? el('tr', { class: 'aviso-tabela' }, el('td', { colspan: 9 + colunas.length, role: 'alert' },
+    ? el('tr', { class: 'aviso-tabela' }, el('td', { colspan: quantasColunas, role: 'alert' },
       el('strong', {}, 'Nenhuma equipe está marcada como presente neste evento. '),
       'Por isso nenhuma passagem conta e todo número digitado gera alerta. Marque a presença das equipes no cadastro do evento; a contagem se ajusta sozinha.'))
     : null;
 
   substituir(tabela, cabecalho, el('tbody', {}, semPresentes, linhas));
-  if (colunaEmFoco !== null) {
-    tabela.querySelector(`button.ordenar[data-coluna="${CSS.escape(colunaEmFoco)}"]`)?.focus({ preventScroll: true });
+  const seletor = emFoco.coluna ? `button.ordenar[data-coluna="${CSS.escape(emFoco.coluna)}"]`
+    : emFoco.conta ? `button.conta[data-conta="${CSS.escape(emFoco.conta)}"]` : null;
+  if (seletor !== null) {
+    tabela.querySelector(seletor)?.focus({ preventScroll: true });
   }
   return { numeros: emOrdem.map((carro) => carro.carro), mudaram };
 }

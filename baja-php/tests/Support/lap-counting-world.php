@@ -26,7 +26,10 @@ declare(strict_types=1);
  * every pass itself, because what it needs, all the cars late for a minute
  * or two, depends on the moment the test runs.
  *
- * The invented logins revisao1 to revisao10 review one event each; the
+ * 15RB (phone) and 15RC (computer) are like the first ones, for the test of
+ * what each counter saw of each car.
+ *
+ * The invented logins revisao1 to revisao12 review one event each; the
  * password is that of everybody in the development database.
  *
  * Prints one line of JSON: event => the tokens of its three counters' phones.
@@ -57,7 +60,7 @@ foreach (['Pos', 'EquipeNum', 'Equipe'] as $constant) {
 }
 
 const PROVA = 'LAP';
-const EVENTS = 10;
+const EVENTS = 12;
 /** These have ended. */
 const ENDED_EVENTS = [7, 8];
 /** These have no pass yet. */

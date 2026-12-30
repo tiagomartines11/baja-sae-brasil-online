@@ -6,6 +6,7 @@
 // This file only draws and reports clicks through `acoes`; what a click
 // means is decided in revisao.js.
 
+import { frasePassagensEVoltas } from './revisao-conta.js';
 import { el, substituir } from './revisao-dom.js';
 import {
   AVISO_TEMPO_DE_VOLTA, NOMES_DE_ALERTA, NOMES_DE_STATUS, duracao, listaDeCarros, relogio, tempoDeProva,
@@ -463,7 +464,6 @@ export function desenharDetalheDeEntrada(container, contexto) {
 
 export function desenharDetalheDeCarro(container, contexto) {
   const { carro, acoes } = contexto;
-  const passagemZero = (carro.passagens ?? 0) > carro.voltas ? ' + passagem zero' : '';
 
   substituir(container,
     el('header', { class: 'detalhe-titulo' },
@@ -471,7 +471,7 @@ export function desenharDetalheDeCarro(container, contexto) {
       el('span', { class: 'quando' }, carro.escola ?? ''),
       el('button', { type: 'button', class: 'fechar', onclick: acoes.fechar }, 'Fechar')),
     el('p', { class: 'motivo numeros-do-carro' },
-      `${carro.voltas} voltas${passagemZero} · ${NOMES_DE_STATUS[carro.status] ?? carro.status}`,
+      `${frasePassagensEVoltas(carro)} · ${NOMES_DE_STATUS[carro.status] ?? carro.status}`,
       ' · ',
       el('span', { class: 'com-dica', title: AVISO_TEMPO_DE_VOLTA },
         `última volta ${duracao(carro.ultima_volta_ms)} · melhor volta ${duracao(carro.melhor_volta_ms)}`)),

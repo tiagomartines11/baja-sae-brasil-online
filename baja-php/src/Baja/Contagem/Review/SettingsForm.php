@@ -69,6 +69,7 @@ final class SettingsForm
     /** Whole-number fields where zero is a meaningful value: key => [label, hint]. */
     public const INTEGER_OR_ZERO_FIELDS = [
         'janela_largada_s' => ['Janela de largada (s)', 'Só com passagem zero = "Largada": registros nos primeiros segundos depois da largada são a passagem inicial e não contam volta. Zero desliga.'],
+        'entrada_tardia_ms' => ['Terceiro registro atrasado até (ms)', 'Quando duas fontes já contaram a passagem, o registro de outra fonte digitado até este tempo depois vale como visto por ela, marcado "atrasado", sem gerar alerta. Não muda a contagem nem os tempos. Zero desliga.'],
     ];
 
     /** Decimal fields: key => [label, hint]. */
