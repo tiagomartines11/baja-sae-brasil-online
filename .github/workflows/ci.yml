@@ -80,6 +80,14 @@ jobs:
       - name: PHPUnit (logged-in API)
         run: baja-infra/tests/app-stack/stack.sh php
 
+      # The lap counting against the real database, Redis and web server
+      # (docs/contagem.md, "Tests"): uploads, publishing, the review page's
+      # decisions, race control, who may open what. About two and a half
+      # minutes. Without --fail-on-skipped: four tests need a REMOTE_KEY in
+      # the web server, which this stack has not. The output lists them.
+      - name: PHPUnit (lap counting, database)
+        run: baja-infra/tests/app-stack/stack.sh contagem-db
+
       # The browser container writes its reports here as the runner's user.
       - name: Install the app's test tools
         working-directory: baja-web
@@ -173,16 +181,9 @@ jobs:
 
       # Lap counting engine: pure logic, needs no database.
       #
-      # The "db" suite (upload endpoint, score publishing, counter links) is
-      # NOT run here, because this job has no MySQL or Redis. Run it locally
-      # in the dev container before merging anything under
-      # src/Baja/Contagem/ or juiz/contagem*:
-      #
-      #   cd baja-infra
-      #   docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite db
-      #
-      # BAJA_TEST_DB=1 is what allows those tests to write (and then delete)
-      # their own rows. Never set it against production.
+      # Its database tests (upload endpoint, score publishing, counter
+      # links, review) need MySQL, Redis and the web server: they run in the
+      # app-stack job, "PHPUnit (lap counting, database)".
       - name: PHPUnit (lap counting engine)
         run: vendor/bin/phpunit --testsuite engine
 
@@ -285,6 +286,8 @@ jobs:
       #   30  the queues in the new app (BAJAAPP-149)
       #   32  the phone notifications (BAJAAPP-153)
       #   33  schools and permanent teams, empty (BAJAAPP-13)
+      #   34  the forum account of each user (BAJAAPP-161)
+      #   35  test events (BAJAAPP-160)
       # 03 and 04 are the forum databases, which SKIP_AUTH pages never read.
       - name: Load the dev seed
         working-directory: baja-infra/mysql/init
@@ -328,7 +331,8 @@ jobs:
           mysql -uroot -proot < 31-evento-link.sql
           mysql -uroot -proot < 32-notificacoes.sql
           mysql -uroot -proot < 33-equipes.sql
-          mysql -uroot -proot < 34-evento-teste.sql
+          mysql -uroot -proot < 34-user-conta-forum.sql
+          mysql -uroot -proot < 35-evento-teste.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -417,8 +421,8 @@ jobs:
       # Competition programs (BAJAAPP-11): the migration's backfill (on a
       # temporary table, never the real events), what the programa and
       # evento tables refuse, and ProgramaResolver. They are in the db
-      # suite, group "programa"; the rest of that suite is lap counting,
-      # which needs Redis and is not run here. Writes a made-up event and
+      # suite, group "programa"; the lap counting part of that suite needs
+      # Redis and the web server and runs in the app-stack job. Writes a made-up event and
       # program, so BAJA_TEST_DB=1 and the account that may write.
       # --fail-on-skipped: a test skipped here would be a check nobody ran.
       - name: PHPUnit (competition programs)

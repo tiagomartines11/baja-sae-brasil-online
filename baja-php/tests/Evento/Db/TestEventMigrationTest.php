@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The column evento.teste (PropelMigration_1799700000), there and back, and the
- * same from the file that makes a new developer's database (34-evento-teste.sql).
+ * same from the file that makes a new developer's database (35-evento-teste.sql).
  *
  * In a database made here and deleted afterwards. The real one is only read.
  */
@@ -81,7 +81,7 @@ final class TestEventMigrationTest extends TestCase
 
     public function testTheDevelopmentDatabaseIsTheSame(): void
     {
-        $file = dirname(__DIR__, 4) . '/baja-infra/mysql/init/34-evento-teste.sql';
+        $file = dirname(__DIR__, 4) . '/baja-infra/mysql/init/35-evento-teste.sql';
         if (!is_file($file)) {
             // The container only has baja-php; CI has the whole repository.
             $this->markTestSkipped('baja-infra is not here');

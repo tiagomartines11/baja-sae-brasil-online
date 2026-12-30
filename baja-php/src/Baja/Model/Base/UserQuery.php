@@ -23,11 +23,13 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildUserQuery orderByUsername($order = Criteria::ASC) Order by the username column
  * @method     ChildUserQuery orderByPermissions($order = Criteria::ASC) Order by the permissions column
  * @method     ChildUserQuery orderByLastLogin($order = Criteria::ASC) Order by the last_login column
+ * @method     ChildUserQuery orderByForumUserId($order = Criteria::ASC) Order by the forum_user_id column
  *
  * @method     ChildUserQuery groupByUserId() Group by the user_id column
  * @method     ChildUserQuery groupByUsername() Group by the username column
  * @method     ChildUserQuery groupByPermissions() Group by the permissions column
  * @method     ChildUserQuery groupByLastLogin() Group by the last_login column
+ * @method     ChildUserQuery groupByForumUserId() Group by the forum_user_id column
  *
  * @method     ChildUserQuery leftJoin($relation) Adds a LEFT JOIN clause to the query
  * @method     ChildUserQuery rightJoin($relation) Adds a RIGHT JOIN clause to the query
@@ -96,6 +98,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildUser|null findOneByUsername(string $username) Return the first ChildUser filtered by the username column
  * @method     ChildUser|null findOneByPermissions(array $permissions) Return the first ChildUser filtered by the permissions column
  * @method     ChildUser|null findOneByLastLogin(string $last_login) Return the first ChildUser filtered by the last_login column
+ * @method     ChildUser|null findOneByForumUserId(int $forum_user_id) Return the first ChildUser filtered by the forum_user_id column
  *
  * @method     ChildUser requirePk($key, ?ConnectionInterface $con = null) Return the ChildUser by primary key and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildUser requireOne(?ConnectionInterface $con = null) Return the first ChildUser matching the query and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
@@ -104,6 +107,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildUser requireOneByUsername(string $username) Return the first ChildUser filtered by the username column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildUser requireOneByPermissions(array $permissions) Return the first ChildUser filtered by the permissions column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildUser requireOneByLastLogin(string $last_login) Return the first ChildUser filtered by the last_login column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
+ * @method     ChildUser requireOneByForumUserId(int $forum_user_id) Return the first ChildUser filtered by the forum_user_id column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  *
  * @method     ChildUser[]|Collection find(?ConnectionInterface $con = null) Return ChildUser objects based on current ModelCriteria
  * @psalm-method Collection&\Traversable<ChildUser> find(?ConnectionInterface $con = null) Return ChildUser objects based on current ModelCriteria
@@ -116,6 +120,8 @@ use Propel\Runtime\Exception\PropelException;
  * @psalm-method Collection&\Traversable<ChildUser> findByPermissions(array|array<array> $permissions) Return ChildUser objects filtered by the permissions column
  * @method     ChildUser[]|Collection findByLastLogin(string|array<string> $last_login) Return ChildUser objects filtered by the last_login column
  * @psalm-method Collection&\Traversable<ChildUser> findByLastLogin(string|array<string> $last_login) Return ChildUser objects filtered by the last_login column
+ * @method     ChildUser[]|Collection findByForumUserId(int|array<int> $forum_user_id) Return ChildUser objects filtered by the forum_user_id column
+ * @psalm-method Collection&\Traversable<ChildUser> findByForumUserId(int|array<int> $forum_user_id) Return ChildUser objects filtered by the forum_user_id column
  *
  * @method     ChildUser[]|\Propel\Runtime\Util\PropelModelPager paginate($page = 1, $maxPerPage = 10, ?ConnectionInterface $con = null) Issue a SELECT query based on the current ModelCriteria and uses a page and a maximum number of results per page to compute an offset and a limit
  * @psalm-method \Propel\Runtime\Util\PropelModelPager&\Traversable<ChildUser> paginate($page = 1, $maxPerPage = 10, ?ConnectionInterface $con = null) Issue a SELECT query based on the current ModelCriteria and uses a page and a maximum number of results per page to compute an offset and a limit
@@ -215,7 +221,7 @@ abstract class UserQuery extends ModelCriteria
      */
     protected function findPkSimple($key, ConnectionInterface $con)
     {
-        $sql = 'SELECT user_id, username, permissions, last_login FROM user WHERE user_id = :p0';
+        $sql = 'SELECT user_id, username, permissions, last_login, forum_user_id FROM user WHERE user_id = :p0';
         try {
             $stmt = $con->prepare($sql);
             $stmt->bindValue(':p0', $key, PDO::PARAM_INT);
@@ -506,6 +512,49 @@ abstract class UserQuery extends ModelCriteria
         }
 
         $this->addUsingAlias(UserTableMap::COL_LAST_LOGIN, $lastLogin, $comparison);
+
+        return $this;
+    }
+
+    /**
+     * Filter the query on the forum_user_id column
+     *
+     * Example usage:
+     * <code>
+     * $query->filterByForumUserId(1234); // WHERE forum_user_id = 1234
+     * $query->filterByForumUserId(array(12, 34)); // WHERE forum_user_id IN (12, 34)
+     * $query->filterByForumUserId(array('min' => 12)); // WHERE forum_user_id > 12
+     * </code>
+     *
+     * @param mixed $forumUserId The value to use as filter.
+     *              Use scalar values for equality.
+     *              Use array values for in_array() equivalent.
+     *              Use associative array('min' => $minValue, 'max' => $maxValue) for intervals.
+     * @param string|null $comparison Operator to use for the column comparison, defaults to Criteria::EQUAL
+     *
+     * @return $this The current query, for fluid interface
+     */
+    public function filterByForumUserId($forumUserId = null, ?string $comparison = null)
+    {
+        if (is_array($forumUserId)) {
+            $useMinMax = false;
+            if (isset($forumUserId['min'])) {
+                $this->addUsingAlias(UserTableMap::COL_FORUM_USER_ID, $forumUserId['min'], Criteria::GREATER_EQUAL);
+                $useMinMax = true;
+            }
+            if (isset($forumUserId['max'])) {
+                $this->addUsingAlias(UserTableMap::COL_FORUM_USER_ID, $forumUserId['max'], Criteria::LESS_EQUAL);
+                $useMinMax = true;
+            }
+            if ($useMinMax) {
+                return $this;
+            }
+            if (null === $comparison) {
+                $comparison = Criteria::IN;
+            }
+        }
+
+        $this->addUsingAlias(UserTableMap::COL_FORUM_USER_ID, $forumUserId, $comparison);
 
         return $this;
     }

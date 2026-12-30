@@ -6,8 +6,8 @@
  * they must go up by themselves once somebody opens the event again.
  *
  * These are pages of the judge area (baja-php/juiz), not of the app; they are
- * tested here because it takes two people in two real browsers. 15RB (phone)
- * and 15RC (computer) are made anew before each run by
+ * tested here because it takes two people in two real browsers. 15RD (phone)
+ * and 15RE (computer) are made anew before each run by
  * baja-php/tests/Support/lap-counting-world.php; the test event is made, and
  * deleted, by its own test. With REVIEW_SCREENSHOTS=1 they also leave
  * pictures in test-results/evento-terminado/.
@@ -33,12 +33,12 @@ async function admin(browser: Browser, info: TestInfo): Promise<Page> {
 const save = (page: Page) => page.getByRole('button', { name: 'Atualizar' }).click();
 
 test('passes typed without signal stay on the phone when the event ends, and go up when it is reopened', async ({ page, browser }, info) => {
-	const event = isPhone(info) ? '15RB' : '15RC';
+	const event = isPhone(info) ? '15RD' : '15RE';
 	const waiting = page.locator('#st-pendentes');
 	const connection = page.locator('#st-conexao');
 	const notice = page.locator('#aviso-fixo-textos');
 
-	await logIn(page, isPhone(info) ? 'revisao11' : 'revisao12');
+	await logIn(page, isPhone(info) ? 'revisao13' : 'revisao14');
 	await page.goto(`${JUDGE_AREA}/${event}/contagem.php?p=LAP`);
 	const address = await page.locator('a[href*="contagem_contar.php"]').first().getAttribute('href');
 	await page.goto(`${JUDGE_AREA}/${event}/${address}`);

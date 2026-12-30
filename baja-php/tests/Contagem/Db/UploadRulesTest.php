@@ -3,10 +3,12 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Contagem\Db;
 
+use Baja\Auth\UserAccounts;
 use Baja\Contagem\Access\CounterLinks;
 use Baja\Contagem\Engine\Data\Decision;
 use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Sync\DeviceTokens;
+use Baja\Tests\Support\FakeForum;
 
 /**
  * Smaller rules of the upload endpoint and of handing out device tokens.
@@ -24,6 +26,7 @@ final class UploadRulesTest extends DbTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        UserAccounts::useForum($this->forum = new FakeForum([])); // createUser() adds each user to it.
         Clock::freezeAt($this->at(600));
         $this->startRace($this->at(0));
     }

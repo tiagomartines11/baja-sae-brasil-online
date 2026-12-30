@@ -145,7 +145,7 @@ final class EngineResult
         if ($this->groupByEntryId === null) {
             $this->groupByEntryId = [];
             foreach ($this->groups as $group) {
-                foreach ($group->entries as $entry) {
+                foreach (array_merge($group->entries, $group->atrasados) as $entry) {
                     $this->groupByEntryId[$entry->id] = $group;
                 }
             }

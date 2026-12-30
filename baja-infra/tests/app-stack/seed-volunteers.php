@@ -308,8 +308,7 @@ $link = static fn(int $person, string $kind): string => $s->links->criar($person
 
 /** Somebody of HR: a forum account, a row in `user` and roles on a program. */
 $staff = static function (string $username, string $program, string ...$roles) use ($account, $db): void {
-    $account($username);
-    $user = $db->inserir('user', ['username' => $username, 'permissions' => '']);
+    $user = $db->inserir('user', ['username' => $username, 'permissions' => '', 'forum_user_id' => $account($username)]);
     foreach ($roles as $role) {
         $db->executar("INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at) SELECT ?, role_id, 'programa', ?, NOW() FROM role WHERE code = ?", [$user, $program, $role]);
     }

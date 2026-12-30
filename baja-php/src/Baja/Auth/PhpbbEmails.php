@@ -77,62 +77,45 @@ final class PhpbbEmails
     }
 
     /**
-     * Addresses for the usernames given, lowercased-username keyed.
+     * The addresses of these forum accounts, by the account's number.
      *
-     * Matched on `username_clean`, the same column the session shim matches
-     * on, because `username` preserves the display case and the two systems
-     * were never guaranteed to agree on it.
+     * By the number and not the name: whoever takes a name that somebody else
+     * gave up must not receive their mail (docs/rbac.md, "Whose row is it").
      *
-     * A username with no forum row, or with no address, is simply absent from
-     * the result. The caller decides what that means — for the report
-     * notification it means one fewer recipient, never a failed send.
+     * An account that is gone, or has no address, is simply absent from the
+     * result. The caller decides what that means — for the report notification
+     * it means one fewer recipient, never a failed send.
      *
-     * @param array<int, string> $usernames
+     * @param int[] $contas phpbb_users.user_id
      *
-     * @return array<string, string> username_clean => email
+     * @return array<int, string>
      */
-    public function porUsername(array $usernames): array
+    public function porConta(array $contas): array
     {
-        $limpos = [];
-        foreach ($usernames as $username) {
-            $limpo = strtolower(trim($username));
-            if ($limpo !== '') {
-                $limpos[$limpo] = true;
-            }
-        }
-
-        if ($limpos === [] || $this->config === null) {
+        if ($contas === [] || $this->config === null) {
             return [];
         }
 
-        $chaves = array_keys($limpos);
-        // Named placeholders rather than interpolation. The list is small
-        // (people with the `certificados` permission) so one statement is
-        // enough; there is no chunking to get wrong.
-        $marcadores = implode(',', array_fill(0, count($chaves), '?'));
+        // The list is small (people with the `certificados` permission) so one
+        // statement is enough; there is no chunking to get wrong.
+        $marcadores = implode(',', array_fill(0, count($contas), '?'));
 
         try {
             $stmt = $this->pdo()->prepare(
-                'SELECT username_clean, user_email
+                'SELECT user_id, user_email
                    FROM phpbb_users
-                  WHERE username_clean IN (' . $marcadores . ')
+                  WHERE user_id IN (' . $marcadores . ')
                     AND user_type NOT IN (' . implode(',', self::TIPOS_IGNORADOS) . ")
                     AND user_email <> ''"
             );
-            $stmt->execute($chaves);
-            $linhas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $stmt->execute(array_values($contas));
+
+            return array_map(strval(...), $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
         } catch (PDOException|SessionStoreException $e) {
             error_log('PhpbbEmails: lookup failed: ' . $e->getMessage());
 
             return [];
         }
-
-        $saida = [];
-        foreach ($linhas as $linha) {
-            $saida[(string) $linha['username_clean']] = (string) $linha['user_email'];
-        }
-
-        return $saida;
     }
 
     private function pdo(): PDO

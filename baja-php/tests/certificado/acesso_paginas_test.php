@@ -40,6 +40,7 @@ $usuarioCom = static function (string $username, array $grants) use ($conexao): 
     $user->setUsername($username);
     $user->setPermissions(['index']);
     $user->save();
+    $user->setForumUserId(800000 + (int) $user->getUserId())->save(); // a made-up forum account
     LegacyGrants::removeForUsers($conexao, $username);
     $insert = $conexao->prepare(
         "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_by, granted_at, valid_until)

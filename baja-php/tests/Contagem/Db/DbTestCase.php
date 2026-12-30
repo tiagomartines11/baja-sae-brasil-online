@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Contagem\Db;
 
+use Baja\Auth\UserAccounts;
 use Baja\Contagem\Access\ContagemAccess;
-use Baja\Contagem\Access\CounterLinks;
 use Baja\Contagem\Engine\Data\Ocorrencia;
 use Baja\Contagem\Engine\Settings;
 use Baja\Contagem\Service\Clock;
@@ -20,6 +20,7 @@ use Baja\Rbac\Authorization;
 use Baja\Rbac\RbacServices;
 use Baja\Rbac\SystemClock;
 use Baja\Session;
+use Baja\Tests\Support\FakeForum;
 use Baja\Tests\Support\LegacyGrants;
 use PHPUnit\Framework\TestCase;
 use Propel\Runtime\Propel;
@@ -66,6 +67,9 @@ use Propel\Runtime\Propel;
  */
 abstract class DbTestCase extends TestCase
 {
+    /** The forum of a test that adds people by their name there; createUser() puts its users in it. */
+    protected ?FakeForum $forum = null;
+
     protected const EVENTO_ID = TestWorld::EVENTO_ID;
     protected const PROVA_ID = TestWorld::PROVA_ID;
     protected const USER_PREFIX = TestWorld::USER_PREFIX;
@@ -143,7 +147,7 @@ abstract class DbTestCase extends TestCase
             return;
         }
         Clock::freezeAt(null);
-        CounterLinks::setForumLookup(null);
+        UserAccounts::useForum(null);
         $this->logout();
         TestWorld::delete();
     }
@@ -470,6 +474,10 @@ abstract class DbTestCase extends TestCase
         $user->setUsername($username);
         $user->setPermissions($permissions);
         $user->save();
+        $user->setForumUserId(800000 + (int) $user->getUserId())->save();
+        if ($this->forum !== null) {
+            $this->forum->accounts[$username] = (int) $user->getForumUserId();
+        }
         LegacyGrants::give(Propel::getWriteConnection('resultados'), (int) $user->getUserId(), $permissions);
     }
 

@@ -9,6 +9,7 @@ use Baja\Results\EventStatus;
 use Baja\Results\ResultsBuilder;
 use Baja\Results\ResultsConfig;
 use Baja\Results\ViewerContext;
+use Baja\Session;
 
 // The old results page. Results are in the app now (docs/results-address.md);
 // this page is left for what the app does not show. It runs one of two ways:
@@ -35,9 +36,9 @@ $colunas = $config->columns;
 $eventStatus = EventStatus::of($resultado->getEvento());
 $viewer = ViewerContext::publicView($eventStatus);
 if (CachePolicy::hasSession()) {
-    // $user and $_DEV_MODE come from src/bootstrap.php, which sets $user
-    // only when it loaded the session.
-    $username = $user->data['username'] ?? null;
+    // The name of their row here, not the forum's name (ViewerContext).
+    // $_DEV_MODE comes from src/bootstrap.php.
+    $username = Session::getCurrentUserOrNull()?->getUsername();
     if (!ResultsInTheApp::oldPageShowsMore($eventStatus, $config, $username, $_DEV_MODE)) {
         ResultsInTheApp::redirect(ResultsInTheApp::address($eventoId, $id));
     }

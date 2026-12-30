@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Api\App;
 
+use Baja\Auth\AccountRefused;
 use Baja\Fila\Actor;
 use Baja\Fila\Fila;
 use Baja\Fila\QueueService;
@@ -145,8 +146,8 @@ final class QueueEndpoints
         }
         try {
             Fila::addPermissaoFila($evt, $id, $car, $username);
-        } catch (UsernameTaken $taken) {
-            throw ApiError::invalidFields(['username' => $taken->getMessage()]);
+        } catch (AccountRefused|UsernameTaken $refused) {
+            throw ApiError::invalidFields(['username' => $refused->getMessage()]);
         }
         return ['username' => $username, 'car' => $car];
     }

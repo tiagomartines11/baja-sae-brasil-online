@@ -1,6 +1,9 @@
 <?php
 namespace Baja\Fila;
 
+use Baja\Auth\AccountRefused;
+use Baja\Auth\ForumAccount;
+use Baja\Auth\UserAccounts;
 use Baja\Model\FilaQuery;
 use Baja\Model\EventoQuery;
 use Baja\Model\User;
@@ -33,11 +36,13 @@ class Fila
      *   a team   the team's own code {EVT}_FILA_{n}_{team} in
      *            user.permissions. Not a role: it belongs to the team, and
      *            moves with the teams package. Still read here.
+     *
+     * A row that belongs to no forum account has none (User::isTied()).
      */
     static function getFilasUsuario($usuario) {
         $usuario = UserQuery::create()->findOneByUsername($usuario);
 
-        if ($usuario === null) return false;
+        if ($usuario === null || !$usuario->isTied()) return false;
 
         $permissoes_filas = array();
 
@@ -73,7 +78,7 @@ class Fila
     static function checkPermissaoFila($usuario, $evento_id, $fila_id, $equipe_id, $check_admin=false) {
         $usr = UserQuery::create()->findOneByUsername($usuario);
 
-        if (!$usr) return false;
+        if (!$usr || !$usr->isTied()) return false;
 
         if (self::gerenciaFila($usr, $evento_id, $fila_id)) {
             return true;
@@ -116,19 +121,17 @@ class Fila
      * at the same moment do not erase each other's.
      *
      * @return bool false for an empty name
-     * @throws UsernameTaken with a message to show, when the new user's name is too close to an existing one
+     * @throws AccountRefused|UsernameTaken with a message to show, when the name has no forum account or cannot be used
      */
     static function addPermissaoFila($evento_id, $fila_id, $equipe_id, $novo_usuario): bool {
-        // An empty username must never reach setUsername() below. The shim
-        // represents an anonymous session as username => '', so a row with
-        // an empty username would be matched by every unauthenticated
-        // visitor in Session::initSession and hand them this permission.
-        // initSession refuses to query on '' as well; this is the other
-        // half, keeping the row from existing at all.
         $novo_usuario = trim((string) $novo_usuario);
         if ($novo_usuario === '') {
             return false;
         }
+
+        // Before the lock: the forum may be slow, and others are waiting for it.
+        $contas = UserAccounts::forRequest();
+        $conta = $contas->accountNamed($novo_usuario);
 
         $codigo = $evento_id.'_FILA_'.$fila_id.'_'.$equipe_id;
         $con = Propel::getWriteConnection('resultados');
@@ -140,7 +143,7 @@ class Fila
             $trava->closeCursor();
             $con->beginTransaction();
             try {
-                self::gravarCodigo($con, $codigo, $novo_usuario);
+                self::gravarCodigo($con, $codigo, $contas, $conta);
                 $con->commit();
                 return true;
             } catch (\Throwable $erro) {
@@ -159,16 +162,13 @@ class Fila
         }
     }
 
-    private static function gravarCodigo(ConnectionInterface $con, string $codigo, string $username): void {
-        $con->prepare('SELECT user_id FROM user WHERE username = ? FOR UPDATE')->execute([$username]);
-        $usuario = UserQuery::create()->findOneByUsername($username, $con);
-        if ($usuario === null) {
-            $usuario = new User();
-            $usuario->setUsername($username);
-        } else {
-            // Not the copy an earlier read left in this process.
-            $usuario->reload(false, $con);
-        }
+    private static function gravarCodigo(ConnectionInterface $con, string $codigo, UserAccounts $contas, ForumAccount $conta): void {
+        // Two, each by an index of its own: one with OR may hold every row of the table.
+        $con->prepare('SELECT user_id FROM user WHERE forum_user_id = ? FOR UPDATE')->execute([$conta->number]);
+        $con->prepare('SELECT user_id FROM user WHERE username = ? FOR UPDATE')->execute([$conta->username]);
+        $usuario = $contas->rowOf($conta, $con);
+        // Not the copy an earlier read left in this process.
+        $usuario->reload(false, $con);
         if (!$usuario->hasPermission($codigo)) {
             $usuario->addPermission($codigo);
             $usuario->save($con);

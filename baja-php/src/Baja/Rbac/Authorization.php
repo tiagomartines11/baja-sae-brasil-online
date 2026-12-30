@@ -38,7 +38,10 @@ use Propel\Runtime\Propel;
  * Nobody gets through for free: a platform admin passes because their role
  * carries every permission on the platform node, like anyone else's.
  *
- * A null user (no session) is always refused.
+ * A null user (no session) is always refused. So is a row that belongs to no
+ * forum account (User::isTied()), whatever roles are written on it. Nobody
+ * can log in as such a row; this is a second barrier, and covers those known
+ * only by name (usernameCan()).
  */
 final class Authorization
 {
@@ -77,7 +80,7 @@ final class Authorization
     /** May $user do $permission on $node? */
     public static function can(?User $user, Permission $permission, ScopeNode $node): bool
     {
-        if ($user === null || $user->getUserId() === null) {
+        if (!self::isSomebody($user)) {
             return false;
         }
         return self::services()->authorizer->can((int) $user->getUserId(), $permission, $node);
@@ -123,7 +126,7 @@ final class Authorization
      */
     public static function hasAnyGrantInEvent(?User $user, string $eventoId): bool
     {
-        if ($user === null || $user->getUserId() === null || $eventoId === '') {
+        if (!self::isSomebody($user) || $eventoId === '') {
             return false;
         }
         $rbac = self::services();
@@ -148,7 +151,7 @@ final class Authorization
      */
     public static function isStaff(?User $user): bool
     {
-        if ($user === null || $user->getUserId() === null) {
+        if (!self::isSomebody($user)) {
             return false;
         }
         $tree = self::services()->tree;
@@ -178,7 +181,7 @@ final class Authorization
      */
     public static function nodesGiving(?User $user, Permission $permission): array
     {
-        if ($user === null || $user->getUserId() === null) {
+        if (!self::isSomebody($user)) {
             return [];
         }
         $rbac = self::services();
@@ -267,6 +270,12 @@ final class Authorization
             }
         }
         return $nodes;
+    }
+
+    /** A saved row that belongs to a forum account. @phpstan-assert-if-true User $user */
+    private static function isSomebody(?User $user): bool
+    {
+        return $user !== null && $user->getUserId() !== null && $user->isTied();
     }
 
     /** @return string[] programs with no program above them */

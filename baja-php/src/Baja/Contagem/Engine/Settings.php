@@ -92,6 +92,14 @@ final class Settings
      */
     public int $dispersaoAlertaMs = 4000;
 
+    /**
+     * How long after two counters who agree a third one may type the same
+     * pass and still be taken as having seen it. Zero switches it off. See
+     * LateThirdEntries. The default comes from a real race, whose latest
+     * third entry was typed 7 s after the others.
+     */
+    public int $entradaTardiaMs = 7500;
+
     /** A source silent for longer than this is shown as offline. */
     public int $fonteOfflineS = 60;
 
@@ -134,6 +142,12 @@ final class Settings
         $janelaLargada = $raw['janela_largada_s'] ?? null;
         if (is_numeric($janelaLargada) && (int) $janelaLargada >= 0) {
             $settings->janelaLargadaS = (int) $janelaLargada;
+        }
+
+        // Zero is a meaningful value here too: "no late entries".
+        $entradaTardia = $raw['entrada_tardia_ms'] ?? null;
+        if (is_numeric($entradaTardia) && (int) $entradaTardia >= 0) {
+            $settings->entradaTardiaMs = (int) $entradaTardia;
         }
 
         $settings->janelaMs = self::positiveInt($raw, 'janela_ms', $settings->janelaMs);
@@ -181,6 +195,7 @@ final class Settings
             'fator_parado' => $this->fatorParado,
             'dispersao_max_ms' => $this->dispersaoMaxMs,
             'dispersao_alerta_ms' => $this->dispersaoAlertaMs,
+            'entrada_tardia_ms' => $this->entradaTardiaMs,
             'fonte_offline_s' => $this->fonteOfflineS,
             'recalculo_s' => $this->recalculoS,
             'dispositivo_ausente_s' => $this->dispositivoAusenteS,
@@ -296,6 +311,12 @@ final class Settings
     public function agreementSpreadMs(): int
     {
         return $this->dispersaoAlertaMs < $this->janelaMs ? $this->dispersaoAlertaMs : $this->janelaMs;
+    }
+
+    /** How late a third entry may be (LateThirdEntries). Never beyond the matching window; zero when switched off. */
+    public function lateThirdEntryMs(): int
+    {
+        return min($this->entradaTardiaMs, $this->janelaMs);
     }
 
     public function firstPassIsLapZero(): bool

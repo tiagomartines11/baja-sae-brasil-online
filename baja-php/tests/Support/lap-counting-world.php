@@ -26,10 +26,13 @@ declare(strict_types=1);
  * every pass itself, because what it needs, all the cars late for a minute
  * or two, depends on the moment the test runs.
  *
- * 15RB (phone) and 15RC (computer) go on, until their test
+ * 15RB (phone) and 15RC (computer) are like the first ones, for the test of
+ * what each counter saw of each car.
+ *
+ * 15RD (phone) and 15RE (computer) go on, until their test
  * (evento-terminado.spec.ts) ends the event and opens it again.
  *
- * The invented logins revisao1 to revisao12 review one event each; the
+ * The invented logins revisao1 to revisao14 review one event each; the
  * password is that of everybody in the development database.
  *
  * Prints one line of JSON: event => the tokens of its three counters' phones.
@@ -60,7 +63,7 @@ foreach (['Pos', 'EquipeNum', 'Equipe'] as $constant) {
 }
 
 const PROVA = 'LAP';
-const EVENTS = 12;
+const EVENTS = 14;
 /** These have ended. */
 const ENDED_EVENTS = [7, 8];
 /** These have no pass yet. */
@@ -209,7 +212,7 @@ function makeReviewer(PDO $database, int $number, string $event): void
     }
     $database->prepare('DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username = ?')->execute([$name]);
     $database->prepare('DELETE FROM user WHERE username = ?')->execute([$name]);
-    $database->prepare("INSERT INTO user (username, permissions) VALUES (?, '')")->execute([$name]);
+    $database->prepare("INSERT INTO user (username, permissions, forum_user_id) VALUES (?, '', ?)")->execute([$name, $id]);
     $database->prepare(
         "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
          SELECT u.user_id, r.role_id, 'prova', ?, NOW() FROM user u JOIN role r ON r.code = 'judge' WHERE u.username = ?"

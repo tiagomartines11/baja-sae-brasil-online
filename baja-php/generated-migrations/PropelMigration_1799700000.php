@@ -9,7 +9,7 @@ use Propel\Generator\Manager\MigrationManager;
  * marked once, by scripts/marcar-eventos-teste.php, from a list a person gives.
  *
  * Written by hand in Propel's format, like the ones before it. The same DDL
- * is in baja-infra/mysql/init/34-evento-teste.sql for fresh dev databases.
+ * is in baja-infra/mysql/init/35-evento-teste.sql for fresh dev databases.
  */
 class PropelMigration_1799700000
 {

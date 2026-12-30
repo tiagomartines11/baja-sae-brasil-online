@@ -51,7 +51,7 @@ final class SourceStatsBuilder
             if ($group->antesDaLargada && !$group->contado) {
                 continue;
             }
-            foreach ($group->entries as $entry) {
+            foreach (array_merge($group->entries, $group->atrasados) as $entry) {
                 $entriesBySource[$entry->fonteId] = ($entriesBySource[$entry->fonteId] ?? 0) + 1;
             }
         }

@@ -171,7 +171,19 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         $this->assertStringNotContainsString($this->codigo($outra), $saida);
     }
 
-    /** Nothing connects people to logins yet. When a login has the same name as the person's forum username, the command says so. */
+    /** Ana connected her account, and only later became a user here. The account's number says that the login is hers, whatever its name. */
+    public function testTheLoginOfTheConnectedAccountCounts(): void
+    {
+        $this->usuarioCom('outro_nome', 'platform_admin', ScopeNode::platform());
+        $ana = $this->pessoa('Ana Teste');
+        $this->assertFalse($this->s->exclusao->plano($this->codigo($ana))['tem_login']);
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = (SELECT forum_user_id FROM user WHERE username = ?) WHERE pessoa_id = ?', ['zzrbac_outro_nome', $ana]);
+        $plano = $this->s->exclusao->plano($this->codigo($ana));
+        $this->assertSame([true, 1], [$plano['tem_login'], $plano['papeis']]);
+        $this->recusa(Recusado::TEM_PAPEIS, fn() => $this->s->exclusao->excluir($this->codigo($ana), 'LGPD-1', null));
+    }
+
+    /** Somebody who never connected an account has only the name they wrote. When a login has that name, the command says so. */
     public function testWarnsAboutALoginWithTheSameName(): void
     {
         $this->usuarioCom('admin', 'platform_admin', ScopeNode::platform());

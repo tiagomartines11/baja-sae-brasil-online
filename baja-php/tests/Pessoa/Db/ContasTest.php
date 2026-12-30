@@ -375,13 +375,20 @@ final class ContasTest extends InscricaoDbTestCase
         $this->assertSame(1, $this->quantas('pessoa_email', "pessoa_id = $bia AND principal = 1"));
     }
 
-    /** Joana is already a judge, with a login of the same username. Her person points at it. Nobody else's does. */
-    public function testAnExistingLoginOfTheSameName(): void
+    /** Joana is already a judge. The login is of her account, so her person points at it, even if she has another name on the forum now. */
+    public function testAnExistingLoginOfTheSameAccount(): void
     {
         $login = $this->user('joana');
-        $outra = $this->s->contas->criar(self::conta(18, 'zzrbac_joána'), 'Joana Outra', 'ZZEXEMPLO');
-        $this->assertNull($this->banco->valor('SELECT user_id FROM pessoa WHERE pessoa_id = ?', [$outra]));
-        $joana = $this->s->contas->criar(self::conta(17, 'zzrbac_joana'), 'Joana Teste', 'ZZEXEMPLO');
+        $conta = (int) $this->banco->valor('SELECT forum_user_id FROM user WHERE user_id = ?', [$login]);
+        $joana = $this->s->contas->criar(self::conta($conta, 'joana_nova'), 'Joana Teste', 'ZZEXEMPLO');
         $this->assertSame($login, (int) $this->banco->valor('SELECT user_id FROM pessoa WHERE pessoa_id = ?', [$joana]));
+    }
+
+    /** Somebody else has that name on the forum. It is another account, so it is not their login. */
+    public function testALoginOfTheSameNameIsNotTheirs(): void
+    {
+        $this->user('joana');
+        $outra = $this->s->contas->criar(self::conta(18, 'zzrbac_joana'), 'Joana Outra', 'ZZEXEMPLO');
+        $this->assertNull($this->banco->valor('SELECT user_id FROM pessoa WHERE pessoa_id = ?', [$outra]));
     }
 }

@@ -122,6 +122,21 @@ final class ViewerContextTest extends TestCase
         $this->assertSame('?', $this->pontosSeenBy(ViewerContext::authorized(self::duringEventWithSpoilers(), null, false)));
     }
 
+    /** The config is typed by hand, and the name in our row may have other capitals than the forum's. */
+    public function testCapitalLettersInTheListDoNotCount(): void
+    {
+        $this->assertSame(87, $this->pontosSeenBy(ViewerContext::authorized(self::duringEventWithSpoilers(), 'ANA', false)));
+        $this->assertSame('?', $this->pontosSeenBy(ViewerContext::authorized(self::duringEventWithSpoilers(), 'aná', false)));
+    }
+
+    /** Somebody with no row has no name here. An empty or odd entry in the list must not be them. */
+    public function testNobodyIsNeverInTheList(): void
+    {
+        foreach ([null, ''] as $nobody) {
+            $this->assertTrue(ViewerContext::authorized(self::duringEventWithSpoilers(), $nobody, false)->hidesSpoilers(['', null, 0, false, []]));
+        }
+    }
+
     /** Developers ($_DEV_MODE in bootstrap.php) see the real values without being listed. */
     public function testDeveloperSeesRealValues(): void
     {

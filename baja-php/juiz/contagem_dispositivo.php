@@ -6,7 +6,6 @@ use Baja\Contagem\Sync\DeviceTokens;
 use Baja\Evento\EventLock;
 use Baja\Evento\EventLocked;
 use Baja\Model\ContagemFonteQuery;
-use Baja\Model\UserQuery;
 use Baja\Session;
 
 // Hands a logged-in browser its upload token for one source:
@@ -37,11 +36,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 // Checked by hand instead of through Session, which answers a missing login
 // with a redirect to an HTML page. The caller here is a script that expects
 // JSON and needs to tell "log in again" apart from "not allowed".
-$forumUsername = (string) ($GLOBALS['user']->data['username'] ?? '');
-if ($forumUsername === '') {
+if ((string) ($GLOBALS['user']->data['username'] ?? '') === '') {
     $respond(401, ['erro' => 'sem_sessao']);
 }
-if (UserQuery::create()->findOneByUsername($forumUsername) === null) {
+if (Session::getCurrentUserOrNull() === null) {
     $respond(403, ['erro' => 'sem_permissao']);
 }
 
