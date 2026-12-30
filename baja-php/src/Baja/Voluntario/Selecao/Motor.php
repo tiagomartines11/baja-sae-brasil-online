@@ -234,7 +234,7 @@ final class Motor
     {
         $motor = new self($configuracao, [], '', []);
         return array_map(static function (array $p) use ($motor): array {
-            $lista = $p['cpf_em_conflito'] ? [['resumo' => 'CPF em outro cadastro', 'aviso' => self::CPF_EM_CONFLITO]] : [];
+            $lista = $p['cpf_em_conflito'] ? [['resumo' => 'CPF já conferido com outra pessoa', 'aviso' => self::CPF_EM_CONFLITO]] : [];
             foreach ($motor->naoAtendidas($p['fatos']) as [$regra, $duvida]) {
                 $nome = '"' . DefinicaoRegras::nome($regra) . '"';
                 $lista[] = $duvida === null ? ['resumo' => "não atende à regra $nome", 'aviso' => "Não atende à regra $nome."] : ['resumo' => "sem dados para a regra $nome", 'aviso' => $duvida];

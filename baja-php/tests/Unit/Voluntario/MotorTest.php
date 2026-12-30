@@ -382,7 +382,7 @@ final class MotorTest extends TestCase
         $r = Motor::decidir(self::mundo(), [1 => self::pessoa('ana', mais: ['cadastro' => 'em_analise']), 2 => self::pessoa('bia', mais: ['cpf_em_conflito' => true])], 'x');
         $this->assertSame(['decidir' => [1, 2]], self::grupos($r));
         $this->assertStringContainsString('ainda não foi aprovado', $r[1]['motivo']);
-        $this->assertStringContainsString('CPF que a pessoa informou está em outro cadastro', $r[2]['motivo']);
+        $this->assertStringContainsString('CPF que a pessoa informou já foi conferido com outra', $r[2]['motivo']);
     }
 
     // ---- relations with teams ----
@@ -426,7 +426,7 @@ final class MotorTest extends TestCase
     public function testTwoDoubtsAtOnce(): void
     {
         $r = Motor::decidir(self::mundo(), [1 => self::pessoa('ana', mais: self::relacao('aguarda') + ['cpf_em_conflito' => true])], 'x');
-        $this->assertSame('Falta avaliar o que a pessoa respondeu sobre vínculo com equipes. O CPF que a pessoa informou está em outro cadastro.', $r[1]['motivo']);
+        $this->assertSame('Falta avaliar o que a pessoa respondeu sobre vínculo com equipes. O CPF que a pessoa informou já foi conferido com outra.', $r[1]['motivo']);
     }
 
     /**
