@@ -3,7 +3,7 @@ use Propel\Generator\Manager\MigrationManager;
 
 /**
  * push_aparelho.falhas and falha_desde: the messages in a row that did not
- * reach a device. And an index for the last call of a queue (senha).
+ * reach a device; recebeu_em: when it last got one. And an index for the last call of a queue (senha).
  *
  * Written by hand. It only adds, so the code before it may go on running, and
  * may come back after it. The new code needs it: run it first.
@@ -38,7 +38,8 @@ class PropelMigration_1799660000
         $connection_resultados = <<< 'EOT'
 ALTER TABLE `push_aparelho`
   ADD `falhas` SMALLINT UNSIGNED DEFAULT 0 NOT NULL,
-  ADD `falha_desde` BIGINT NULL;
+  ADD `falha_desde` BIGINT NULL,
+  ADD `recebeu_em` BIGINT NULL;
 
 ALTER TABLE `senha`
   ADD KEY `senha_chamada` (`evento_id`, `fila_id`, `chamada_em`);
@@ -57,7 +58,8 @@ ALTER TABLE `senha`
 
 ALTER TABLE `push_aparelho`
   DROP `falhas`,
-  DROP `falha_desde`;
+  DROP `falha_desde`,
+  DROP `recebeu_em`;
 EOT;
 
         return [

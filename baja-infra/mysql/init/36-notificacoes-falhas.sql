@@ -10,7 +10,8 @@ USE baja_resultados;
 -- >>> DDL
 ALTER TABLE `push_aparelho`
   ADD `falhas` SMALLINT UNSIGNED DEFAULT 0 NOT NULL,
-  ADD `falha_desde` BIGINT NULL;
+  ADD `falha_desde` BIGINT NULL,
+  ADD `recebeu_em` BIGINT NULL;
 
 ALTER TABLE `senha`
   ADD KEY `senha_chamada` (`evento_id`, `fila_id`, `chamada_em`);

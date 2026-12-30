@@ -178,7 +178,7 @@ that icon its name and image.
 | What | When |
 |---|---|
 | A device whose push service says 404 or 410 (the person turned it off) | at once |
-| A device that got none of the last 10 messages, over more than 2 days (`push_aparelho.falhas`) | daily |
+| A device that got none of the last 10 messages, over more than 2 days, while another device of the same push service got one. When every device fails, the trouble is the service's or our server's, and none is deleted | daily |
 | A device that did not open the page for 24 months | daily |
 | What is followed of an event that is over | 30 days after it |
 | The history | after 180 days |

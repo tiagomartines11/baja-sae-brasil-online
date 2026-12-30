@@ -13,8 +13,10 @@ final class Cleanup
     public const HISTORY_DAYS = 180;
     /**
      * A device that got none of this many messages in a row, over at least
-     * this many days, is gone. The days are there for the push services: when
-     * one is down for an afternoon, nobody loses their notifications.
+     * this many days, is gone, if its push service worked meanwhile: another
+     * device of the same service got a message after this one began to fail.
+     * Otherwise the trouble is the service's, or our own server cannot reach
+     * it, and nobody loses their notifications for that.
      */
     public const FAILED_MESSAGES = 10;
     public const FAILED_DAYS = 2;
@@ -34,8 +36,11 @@ final class Cleanup
             ),
             'devices' => $this->delete('DELETE FROM push_aparelho WHERE visto_em < ?', 1000 * strtotime("-$months months", intdiv($this->nowMs, 1000)))
                 + $this->delete(
-                    // One with a message on its way waits for tomorrow.
-                    'DELETE FROM push_aparelho WHERE falhas >= ' . self::FAILED_MESSAGES . ' AND falha_desde < ? AND NOT EXISTS (SELECT 1 FROM push_envio v WHERE v.aparelho_id = push_aparelho.id)',
+                    // A device that failed got nothing since, so the last one to
+                    // receive is another. One with a message on its way waits for tomorrow.
+                    'DELETE a FROM push_aparelho a JOIN (SELECT servico, MAX(recebeu_em) AS em FROM push_aparelho GROUP BY servico) last ON last.servico = a.servico
+                      WHERE a.falhas >= ' . self::FAILED_MESSAGES . ' AND a.falha_desde < ? AND last.em > a.falha_desde
+                        AND NOT EXISTS (SELECT 1 FROM push_envio v WHERE v.aparelho_id = a.id)',
                     $this->nowMs - self::FAILED_DAYS * 86_400_000
                 ),
             // A message still being sent is never this old.

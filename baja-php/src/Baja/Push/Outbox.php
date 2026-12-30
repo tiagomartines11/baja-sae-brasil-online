@@ -167,7 +167,8 @@ final class Outbox
     }
 
     /**
-     * How many messages in a row did not reach each device, and since when.
+     * When each device last got a message, how many in a row did not reach it
+     * since, and when the first of those failed.
      * One that arrives starts it again. Cleanup removes who fails for long.
      *
      * @param list<int> $arrived devices
@@ -180,7 +181,7 @@ final class Outbox
         sort($arrived);
         sort($failed);
         if ($arrived !== []) {
-            $this->execute("UPDATE push_aparelho SET falhas = 0, falha_desde = NULL WHERE falhas > 0 AND id IN ({$in($arrived)}) ORDER BY id", $arrived);
+            $this->execute("UPDATE push_aparelho SET falhas = 0, falha_desde = NULL, recebeu_em = ? WHERE id IN ({$in($arrived)}) ORDER BY id", [$now, ...$arrived]);
         }
         if ($failed !== []) {
             $this->execute("UPDATE push_aparelho SET falhas = LEAST(falhas + 1, 1000), falha_desde = COALESCE(falha_desde, ?) WHERE id IN ({$in($failed)}) ORDER BY id", [$now, ...$failed]);

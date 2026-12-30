@@ -132,29 +132,70 @@ final class CleaningTest extends PushDbTestCase
         return (int) $this->rows('SELECT falhas FROM push_aparelho WHERE id = ?', [$phone])[0]['falhas'];
     }
 
+    /** Deletes what can be deleted now, by the worker's clock. */
+    private function clean(): void
+    {
+        (new Cleanup($this->con, $this->now()))->run();
+    }
+
     /**
-     * SITUATION: a phone's push service fails at every message.
-     * EXPECTED: ten messages in one day delete nobody: the service may be
-     * down. When it has been failing for more than two days, the phone goes.
+     * SITUATION: every message to one phone fails. Another phone, of the same
+     * push service, receives them.
+     * EXPECTED: ten messages in one day delete nobody. When it has been
+     * failing for more than two days, that phone goes, and only that one.
      */
     public function testAPhoneThatAlwaysFailsIsDeleted(): void
     {
         $phone = $this->phones->phone($this->con, 'down', [['96BR', 0]]);
-        $clean = fn(): array => (new Cleanup($this->con, $this->now()))->run();
+        $other = $this->phones->phone($this->con, follows: [['96BR', 0]]);
         for ($i = 1; $i <= 10; $i++) {
             $this->oneThatFails();
-            $this->assertSame($i, $this->failures($phone));
+            $this->assertSame([$i, 0], [$this->failures($phone), $this->failures($other)]);
         }
-        $clean();
+        $this->clean();
         $this->assertTrue($this->exists($phone), 'an afternoon is not enough');
         $this->ahead += 2 * self::DAY;
         $waiting = $this->send(Audience::event('96BR'));
         $this->work();
-        $clean();
+        $this->clean();
         $this->assertTrue($this->exists($phone), 'a message is on its way');
         $this->con->exec("DELETE FROM push_mensagem WHERE id = $waiting");
-        $clean();
-        $this->assertFalse($this->exists($phone));
+        $this->clean();
+        $this->assertSame([false, true], [$this->exists($phone), $this->exists($other)]);
+    }
+
+    /**
+     * SITUATION: two phones received a message. Then our server has no way out
+     * for days: every message to both fails. A phone of ANOTHER push service
+     * still receives.
+     * EXPECTED: nobody is deleted, however long it lasts. When one of the two
+     * receives again, the other, which goes on failing, is deleted.
+     */
+    public function testWhenEveryPhoneFailsNobodyIsDeleted(): void
+    {
+        $phones = [$this->phones->phone($this->con, follows: [['96BR', 0]]), $this->phones->phone($this->con, follows: [['96BR', 0]])];
+        $elsewhere = $this->phones->phone($this->con);
+        $this->con->exec("UPDATE push_aparelho SET servico = 'outro' WHERE id = $elsewhere");
+        $ids = implode(',', $phones);
+        $this->send(Audience::event('96BR'));
+        $this->work();
+        $this->assertCount(2, $this->rows("SELECT id FROM push_aparelho WHERE id IN ($ids) AND recebeu_em IS NOT NULL"), 'both received before');
+        $this->ahead += self::MINUTE;
+
+        $this->con->exec("UPDATE push_aparelho SET endereco = REPLACE(endereco, '/ok/', '/down/') WHERE id IN ($ids)");
+        for ($i = 0; $i < 10; $i++) {
+            $this->oneThatFails();
+        }
+        $this->ahead += 10 * self::DAY;
+        $this->con->exec("UPDATE push_aparelho SET recebeu_em = {$this->now()} WHERE id = $elsewhere");
+        $this->assertSame([10, 10], array_map($this->failures(...), $phones));
+        $this->clean();
+        $this->assertSame([true, true, true], array_map($this->exists(...), [...$phones, $elsewhere]));
+
+        $this->con->exec("UPDATE push_aparelho SET endereco = REPLACE(endereco, '/down/', '/ok/') WHERE id = $phones[0]");
+        $this->oneThatFails();
+        $this->clean();
+        $this->assertSame([true, false], array_map($this->exists(...), $phones));
     }
 
     /** One message that arrives, or a new address from its browser, and the count starts again. */
@@ -166,7 +207,7 @@ final class CleaningTest extends PushDbTestCase
         $this->con->exec("UPDATE push_aparelho SET endereco = REPLACE(endereco, '/down/', '/ok/'), falhas = 9 WHERE id = $phone");
         $this->send(Audience::event('96BR'));
         $this->work();
-        $this->assertSame([['falhas' => 0, 'falha_desde' => null]], $this->rows('SELECT falhas, falha_desde FROM push_aparelho WHERE id = ?', [$phone]));
+        $this->assertSame([['falhas' => 0, 'falha_desde' => null, 'recebeu' => 1]], $this->rows('SELECT falhas, falha_desde, recebeu_em IS NOT NULL AS recebeu FROM push_aparelho WHERE id = ?', [$phone]));
     }
 
     /** What was tried and became late counts as well; what was never tried does not. */

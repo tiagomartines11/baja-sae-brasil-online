@@ -88,7 +88,7 @@ abstract class PushDbTestCase extends RbacDbTestCase
     private function removePush(): void
     {
         $this->con->exec("DELETE FROM push_mensagem WHERE aparelho_id IN (SELECT id FROM push_aparelho WHERE servico = 'teste') OR evento_id IN ('96BR','96SU','96SE','96AR','96FA')");
-        $this->con->exec("DELETE FROM push_aparelho WHERE servico = 'teste' OR endereco LIKE '%/zz-teste-%'");
+        $this->con->exec("DELETE FROM push_aparelho WHERE servico IN ('teste', 'outro') OR endereco LIKE '%/zz-teste-%'");
     }
 
     /** The organisers write something; anything not said is the usual. */

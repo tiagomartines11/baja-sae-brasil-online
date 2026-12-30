@@ -34,7 +34,7 @@ final class FailuresMigrationTest extends TestCase
             $this->db->exec("CREATE TABLE $table LIKE `$real`.$table");
         }
         // As they were before.
-        $this->db->exec('ALTER TABLE push_aparelho DROP falhas, DROP falha_desde');
+        $this->db->exec('ALTER TABLE push_aparelho DROP falhas, DROP falha_desde, DROP recebeu_em');
         $this->db->exec('ALTER TABLE senha DROP KEY senha_chamada');
         $this->db->exec("INSERT INTO push_aparelho (programa_id, endereco_hash, endereco, p256dh, auth, servico, par, criado_em, visto_em) VALUES ('BAJA', 'x', 'https://a.invalid/', 'k', 'a', 'teste', 'p', 1, 1)");
     }
@@ -77,7 +77,7 @@ final class FailuresMigrationTest extends TestCase
         $this->migrate('up');
         $after = $this->tables();
         $this->assertNotSame($before, $after);
-        $this->assertEquals([$phones[0] + ['falhas' => 0, 'falha_desde' => null]], $this->phones(), 'no phone of before has failed');
+        $this->assertEquals([$phones[0] + ['falhas' => 0, 'falha_desde' => null, 'recebeu_em' => null]], $this->phones(), 'no phone of before has failed');
         $this->migrate('down');
         $this->assertSame([$before, $phones], [$this->tables(), $this->phones()]);
         $this->migrate('up');
