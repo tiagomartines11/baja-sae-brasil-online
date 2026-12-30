@@ -68,7 +68,8 @@ backup_daily_only_tables() {
         certificado_requerimento \
         pessoa pessoa_acesso_restrito pessoa_area pessoa_cargo pessoa_comite \
         pessoa_conta_mudanca pessoa_credencial pessoa_documento \
-        pessoa_duplicata pessoa_email pessoa_email_pendente pessoa_formacao \
+        pessoa_duplicata pessoa_email pessoa_email_correcao \
+        pessoa_email_pendente pessoa_formacao \
         pessoa_foto pessoa_foto_remocao pessoa_link pessoa_nome_mudanca \
         pessoa_participacoes pessoa_relacao_avaliacao pessoa_relacao_equipe \
         pessoa_relacao_restricao pessoa_situacao pessoa_vinculo \
