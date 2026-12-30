@@ -120,7 +120,7 @@ export function criarOrdemDePedidos() {
 const CHAVES_AO_VIVO = [
   'servidor_agora_ms', 'calculado_em_ms', 'mudancas_pendentes', 'corrida', 'dispositivos', 'revisores', 'publicado_em_ms', 'pontuacao',
   'publicacao_desligada', 'simulacao', 'predefinicao_de_teste', 'correcoes_da_reconciliacao',
-  'diferencas_nao_corrigidas',
+  'diferencas_nao_corrigidas', 'evento_finalizado',
 ];
 
 function comQuemEstaOlhando(alertas, olhando) {
@@ -196,6 +196,7 @@ export function chaveAoVivo(estado) {
     estado.predefinicao_de_teste ?? false,
     (estado.correcoes_da_reconciliacao ?? []).map((correcao) => [correcao.carro, correcao.campo, correcao.quando_ms]),
     estado.diferencas_nao_corrigidas ?? [],
+    estado.evento_finalizado ?? false,
   ]);
 }
 

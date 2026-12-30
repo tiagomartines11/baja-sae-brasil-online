@@ -32,6 +32,7 @@ final class SettingsTest extends TestCase
         'fator_parado' => 2.0,
         'dispersao_max_ms' => 2000,
         'dispersao_alerta_ms' => 4000,
+        'entrada_tardia_ms' => 7500,
         'fonte_offline_s' => 60,
         'recalculo_s' => 5,
         'dispositivo_ausente_s' => 600,
@@ -77,6 +78,7 @@ final class SettingsTest extends TestCase
             'fator_parado' => 2.5,
             'dispersao_max_ms' => 1500,
             'dispersao_alerta_ms' => 3000,
+            'entrada_tardia_ms' => 6000,
             'fonte_offline_s' => 90,
             'recalculo_s' => 10,
             'dispositivo_ausente_s' => 300,
@@ -95,6 +97,7 @@ final class SettingsTest extends TestCase
         $this->assertSame(3, $settings->fontePrincipalId);
         $this->assertSame('largada', $settings->passagemInicial);
         $this->assertSame(45, $settings->janelaLargadaS);
+        $this->assertSame(6000, $settings->entradaTardiaMs);
         $this->assertSame('nenhuma', $settings->aposEncerramento);
         $this->assertSame(15000, $settings->janelaMs);
         $this->assertSame(3000, $settings->duplicataMs);
@@ -154,6 +157,8 @@ final class SettingsTest extends TestCase
         }
         $cases['janela_largada_s = -1'] = ['janela_largada_s', -1];
         $cases['janela_largada_s = "abc"'] = ['janela_largada_s', 'abc'];
+        $cases['entrada_tardia_ms = -1'] = ['entrada_tardia_ms', -1];
+        $cases['entrada_tardia_ms = "abc"'] = ['entrada_tardia_ms', 'abc'];
         // The classification field must look like the name of an input field.
         $cases['campo_classificacao = ""'] = ['campo_classificacao', ''];
         $cases['campo_classificacao = "AP TO"'] = ['campo_classificacao', 'AP TO'];
@@ -193,6 +198,7 @@ final class SettingsTest extends TestCase
     /**
      * EXPECTED, for the three values with special limits:
      * - `janela_largada_s` = 0 is meaningful ("no start window") and kept;
+     * - so is `entrada_tardia_ms` = 0 ("no late entries");
      * - `fracao_volta_minima` above 1 would call every ordinary lap "too
      *   short to be real", so it is capped at 1;
      * - unknown keys are ignored.
@@ -200,6 +206,7 @@ final class SettingsTest extends TestCase
     public function testTheSpecialLimits(): void
     {
         $this->assertSame(0, Settings::fromArray(['janela_largada_s' => 0])->janelaLargadaS);
+        $this->assertSame(0, Settings::fromArray(['entrada_tardia_ms' => 0])->entradaTardiaMs);
         $this->assertSame(1.0, Settings::fromArray(['fracao_volta_minima' => 3])->fracaoVoltaMinima);
         $this->assertSame(1.0, Settings::fromArray(['fracao_volta_minima' => 1])->fracaoVoltaMinima);
         $this->assertSame(0.99, Settings::fromArray(['fracao_volta_minima' => 0.99])->fracaoVoltaMinima);

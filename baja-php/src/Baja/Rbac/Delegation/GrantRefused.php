@@ -23,6 +23,8 @@ final class GrantRefused extends RuntimeException
     public const UNKNOWN_NODE = 'unknown_node';
     public const UNKNOWN_ROLE = 'unknown_role';
     public const UNKNOWN_USER = 'unknown_user';
+    /** The user's row belongs to no forum account (docs/rbac.md, "Whose row is it"). */
+    public const NO_FORUM_ACCOUNT = 'no_forum_account';
     public const UNKNOWN_GRANT = 'unknown_grant';
     public const ALREADY_REVOKED = 'already_revoked';
 

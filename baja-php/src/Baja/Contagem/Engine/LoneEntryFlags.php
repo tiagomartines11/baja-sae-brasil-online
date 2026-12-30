@@ -58,6 +58,10 @@ use Baja\Contagem\Engine\Data\Source;
  *    entry that should not exist. Suggestion: void it when counting it
  *    would create an impossibly short lap; otherwise the reviewer decides.
  *
+ * An entry typed only a few seconds after two counters who agree is none of
+ * these: it joined their pass (LateThirdEntries) and never gets here. The one
+ * thing left to ask about it is lateEntryMayBeAnotherCar().
+ *
  * Both lone-entry flags name the car's previous official pass, so the
  * review screen can show the lap the entry would make.
  */
@@ -346,6 +350,45 @@ final class LoneEntryFlags
             implode('; ', $lacking)
         );
         return [$flag, array_values($others)];
+    }
+
+    /**
+     * A third entry that joined a pass late (LateThirdEntries), whose counter
+     * has nothing for ANOTHER car that two others recorded around that
+     * moment. Two stories fit: it typed this car late and missed the other,
+     * or it saw the other and typed this number. No count changes either way
+     * (both passes have two counters of their own), so there is no
+     * suggestion; but only a person can say, and the counter's own numbers
+     * depend on it.
+     *
+     * Like every flag that rests on a counter's silence, it waits until that
+     * counter has uploaded past the other car's pass.
+     */
+    public function lateEntryMayBeAnotherCar(PassGroup $group, SourceAvailability $availability): ?Flag
+    {
+        foreach ($group->atrasados as $late) {
+            $other = $this->swapFinder->agreedPassOfAnotherCarWithout($late);
+            if ($other === null || !$availability->isSourceKnownAt($late->fonteId, $other->tsMs)) {
+                continue;
+            }
+            // The pass comes first: "confirmar" is about it, and says "both are right".
+            $flag = new Flag(Flag::TROCA_PROVAVEL, [$group->carro, $other->carro], array_merge($group->entryIds(), [$late->id]), 'atrasado-' . $late->id);
+            $flag->fonteId = $late->fonteId;
+            $flag->tsMs = $late->tsMs;
+            $flag->motivo = sprintf(
+                '%s registrou o carro %d %d s depois das outras contagens e não registrou o carro %d, que elas viram perto desse momento. Ou digitou o %d com atraso e perdeu o %d, ou viu o %d e digitou o número errado. A contagem dos dois carros não muda; se foi número errado, mova o registro para o carro %d.',
+                $this->passFlags->sourceName($late->fonteId),
+                $group->carro,
+                (int) round(($late->tsMs - $group->tsMs) / 1000),
+                $other->carro,
+                $group->carro,
+                $other->carro,
+                $other->carro,
+                $other->carro
+            );
+            return $flag;
+        }
+        return null;
     }
 
     private function setApart(PassGroup $group, PassGroup $agreed): Flag

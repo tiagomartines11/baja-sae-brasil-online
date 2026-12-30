@@ -10,6 +10,7 @@
 	import { tick } from 'svelte';
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { problemOfAddress, problemOfName } from '#lib/eventLinks/rules.ts';
 	import { SECTIONS, type Section } from '#lib/eventLinks/sections.ts';
 	import { session } from '#lib/session/session.svelte.ts';
@@ -172,7 +173,7 @@
 <svelte:head><title>Links do evento - Configurar - {site.name}</title></svelte:head>
 
 <div class="page" bind:this={list}>
-	<p class="back"><a href={listAddress(event.id)}>← {event.title}</a></p>
+	<p class="back"><a href={listAddress(event.id)}>← {event.title}</a> <TestMark {event} /></p>
 	<h1>Links do evento</h1>
 	{#if copiedFrom !== null}
 		<Notice kind="warn" title="Estes links vieram do evento {copiedFrom}">

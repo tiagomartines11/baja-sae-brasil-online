@@ -44,7 +44,7 @@ final class CarStatus
         foreach ($cars as $carro) {
             $state = new CarState($carro);
             $this->fillNumbers($state, $lapsByCar[$carro] ?? []);
-            $this->fillCountsPerSource($state, $groupsByCar[$carro] ?? []);
+            $this->fillCountsPerSource($state, $lapsByCar[$carro] ?? [], $groupsByCar[$carro] ?? []);
             $this->fillStatus($state, $nowMs);
             $states[$carro] = $state;
         }
@@ -72,8 +72,11 @@ final class CarStatus
         }
     }
 
-    /** @param PassGroup[] $groups */
-    private function fillCountsPerSource(CarState $state, array $groups): void
+    /**
+     * @param Lap[] $laps
+     * @param PassGroup[] $groups
+     */
+    private function fillCountsPerSource(CarState $state, array $laps, array $groups): void
     {
         // Counted in a local list and handed over at the end: this loop
         // visits every entry of the race.
@@ -84,7 +87,7 @@ final class CarStatus
                 // pass: warm-up, not a pass of the race.
                 continue;
             }
-            foreach ($group->entries as $entry) {
+            foreach (array_merge($group->entries, $group->atrasados) as $entry) {
                 if ($entry->fonteId === Source::REVISOR_ID) {
                     continue;
                 }
@@ -92,6 +95,8 @@ final class CarStatus
             }
         }
         $state->contagemPorFonte = $counts;
+        $state->contaPorFonte = CounterAccounts::ofCar($laps, $groups, $this->availability);
+        $state->passagensSemContador = CounterAccounts::seenByNobody($laps);
     }
 
     private function fillStatus(CarState $state, int $nowMs): void

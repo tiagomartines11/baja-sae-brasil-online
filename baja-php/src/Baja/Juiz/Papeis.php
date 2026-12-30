@@ -26,6 +26,7 @@ final class Papeis
             GrantRefused::UNKNOWN_NODE => 'Esse lugar não existe.',
             GrantRefused::UNKNOWN_ROLE, GrantRefused::INVALID_ROLE => 'Esse papel não existe.',
             GrantRefused::UNKNOWN_USER => 'Esse usuário não existe.',
+            GrantRefused::NO_FORUM_ACCOUNT => 'Esse usuário não está ligado a uma conta do fórum. Peça a um administrador do servidor para ligar (scripts/vincular-contas.php).',
             GrantRefused::UNKNOWN_GRANT, GrantRefused::ALREADY_REVOKED => 'Esse papel já não está ativo.',
             GrantRefused::VALID_UNTIL_REQUIRED => 'O evento não tem data de término (data_fim): informe até quando, ou preencha a data em evento.php.',
             GrantRefused::VALID_UNTIL_IN_PAST => 'Já passou: escolha uma data.',

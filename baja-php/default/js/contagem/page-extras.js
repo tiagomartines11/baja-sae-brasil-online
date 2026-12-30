@@ -18,12 +18,26 @@ const PERGUNTA_ENCERRAR = 'Encerrar o seu turno neste aparelho?\n\n'
     + 'Ele envia o que falta e avisa o servidor que você parou de contar. '
     + 'Use só quando você realmente parar.';
 
+// In an ended event there is nobody left to tell.
+const PERGUNTA_ENCERRAR_EVENTO_TERMINADO = 'Encerrar o seu turno neste aparelho?\n\n'
+    + 'O evento terminou. Se não houver nada esperando envio, este aparelho para aqui.';
+
+const TEXTO_PAINEL_ENCERRADO = 'Este aparelho avisou que parou de contar e não está mais enviando nada. '
+    + 'Tudo o que você registrou continua guardado aqui.';
+const TEXTO_PAINEL_EVENTO_TERMINADO = 'O evento terminou e este aparelho não tem nada esperando envio. '
+    + 'Tudo o que você registrou continua guardado aqui.';
+
 function textAfterEndShift(result, pendingCount) {
     if (result === TURNO.PENDENTE) {
         const what = pendingCount > 0
             ? 'ainda há ' + pendingCount + ' registro(s) na fila'
             : 'um registro ainda estava sendo gravado';
         return 'O turno NÃO foi encerrado: ' + what + '. Tente de novo quando houver conexão.';
+    }
+    if (result === TURNO.EVENTO_PENDENTE) {
+        const what = pendingCount === 1 ? '1 registro não foi enviado' : pendingCount + ' registros não foram enviados';
+        return 'O turno NÃO foi encerrado: o evento terminou e ' + (pendingCount > 0 ? what : 'um registro ainda estava sendo gravado')
+            + '. Deixe esta página aberta e avise o responsável pela prova.';
     }
     if (result === TURNO.SEM_CONEXAO) {
         return 'O turno NÃO foi encerrado: sem conexão para avisar o servidor. Tente de novo.';
@@ -52,6 +66,7 @@ export function wireShiftButtons({ windowRef, documentRef, queue, store, syncUrl
     const resumeButton = element('btn-retomar-turno');
     const message = element('turno-mensagem');
     const endedPanel = element('turno-encerrado');
+    const endedPanelText = element('turno-encerrado-texto');
 
     function showMessage(text) {
         message.textContent = text;
@@ -59,7 +74,7 @@ export function wireShiftButtons({ windowRef, documentRef, queue, store, syncUrl
     }
 
     endButton.addEventListener('click', async () => {
-        if (!windowRef.confirm(PERGUNTA_ENCERRAR)) {
+        if (!windowRef.confirm(queue.getState().eventoFinalizado ? PERGUNTA_ENCERRAR_EVENTO_TERMINADO : PERGUNTA_ENCERRAR)) {
             return;
         }
         endButton.disabled = true;
@@ -100,6 +115,7 @@ export function wireShiftButtons({ windowRef, documentRef, queue, store, syncUrl
     return {
         render(state) {
             endedPanel.hidden = !state.turnoEncerrado;
+            endedPanelText.textContent = state.eventoFinalizado ? TEXTO_PAINEL_EVENTO_TERMINADO : TEXTO_PAINEL_ENCERRADO;
             // The style sheet hides the entry controls under this class, so
             // that nobody keeps typing into a page that said goodbye.
             documentRef.body.classList.toggle('turno-encerrado-ativo', state.turnoEncerrado);

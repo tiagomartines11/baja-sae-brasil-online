@@ -278,7 +278,7 @@ final class CallSiteParityTest extends RbacDbTestCase
             $this->same('admin_fila_acesso.php', $name, '-', $old->rowHas('admin'),
                 array_filter(Authorization::nodesGiving($user, Permission::FILA_MANAGE), fn($n) => $n->type !== ScopeType::FILA) !== []);
             $this->same('certificates', $name, '-', $old->certificates(), Acesso::usuarioPode($user));
-            $this->same('certificateReports', $name, '-', $old->certificates(), in_array('zzrbac_' . $name, Destinatarios::usuariosComPermissao(), true));
+            $this->same('certificateReports', $name, '-', $old->certificates(), isset(Destinatarios::contasComPermissao()['zzrbac_' . $name]));
             $this->same('isStaff', $name, '-', $old->isStaff(), StaffCookie::isStaff($user));
 
             // -- Timers by id, this event's and another's ----------------

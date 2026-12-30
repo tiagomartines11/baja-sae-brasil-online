@@ -15,8 +15,9 @@ use GdImage;
  * again on an empty one: only what can be seen passes.
  *
  * THE SIZE IS CHECKED BEFORE OPENING. A small file can hold an enormous
- * picture, which would take all of the server's memory. A picture of 12
- * million pixels takes about 62 MB, and one request may use 128 MB.
+ * picture, which would take all of the server's memory. Open, a picture of 4
+ * million pixels takes about 20 MB. The page sends 1.4 million at most (1200
+ * by 1200), so nobody who uses it notices the limit.
  */
 final class FotoQuadrada
 {
@@ -26,7 +27,7 @@ final class FotoQuadrada
     public const TIPO = 'image/jpeg';
 
     public const BYTES = 2 * 1024 * 1024;
-    public const PIXELS = 12_000_000;
+    public const PIXELS = 4_000_000;
     /** The least on each side, or the small one would have to be enlarged. */
     public const MINIMO = 256;
     private const QUALIDADE = 82;
@@ -46,7 +47,7 @@ final class FotoQuadrada
             throw self::erro('Escolha uma foto em JPEG, PNG ou WebP.');
         }
         if ($largura * $altura > self::PIXELS) {
-            throw self::erro('Esta foto é grande demais. Use uma com até 12 megapixels.');
+            throw self::erro('Esta foto é grande demais. Use uma com até 4 megapixels.');
         }
         if (min($largura, $altura) < self::MINIMO) {
             throw self::erro('Esta foto é pequena demais. Use uma com pelo menos ' . self::MINIMO . ' pixels de cada lado.');

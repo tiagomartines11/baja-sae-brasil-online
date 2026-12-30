@@ -494,15 +494,40 @@ once. The person leaving then presses **Encerrar meu turno**.
   other change to the prova row moves it too). The full sentences about
   the points, and "Publicação desligada", are in a red warning under the
   bar.
-- The car table shows per car the official laps, an **Avisos** column and,
-  per source, small grey numbers: the **difference** between what that
-  source recorded and the official passes (laps + the pass zero; a paper
-  total against the laps): "=", "−2", "+1". The raw count is in the cell's
-  tooltip. Counters routinely miss a pass, so differences are not
-  highlighted one by one; the row says what matters instead:
-  **"contado acima de todos os contadores (+N)"** (amber) when the count
-  has more passes than any counter recorded, which is what a lone entry
-  confirmed twice looks like (26SE car 1: 38 official, 35 and 35); the
+- The car table shows per car the official laps, with **"57 passagens = 56
+  voltas + a passagem zero"** under the number (both, always: a counter types
+  passes and the results show laps), an **Avisos** column and, per counter,
+  a **sum that always gives the official passes**:
+
+  `52 + 2 perdidas + 1 fora do período + 1 só do revisor + 1 aguardando envio = 57 · 1 não oficial`
+
+  Only what is not zero is shown, so a counter who has them all reads "57".
+  A click on it opens a row with the laps and times. Each official pass is
+  in one place only, the first of these that fits:
+
+  | | |
+  |---|---|
+  | (the first number) | the counter has an entry in the pass: also one typed late (below), and one typed for another car that a reviewer moved here |
+  | só do revisor | no counter has it; a reviewer added it. Nobody's miss |
+  | fora do período | the source was off, an observer or excluded at that moment. Never a miss |
+  | aguardando envio | its phone has not uploaded that far, matching window included, so the pass just made reads like this for about 20 s |
+  | perdida | it was counting, it has uploaded, and it has nothing |
+  | não oficial | apart from the sum: its entries for the car that are in no official pass (a wrong number, a lone entry, a held pass) |
+
+  **No column changes its width with what is in it**: "14" becomes
+  "12 + 1 perdida = 13" in the middle of a race, and the words go on in the
+  next line of the cell. The widths are in `contagem-revisao.css`; a new
+  column needs one there.
+
+  ![The car table on a computer, with a pass only the reviewer has, and a sum opened on a phone](img/contagem-revisao-somas.jpg)
+
+  So a wrong number is "não oficial" on the car typed and "perdida" on the
+  real one until it is moved. The statistics' **faltas** of a source are
+  another number: they only count passes two sources agree on, so they may be
+  fewer than its "perdidas" added up. A paper total is still shown as the
+  difference to the laps: "=", "−2", "+1".
+  **Avisos** says: **"Passagem que nenhum contador viu: adicionada pelo
+  revisor (volta 31, 2:14:05)"** (amber); the
   number of **open flags** about the car (red when one of them puts its
   count in doubt: a held or pending pass; their names in the tooltip); and
   **"N volta(s) curta(s) confirmada(s)"** for laps too short to be real
@@ -553,7 +578,7 @@ made for 360 px and never slides sideways. From top to bottom:
   pages.
 - **The notice**: one line, always there. Connection first, then the answer to
   the last action, an ended event whose published values differ from the
-  count (said shorter here, with what a decision would change), "A pista
+  count (said shorter here), an ended event (nothing can be decided), "A pista
   mudou?", publishing and points, corrected counts, a new pace being
   learned. "+2" means two more behind the ⓘ.
 
@@ -590,7 +615,8 @@ forms below it down; each of them asks before it does anything.
 
 What a computer shows in a tooltip opens with a tap. In the car table a tap on
 the car's number or team opens the car; on a cell with an explanation it shows
-that, with a button for the car. Every shortcut (A, K, V, 1 to 6) has its
+that, with a button for the car; on a counter's sum it opens the laps and times
+under the row. Every shortcut (A, K, V, 1 to 6) has its
 button.
 
 ### The timeline
@@ -690,8 +716,8 @@ more.
 | Flag | Meaning |
 |---|---|
 | `passagem_proxima_demais` | Two counters agree on a pass, but it is closer to the car's previous official pass than a lap can be. **It is held: it does not count** until a reviewer says so. See [The hold rule](#the-hold-rule) |
-| `dispersao_alta` | The entries of one pass are further apart than honest entries are (`dispersao_alerta_ms`, 4 s). With three counters the two that agree count and the outlier stands alone; with only two, the pass is held |
-| `troca_provavel` | One counter typed car X alone while others recorded car Y at the same moment. Usually the lone entry is the typo. When the others' pass is held or impossibly short for Y and X was due, the flag says both readings and suggests the reverse: move the others' entries to X. **Both cars are always flagged** when a two-counter pass coincides with another car's entry from the remaining counter, however plausible each looks. The same flag is raised, with no suggestion, for a two-counter pass in which every counter left out a car the others recorded at that moment: each of its entries may be a typo for that other car. That one waits, like the lone-entry flags, until every counter it rests on has synced past the moment: the counter missing from the pass (it may still upload the car) and each witness (it may still upload the other car) |
+| `dispersao_alta` | The entries of one pass are further apart than honest entries are (`dispersao_alerta_ms`, 4 s). With three counters the two that agree count and the outlier stands alone; with only two, the pass is held. Not raised for a third entry typed a few seconds late: see [below](#a-third-entry-typed-late) |
+| `troca_provavel` | One counter typed car X alone while others recorded car Y at the same moment. Usually the lone entry is the typo. When the others' pass is held or impossibly short for Y and X was due, the flag says both readings and suggests the reverse: move the others' entries to X. **Both cars are always flagged** when a two-counter pass coincides with another car's entry from the remaining counter, however plausible each looks. The same flag is raised, with no suggestion, for a two-counter pass in which every counter left out a car the others recorded at that moment: each of its entries may be a typo for that other car. That one waits, like the lone-entry flags, until every counter it rests on has synced past the moment: the counter missing from the pass (it may still upload the car) and each witness (it may still upload the other car). And it is raised, with no suggestion and no count in doubt, for a [third entry typed late](#a-third-entry-typed-late) whose counter has nothing for another car that passed at that moment |
 | `solitaria` | Only one counter recorded this pass. It does not count. The flag names the car's previous official pass, and the timeline of the flag reaches back to it |
 | `registro_tardio` | Two counters each recorded the car alone, further apart than the matching window but too close together to be two passes (an impossibly short lap, and no more than two matching windows apart). Probably one crossing, one counter typing late: seen at a race, 23 s, with each entry flagged `solitaria` with a "plausible" lap until this flag existed. Not raised when the other entry is in a pass the counters agree on (that is a stray). In `confirmadas` neither entry counts until the reviewer says whose time is right (the car may be a lap short); in `todas` both count (a lap too many); in `fonte_principal` the primary's may count alone (the count is right, only perhaps mistimed). `contagem_em_duvida` and each time's `voltas` (+1, −1, 0) say which |
 | `repetida` | Same counter, same car, twice within the matching window. Double taps and handover duplicates are voided automatically. Not raised when both entries sit in passes other counters share (those are two candidate passes, and the later one is judged by the hold rule), nor when the second entry sits in a widely spread group with another counter's late entry (that group is held with `dispersao_alta` and no suggestion): a suggestion never voids an entry another counter's entry may depend on |
@@ -720,6 +746,34 @@ A pass recorded by two counters and missed by the third is **not** a flag.
 It counts, and the miss shows in that counter's statistics. The flags are the
 same in every publish mode.
 
+### A third entry typed late
+
+Two counters type car 12 at 03:00 and the third at 03:06. The pass counts on
+the two. The third entry **joins it as "atrasado"** (`LateThirdEntries`): the
+counter saw the car, so it is not a miss, and there is nothing to review. At
+26SU this was nine alerts, 3.8 to 7 s late, all harmless.
+
+It joins only when it was typed **after** the others, by at most
+`entrada_tardia_ms` (7.5 s; 0 switches the rule off), and the pass already
+counts on two other counters. It never joins a held pass, never adds a lap and
+never changes a pass time, a best lap or a counter's typing habit. An entry a
+reviewer confirmed, one of estimated time, one in an open `repetida` and a
+sensor's or a camera's stay as they were. So do two late counters who agree
+with each other: that is a pass of its own, held, and a reviewer decides.
+
+It may still have been a typo for another car. When its counter has nothing
+for a car that two others recorded at that moment, `troca_provavel` asks,
+naming both cars. No count depends on the answer, only that counter's numbers.
+"Está correto" closes it; **Editar manualmente → Mover** gives the entry to
+the other car.
+
+In `todas`, where any entry is a pass, the late one used to add a lap; now it
+does not. In `fonte_principal`, when the late one is the primary, the pass
+counts at the time of the two who agree.
+
+There is no way to type a pass in a counter's name: what a reviewer adds is
+always the reviewer's ("só do revisor").
+
 ### What A and K do on each flag
 
 From `default/js/contagem/revisao-alertas.js`, which is what the screen runs.
@@ -729,7 +783,7 @@ From `default/js/contagem/revisao-alertas.js`, which is what the screen runs.
 |---|---|---|---|
 | `passagem_proxima_demais` | no suggestion | **Contar esta passagem (+1 volta)**; asks when the lap would be impossibly short | Descartar esta passagem |
 | `dispersao_alta` | void the outlying entry, when two other counters agree; none when the whole pass is held | Contar esta passagem (+1 volta): the outlier, or the held pass, becomes a pass of its own, timed by the middle of its entries | On a held pass: **Usar o tempo de Contagem N (h:mm:ss)** for each entry (keys 1, 2, 3; asks): the pass counts at that entry's time |
-| `troca_provavel` | move the lone entry to the other car; or, for the reverse reading, **Mover os N registros para o carro Y**, which asks and states both readings | Contar esta passagem (+1 volta) | **Editar manualmente → Mover** the stray entry to a car you choose |
+| `troca_provavel` | move the lone entry to the other car; or, for the reverse reading, **Mover os N registros para o carro Y**, which asks and states both readings | Contar esta passagem (+1 volta); on a third entry typed late, Está correto, parar de avisar | **Editar manualmente → Mover** the stray entry to a car you choose |
 | `solitaria` | void it, when it would make an impossibly short lap; otherwise none | Contar esta passagem (+1 volta); asks when the lap would be impossibly short | |
 | `registro_tardio` | none | none: it would count one entry and leave the other to make a short lap | **Usar o tempo de Contagem N (h:mm:ss)** for each of the two entries (keys 1, 2; asks): the pass counts once at that time, and the other entry joins it. The button says "(+1 volta)" in `confirmadas`, "(−1 volta)" in `todas` (both counted) and nothing when one already counts; the short-lap question is about the lap at the chosen time. Joining entries further apart than two matching windows is refused |
 | `repetida` | **Anular a segunda** | none: "keep both" would count the car twice | Era outro carro… |
@@ -1006,6 +1060,20 @@ tick "ao reativar, contar também o que ela enviou enquanto estava
 desativada" when activating it. A source can also be created switched off
 ("criar desativada"), so nothing it sends counts until it is switched on.
 
+**The event has ended and a phone still has passes to send.** Nothing of an
+ended event changes, so the server stores none of them. The phone keeps them,
+shows **Evento terminou** and says how many were NOT sent, and offers them
+again every few seconds. Ask the counter to leave the page open and not to
+clear the browser's data. When whoever administers the event reopens it, or
+opens a correction of it, they go up by themselves, once, with the times they
+were typed at. It works the same for the pit log, after a reload, and on a
+phone that was closed and is opened later. The counter can still record: an
+event may have been ended by mistake in the middle of a race. "Encerrar meu
+turno" ends only when nothing is waiting.
+
+On the controller's pages everything can still be read and exported; every
+button that changes something is off, and the server refuses it too.
+
 **A counter must be removed, or one phone must be stopped.** On
 **Usuários**, "remover" takes the person off the source (or, under Box e
 abastecimento, off the pit log); on the Fontes page, "revogar" stops one
@@ -1087,6 +1155,7 @@ effective immediately.
 | `fator_atrasado` / `fator_parado` | 1.5 / 2.0 | Car status thresholds, in expected laps. A lap longer than `fator_parado` expected laps is never a best lap |
 | `dispersao_max_ms` | 2000 | Sources must agree within this for a lap to qualify as best lap |
 | `dispersao_alerta_ms` | 4000 | Entries of one pass further apart than this raise `dispersao_alta`; with only two counters the pass is held |
+| `entrada_tardia_ms` | 7500 | How long after two counters who agree a third may type the same pass and still have seen it; 0 switches it off. Never more than `janela_ms`. See [A third entry typed late](#a-third-entry-typed-late) |
 | `fonte_offline_s` | 60 | Silence after which a source is shown as offline |
 | `recalculo_s` | 5 | Flags, lap times and best laps are recalculated at most this often |
 | `dispositivo_ausente_s` | 600 | Silence after which a device is no longer waited for |
@@ -1798,11 +1867,11 @@ Rules that make this safe:
   (`SnapshotBuilder::FORMATO`), or after Redis was restarted. A new version
   never changes a past result, so `VOLTAS`, `LAST` and `BEST` stay as they
   are, and the review page lists what differs from the count ("não corrigido:
-  o evento já terminou") for as long as it does. What a person does on
-  purpose there still publishes: a decision, a race-control event, a setting
-  or "Republicar tudo" publishes **every** car, so it also carries the
-  listed differences along; an upload publishes `VOLTAS` and `LAST` of its
-  own cars. While the event is on, everything is as described above.
+  o evento já terminou") for as long as it does. Nor does anything a person or
+  a phone does there: a decision, a race-control event, a setting,
+  "Republicar tudo" and an upload are all refused (`Baja\Evento\EventLock`).
+  Once the event is reopened everything is as described above, so the next
+  recalculation publishes the listed differences too.
 - **A slow run can finish late, and must not undo what happened meanwhile.**
   Settings are read again once the lock is held (publishing may have been
   switched off), a snapshot is not stored over one that has seen more
@@ -2150,6 +2219,15 @@ The token endpoint (`POST contagem_dispositivo.php`) answers 403
 `{"erro": "dispositivo_revogado"}` to a user whose device on that source was
 revoked, until a controller links them again or presses "liberar".
 
+In an event that has ended the upload endpoint answers **409**
+`{"erro": "evento_finalizado"}` to everything, heartbeats included, and
+changes no row. The answer carries `server_now_ms`, `server_received_ms` and
+`server_sent_ms`, so the phone still sets its clock and gives their time to
+records that were waiting for it. The phone marks nothing as sent or refused
+and offers the same uuids again at every heartbeat; the first 200 clears the
+state. An external system must do the same. A revoked token is still answered
+401. The token endpoint issues no new token there and answers the same 409.
+
 ### Concurrent reviewers
 
 The review screen polls `contagem_estado.php` every 2 seconds and is served
@@ -2309,6 +2387,14 @@ repository.
 The database suite builds a made-up event (`00NE`) for each test and removes
 it afterwards; it takes a database-wide lock, so two runs at once queue
 instead of trampling each other. Never run it against production.
+
+CI runs its lap counting part on the full stack, in a step of its own, "PHPUnit
+(lap counting, database)". The same by hand:
+
+```
+baja-infra/tests/app-stack/stack.sh up
+baja-infra/tests/app-stack/stack.sh contagem-db
+```
 
 ## Choices worth knowing about
 

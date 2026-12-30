@@ -260,7 +260,7 @@ const FORMULA = { id: 'FORMULA', name: 'Fórmula SAE', site: 'FORMULA' };
 /** Each site's address lists its own program's events. */
 function eventList() {
 	const entry = (id, name, year, isDefault) => ({
-		event: { id, name, title: name, year, type: 'Nacional', location: null, dates: null, listed: true },
+		event: { id, name, title: name, year, type: 'Nacional', location: null, dates: null, listed: true, test: false },
 		status: { default_event: isDefault, finished: !EVENTS[id].isRunning, spoilers_active: false },
 		url: `/resultados/evento.php?evt=${id}`
 	});
@@ -282,7 +282,7 @@ const CLASSES = [
 
 function formulaEventAnswer(eventId) {
 	return {
-		event: { id: eventId, name: 'Competição Fórmula de teste', title: 'Fórmula de teste', year: 2097, type: 'Nacional', program: FORMULA, location: 'em Lugar Nenhum - SP', dates: '1 a 4 de Agosto de 2097' },
+		event: { id: eventId, name: 'Competição Fórmula de teste', title: 'Fórmula de teste', year: 2097, type: 'Nacional', program: FORMULA, location: 'em Lugar Nenhum - SP', dates: '1 a 4 de Agosto de 2097', test: false },
 		status: { default_event: true, finished: true, spoilers_active: false },
 		resultados: CLASSES.flatMap(({ name, overall, enduro }) => [
 			{ id: `${eventId}_${overall}`, name: `Geral - ${name}`, group: name, type: 'table', provas: [enduro] },
@@ -305,8 +305,8 @@ function eventAnswer(eventId, isRunning) {
 	const table = (suffix, name, group) => ({ id: `${eventId}_${suffix}`, name, group, type: 'table', provas: [suffix] });
 	return {
 		event: eventId === '18BR'
-			? { id: eventId, name: '24ª Competição Baja SAE&nbsp;BRASIL - PETROBRAS', title: 'Baja SAE BRASIL - PETROBRAS 2018', year: 2018, type: 'Nacional', program: BAJA, location: null, dates: null }
-			: { id: eventId, name: isRunning ? 'Evento de teste em andamento' : '31ª Competição Baja SAE BRASIL', title: 'Baja SAE BRASIL', year: 2026, type: 'Nacional', program: BAJA, location: 'em São José dos Campos - SP', dates: '25 a 29 de Março de 2026' },
+			? { id: eventId, name: '24ª Competição Baja SAE&nbsp;BRASIL - PETROBRAS', title: 'Baja SAE BRASIL - PETROBRAS 2018', year: 2018, type: 'Nacional', program: BAJA, location: null, dates: null, test: false }
+			: { id: eventId, name: isRunning ? 'Evento de teste em andamento' : '31ª Competição Baja SAE BRASIL', title: 'Baja SAE BRASIL', year: 2026, type: 'Nacional', program: BAJA, location: 'em São José dos Campos - SP', dates: '25 a 29 de Março de 2026', test: false },
 		status: { default_event: !isRunning, finished: !isRunning, spoilers_active: false },
 		resultados: [
 			table('END', 'Enduro', 'Enduro'),

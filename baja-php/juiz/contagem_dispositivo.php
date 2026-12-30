@@ -3,8 +3,9 @@ namespace Baja\Juiz;
 
 use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Sync\DeviceTokens;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Model\ContagemFonteQuery;
-use Baja\Model\UserQuery;
 use Baja\Session;
 
 // Hands a logged-in browser its upload token for one source:
@@ -35,11 +36,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 // Checked by hand instead of through Session, which answers a missing login
 // with a redirect to an HTML page. The caller here is a script that expects
 // JSON and needs to tell "log in again" apart from "not allowed".
-$forumUsername = (string) ($GLOBALS['user']->data['username'] ?? '');
-if ($forumUsername === '') {
+if ((string) ($GLOBALS['user']->data['username'] ?? '') === '') {
     $respond(401, ['erro' => 'sem_sessao']);
 }
-if (UserQuery::create()->findOneByUsername($forumUsername) === null) {
+if (Session::getCurrentUserOrNull() === null) {
     $respond(403, ['erro' => 'sem_permissao']);
 }
 
@@ -48,10 +48,20 @@ if ($prova === null) {
     $respond(403, ['erro' => 'sem_permissao']);
 }
 
+// An ended event takes no new device. A phone that has its token needs none:
+// it keeps offering its queue to contagem_sync.php, which says the same. Said
+// only to who may count here, so it is a function called after those checks.
+$refuseInEndedEvent = function () use ($prova, $respond): void {
+    if (EventLock::isLocked((string) $prova->getEventoId())) {
+        $respond(409, ['erro' => EventLocked::CODE]);
+    }
+};
+
 if (!empty($_GET['box'])) {
     if (!ContagemAccess::canUsePitLog($prova)) {
         $respond(403, ['erro' => 'sem_permissao']);
     }
+    $refuseInEndedEvent();
     $fonte = DeviceTokens::boxSourceFor($prova);
 } else {
     $fonte = ContagemFonteQuery::create()->findPk((int) ($_GET['f'] ?? 0));
@@ -63,6 +73,7 @@ if (!empty($_GET['box'])) {
     if (!$belongsToProva || !ContagemAccess::canCountOn($fonte)) {
         $respond(403, ['erro' => 'sem_permissao']);
     }
+    $refuseInEndedEvent();
 }
 
 $username = Session::getCurrentUser()->getUsername();

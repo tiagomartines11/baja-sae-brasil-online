@@ -23,6 +23,7 @@ use Baja\Util\Env;
 use Baja\Voluntario\Email\AjustesServico;
 use Baja\Voluntario\Email\CarteiroSmtp;
 use Baja\Voluntario\Email\Expedidor;
+use Baja\Voluntario\Email\Permitidos;
 use Baja\Voluntario\Email\SinalDeVida;
 use Baja\Voluntario\Servicos;
 
@@ -56,6 +57,7 @@ if (($argv[1] ?? null) === null) {
     pcntl_signal(SIGINT, $stop, false);
 
     $log('started');
+    $log('who may receive: ' . Permitidos::descricao());
     while (!$stops) {
         $child = pcntl_fork();
         if ($child === -1) {

@@ -52,6 +52,10 @@ The usage page is built to survive the venue network dropping:
   that was opened once can be reloaded offline. Service workers need HTTPS,
   so this part does nothing on `http://juiz.baja.local`.
 
+After the event ends a timer is only shown. `timer_action.php` answers an action
+with 409 and `"erro": "evento_finalizado"`, and the page says so and forgets the
+actions it still had to send.
+
 What it cannot do: two devices that are both offline do not see each other,
 and the one that acted last wins when they reconnect.
 

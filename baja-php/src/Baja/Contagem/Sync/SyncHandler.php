@@ -13,6 +13,8 @@ use Baja\Contagem\Service\LockBusy;
 use Baja\Contagem\Service\ProvaLock;
 use Baja\Contagem\Service\RaceContext;
 use Baja\Contagem\Service\SnapshotStore;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Model\ProvaQuery;
 use Propel\Runtime\Propel;
 
@@ -74,6 +76,10 @@ final class SyncHandler
             return self::error(400, 'json_invalido');
         }
 
+        if ($device['evento_finalizado']) {
+            return self::eventEnded($nowMs);
+        }
+
         $upload = new UploadContents($request);
         $heartbeat = new DeviceHeartbeat($device, $upload, $nowMs);
 
@@ -124,6 +130,8 @@ final class SyncHandler
                 $service->recountCars($stored['cars'], $stored['times'], $current['fonte_tipo'] === Source::TIPO_SENSOR, $stored['only_new_ids']);
                 return $stored;
             }, ProvaLock::WAIT_FOR_AN_UPLOAD_SECONDS);
+        } catch (EventLocked) {
+            return self::eventEnded($nowMs);
         } catch (LockBusy $busy) {
             // Nothing was stored. The phone keeps its queue and tries again
             // in a few seconds, which costs less than a worker held waiting.
@@ -170,6 +178,7 @@ final class SyncHandler
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold($device['evento_id']);
             // Which lists are accepted depends on what the device is bound
             // to: a pit-log phone cannot add passes, a counter cannot log
             // pit stops. Anything else in the request is ignored.
@@ -334,6 +343,25 @@ final class SyncHandler
         }
         $token = $request['token'] ?? null;
         return is_string($token) && $token !== '' ? $token : null;
+    }
+
+    /**
+     * The event has ended, so nothing was stored, not even that the phone
+     * called. The phone keeps every record, says so to the counter, and goes
+     * on offering them: they go up by themselves the moment EventLock allows
+     * changes again. The server's time goes along, so that a page opened only
+     * now can still write down when a pass was typed.
+     *
+     * @return array{status: int, body: array<string, mixed>}
+     */
+    private static function eventEnded(int $receivedAtMs): array
+    {
+        return ['status' => 409, 'body' => [
+            'erro' => EventLocked::CODE,
+            'server_now_ms' => $receivedAtMs,
+            'server_received_ms' => $receivedAtMs,
+            'server_sent_ms' => max($receivedAtMs, Clock::nowMs()),
+        ]];
     }
 
     /** @return array{status: int, body: array<string, string>} */

@@ -126,7 +126,7 @@ for ($number = 1; $number <= 9; $number++) {
 }
 $database->exec("DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username LIKE 'config_'");
 $database->exec("DELETE FROM user WHERE username LIKE 'config_'");
-$database->exec("INSERT INTO user (username, permissions) VALUES ('config1', ''), ('config2', ''), ('config3', ''), ('config4', ''), ('config5', ''), ('config6', ''), ('config7', ''), ('config8', ''), ('config9', '')");
+$database->exec("INSERT INTO user (username, permissions, forum_user_id) SELECT username, '', user_id FROM phpbb_baja.phpbb_users WHERE username LIKE 'config_'");
 $database->exec(
     "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
      SELECT u.user_id, r.role_id, 'evento', e.evento_id, NOW()

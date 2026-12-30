@@ -4,12 +4,16 @@
 
 	`base` is what the config was when it was opened or last saved here. What
 	the person typed is compared with it, and is never replaced unless they ask.
+
+	After the event ends the same page only shows: the text, what is wrong with
+	it, the history and the backups.
 -->
 <script lang="ts">
 	import { site } from '#site';
 	import { tick } from 'svelte';
 	import { ApiError } from '#lib/api/client.ts';
-	import Notice from '#lib/components/Notice.svelte';
+	import EventEnded from '#lib/components/EventEnded.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import BackupsDialog from './BackupsDialog.svelte';
 	import { configPath, KINDS, listAddress, newAddress, type ConfigAnswer, type ConfigPage, type Content, type Kind, type Problem } from './configApi.ts';
@@ -26,6 +30,8 @@
 	const contentOf = ({ name, provas, text }: Content): Content => ({ name, provas, text });
 	// svelte-ignore state_referenced_locally (a new config means a new component, see +page.svelte)
 	const first = opened;
+	/** As it was opened. When the event ends meanwhile, the save says so and what was typed stays. */
+	const isLocked = first.event.finished;
 
 	/** As the server last sent it. */
 	let config = $state.raw<ConfigPage>(first);
@@ -49,7 +55,6 @@
 
 	let review = $state.raw<ConfigAnswer | null>(null);
 	let saveError = $state('');
-	let reason = $state('');
 	let conflict = $state.raw<ConfigAnswer['conflict']>(null);
 	let window_ = $state<'' | 'history' | 'backups'>('');
 	let backupMessage = $state('');
@@ -59,7 +64,7 @@
 	const isChanged = $derived(!sameContent(typed, base));
 	const note = $derived(!sameContent(typed, checked) ? 'O texto mudou depois desta conferência.' : checkedAt === '' ? 'Como está salvo agora.' : `Conferido às ${checkedAt}.`);
 	const path = $derived(configPath(config.event.id, kind, config.id));
-	askBeforeLosing(() => isChanged);
+	askBeforeLosing(() => isChanged && !isLocked);
 
 	function say(what: string, how: typeof messageKind = 'plain') {
 		message = what;
@@ -117,14 +122,13 @@
 		saveError = '';
 		const sent = typed;
 		try {
-			const answer = await session.send<ConfigAnswer>('POST', path, { action: 'save', ...sent, version, reason: reason.trim() || null, restored });
+			const answer = await session.send<ConfigAnswer>('POST', path, { action: 'save', ...sent, version, restored });
 			if (answer.page !== null) {
 				config = answer.page;
 				version = answer.page.version;
 				// The text stays as it was typed: the database keeps another order.
 				base = sent;
 				restored = null;
-				reason = '';
 				// Of this same text, and stored now: none of them stops the next save.
 				show(problems.map((problem) => ({ ...problem, blocks: false, is_new: false })), sent);
 				review = null;
@@ -133,9 +137,6 @@
 				review = null;
 				await tick(); // one window closes before the other opens
 				conflict = answer.conflict;
-			} else if (answer.result === 'reason_needed') {
-				config = { ...config, event: { ...config.event, finished: true } };
-				notSaved('O evento foi finalizado enquanto você editava. Diga o motivo e salve de novo.');
 			} else {
 				show(answer.problems, sent);
 				review = null;
@@ -189,11 +190,11 @@
 
 	/** Puts an older version in the editor, when the person asks for it. */
 	function use(content: Content, origin: string) {
-		if (isChanged && !confirm('O que você digitou e não salvou será trocado por esta versão. Continuar?')) return;
+		if (isChanged && !isLocked && !confirm('O que você digitou e não salvou será trocado por esta versão. Continuar?')) return;
 		put(content);
 		restored = origin;
 		window_ = '';
-		say('A versão está no editor. Nada foi salvo ainda.');
+		say(isLocked ? `Versão antiga: ${origin}. Para ver a que está salva, abra esta página de novo.` : 'A versão está no editor. Nada foi salvo ainda.');
 		form?.focusText();
 	}
 
@@ -222,17 +223,15 @@
 
 <svelte:head><title>{title} - Configurar - {site.name}</title></svelte:head>
 
-<p class="back"><a href={listAddress(config.event.id)}>← {config.event.title}</a></p>
+<p class="back"><a href={listAddress(config.event.id)}>← {config.event.title}</a> <TestMark event={config.event} /></p>
 <h1>{title}</h1>
-{#if config.event.finished}
-	<Notice kind="warn" title="Este evento está finalizado">Salvar muda resultados já publicados. Cada vez que você salvar, será preciso dizer o motivo.</Notice>
-{/if}
+{#if isLocked}<EventEnded />{/if}
 
 <div class="tools" class:withSave={kind !== 'menu'}>
 	<button type="button" class="button" onclick={() => (window_ = 'history')}>Histórico</button>
 	{#if kind !== 'menu'}
 		<button type="button" class="button" onclick={() => ((backupMessage = ''), (window_ = 'backups'))}>Backups</button>
-		<a class="button" href={newAddress(config.event.id, kind, source)}>Fazer uma cópia</a>
+		{#if !isLocked}<a class="button" href={newAddress(config.event.id, kind, source)}>Fazer uma cópia</a>{/if}
 	{/if}
 	<!-- These editors are taller than most screens: their button stays on top. -->
 	{#if kind !== 'menu'}{@render saving()}{/if}
@@ -240,8 +239,8 @@
 
 {#snippet saving()}
 	<div class="save">
-		<button type="button" class="button primary" aria-disabled={busy === 'check'} onclick={check}>{busy === 'check' ? 'Conferindo…' : 'Conferir e salvar'}</button>
-		<p class={messageKind} role="status">{message || (isChanged ? 'Há mudanças que ainda não foram salvas.' : '')}</p>
+		{#if !isLocked}<button type="button" class="button primary" aria-disabled={busy === 'check'} onclick={check}>{busy === 'check' ? 'Conferindo…' : 'Conferir e salvar'}</button>{/if}
+		<p class={messageKind} role="status">{message || (isChanged && !isLocked ? 'Há mudanças que ainda não foram salvas.' : '')}</p>
 	</div>
 {/snippet}
 <ConfigForm
@@ -260,16 +259,18 @@
 	preview={first.preview}
 	{ask}
 	{onlive}
+	{isLocked}
 />
 {#if kind === 'menu'}{@render saving()}{/if}
 
-<ReviewDialog answer={review} {kind} before={base} after={typed} finished={config.event.finished} bind:reason busy={busy === 'save'} error={saveError} onsave={save} onclose={() => (review = null)} />
+<ReviewDialog answer={review} {kind} before={base} after={typed} busy={busy === 'save'} error={saveError} onsave={save} onclose={() => (review = null)} />
 <ConflictDialog {conflict} opened={base} {typed} onkeep={keepMine} ondiscard={openStored} onclose={() => (conflict = null)} />
-<HistoryDialog isOpen={window_ === 'history'} {config} onuse={use} onclose={() => (window_ = '')} />
+<HistoryDialog isOpen={window_ === 'history'} {config} {isLocked} onuse={use} onclose={() => (window_ = '')} />
 <BackupsDialog
 	isOpen={window_ === 'backups'}
 	backups={config.backups}
 	{typed}
+	{isLocked}
 	busy={busy === 'backup'}
 	message={backupMessage}
 	onuse={(older, from) => use({ ...typed, text: older }, from)}

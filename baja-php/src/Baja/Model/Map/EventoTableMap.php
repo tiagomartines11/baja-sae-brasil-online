@@ -63,7 +63,7 @@ class EventoTableMap extends TableMap
     /**
      * The total number of columns
      */
-    public const NUM_COLUMNS = 19;
+    public const NUM_COLUMNS = 20;
 
     /**
      * The number of lazy-loaded columns
@@ -73,7 +73,7 @@ class EventoTableMap extends TableMap
     /**
      * The number of columns to hydrate (NUM_COLUMNS - NUM_LAZY_LOAD_COLUMNS)
      */
-    public const NUM_HYDRATE_COLUMNS = 19;
+    public const NUM_HYDRATE_COLUMNS = 20;
 
     /**
      * the column name for the evento_id field
@@ -166,6 +166,11 @@ class EventoTableMap extends TableMap
     public const COL_CARGA_HORARIA = 'evento.carga_horaria';
 
     /**
+     * the column name for the teste field
+     */
+    public const COL_TESTE = 'evento.teste';
+
+    /**
      * the column name for the programa_id field
      */
     public const COL_PROGRAMA_ID = 'evento.programa_id';
@@ -191,11 +196,11 @@ class EventoTableMap extends TableMap
      * @var array<string, mixed>
      */
     protected static $fieldNames = [
-        self::TYPE_PHPNAME       => ['EventoId', 'Titulo', 'Nome', 'Tipo', 'Ano', 'Menu', 'Ativo', 'Finalizado', 'Spoilers', 'TemCertificado', 'Presidente', 'Data', 'DataInicio', 'DataFim', 'MandatoPresidente', 'Local', 'EmAndamento', 'CargaHoraria', 'ProgramaId', ],
-        self::TYPE_CAMELNAME     => ['eventoId', 'titulo', 'nome', 'tipo', 'ano', 'menu', 'ativo', 'finalizado', 'spoilers', 'temCertificado', 'presidente', 'data', 'dataInicio', 'dataFim', 'mandatoPresidente', 'local', 'emAndamento', 'cargaHoraria', 'programaId', ],
-        self::TYPE_COLNAME       => [EventoTableMap::COL_EVENTO_ID, EventoTableMap::COL_TITULO, EventoTableMap::COL_NOME, EventoTableMap::COL_TIPO, EventoTableMap::COL_ANO, EventoTableMap::COL_MENU, EventoTableMap::COL_ATIVO, EventoTableMap::COL_FINALIZADO, EventoTableMap::COL_SPOILERS, EventoTableMap::COL_TEM_CERTIFICADO, EventoTableMap::COL_PRESIDENTE, EventoTableMap::COL_DATA, EventoTableMap::COL_DATA_INICIO, EventoTableMap::COL_DATA_FIM, EventoTableMap::COL_MANDATO_PRESIDENTE, EventoTableMap::COL_LOCAL, EventoTableMap::COL_EM_ANDAMENTO, EventoTableMap::COL_CARGA_HORARIA, EventoTableMap::COL_PROGRAMA_ID, ],
-        self::TYPE_FIELDNAME     => ['evento_id', 'titulo', 'nome', 'tipo', 'ano', 'menu', 'ativo', 'finalizado', 'spoilers', 'tem_certificado', 'presidente', 'data', 'data_inicio', 'data_fim', 'mandato_presidente', 'local', 'em_andamento', 'carga_horaria', 'programa_id', ],
-        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, ]
+        self::TYPE_PHPNAME       => ['EventoId', 'Titulo', 'Nome', 'Tipo', 'Ano', 'Menu', 'Ativo', 'Finalizado', 'Spoilers', 'TemCertificado', 'Presidente', 'Data', 'DataInicio', 'DataFim', 'MandatoPresidente', 'Local', 'EmAndamento', 'CargaHoraria', 'Teste', 'ProgramaId', ],
+        self::TYPE_CAMELNAME     => ['eventoId', 'titulo', 'nome', 'tipo', 'ano', 'menu', 'ativo', 'finalizado', 'spoilers', 'temCertificado', 'presidente', 'data', 'dataInicio', 'dataFim', 'mandatoPresidente', 'local', 'emAndamento', 'cargaHoraria', 'teste', 'programaId', ],
+        self::TYPE_COLNAME       => [EventoTableMap::COL_EVENTO_ID, EventoTableMap::COL_TITULO, EventoTableMap::COL_NOME, EventoTableMap::COL_TIPO, EventoTableMap::COL_ANO, EventoTableMap::COL_MENU, EventoTableMap::COL_ATIVO, EventoTableMap::COL_FINALIZADO, EventoTableMap::COL_SPOILERS, EventoTableMap::COL_TEM_CERTIFICADO, EventoTableMap::COL_PRESIDENTE, EventoTableMap::COL_DATA, EventoTableMap::COL_DATA_INICIO, EventoTableMap::COL_DATA_FIM, EventoTableMap::COL_MANDATO_PRESIDENTE, EventoTableMap::COL_LOCAL, EventoTableMap::COL_EM_ANDAMENTO, EventoTableMap::COL_CARGA_HORARIA, EventoTableMap::COL_TESTE, EventoTableMap::COL_PROGRAMA_ID, ],
+        self::TYPE_FIELDNAME     => ['evento_id', 'titulo', 'nome', 'tipo', 'ano', 'menu', 'ativo', 'finalizado', 'spoilers', 'tem_certificado', 'presidente', 'data', 'data_inicio', 'data_fim', 'mandato_presidente', 'local', 'em_andamento', 'carga_horaria', 'teste', 'programa_id', ],
+        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, ]
     ];
 
     /**
@@ -207,11 +212,11 @@ class EventoTableMap extends TableMap
      * @var array<string, mixed>
      */
     protected static $fieldKeys = [
-        self::TYPE_PHPNAME       => ['EventoId' => 0, 'Titulo' => 1, 'Nome' => 2, 'Tipo' => 3, 'Ano' => 4, 'Menu' => 5, 'Ativo' => 6, 'Finalizado' => 7, 'Spoilers' => 8, 'TemCertificado' => 9, 'Presidente' => 10, 'Data' => 11, 'DataInicio' => 12, 'DataFim' => 13, 'MandatoPresidente' => 14, 'Local' => 15, 'EmAndamento' => 16, 'CargaHoraria' => 17, 'ProgramaId' => 18, ],
-        self::TYPE_CAMELNAME     => ['eventoId' => 0, 'titulo' => 1, 'nome' => 2, 'tipo' => 3, 'ano' => 4, 'menu' => 5, 'ativo' => 6, 'finalizado' => 7, 'spoilers' => 8, 'temCertificado' => 9, 'presidente' => 10, 'data' => 11, 'dataInicio' => 12, 'dataFim' => 13, 'mandatoPresidente' => 14, 'local' => 15, 'emAndamento' => 16, 'cargaHoraria' => 17, 'programaId' => 18, ],
-        self::TYPE_COLNAME       => [EventoTableMap::COL_EVENTO_ID => 0, EventoTableMap::COL_TITULO => 1, EventoTableMap::COL_NOME => 2, EventoTableMap::COL_TIPO => 3, EventoTableMap::COL_ANO => 4, EventoTableMap::COL_MENU => 5, EventoTableMap::COL_ATIVO => 6, EventoTableMap::COL_FINALIZADO => 7, EventoTableMap::COL_SPOILERS => 8, EventoTableMap::COL_TEM_CERTIFICADO => 9, EventoTableMap::COL_PRESIDENTE => 10, EventoTableMap::COL_DATA => 11, EventoTableMap::COL_DATA_INICIO => 12, EventoTableMap::COL_DATA_FIM => 13, EventoTableMap::COL_MANDATO_PRESIDENTE => 14, EventoTableMap::COL_LOCAL => 15, EventoTableMap::COL_EM_ANDAMENTO => 16, EventoTableMap::COL_CARGA_HORARIA => 17, EventoTableMap::COL_PROGRAMA_ID => 18, ],
-        self::TYPE_FIELDNAME     => ['evento_id' => 0, 'titulo' => 1, 'nome' => 2, 'tipo' => 3, 'ano' => 4, 'menu' => 5, 'ativo' => 6, 'finalizado' => 7, 'spoilers' => 8, 'tem_certificado' => 9, 'presidente' => 10, 'data' => 11, 'data_inicio' => 12, 'data_fim' => 13, 'mandato_presidente' => 14, 'local' => 15, 'em_andamento' => 16, 'carga_horaria' => 17, 'programa_id' => 18, ],
-        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, ]
+        self::TYPE_PHPNAME       => ['EventoId' => 0, 'Titulo' => 1, 'Nome' => 2, 'Tipo' => 3, 'Ano' => 4, 'Menu' => 5, 'Ativo' => 6, 'Finalizado' => 7, 'Spoilers' => 8, 'TemCertificado' => 9, 'Presidente' => 10, 'Data' => 11, 'DataInicio' => 12, 'DataFim' => 13, 'MandatoPresidente' => 14, 'Local' => 15, 'EmAndamento' => 16, 'CargaHoraria' => 17, 'Teste' => 18, 'ProgramaId' => 19, ],
+        self::TYPE_CAMELNAME     => ['eventoId' => 0, 'titulo' => 1, 'nome' => 2, 'tipo' => 3, 'ano' => 4, 'menu' => 5, 'ativo' => 6, 'finalizado' => 7, 'spoilers' => 8, 'temCertificado' => 9, 'presidente' => 10, 'data' => 11, 'dataInicio' => 12, 'dataFim' => 13, 'mandatoPresidente' => 14, 'local' => 15, 'emAndamento' => 16, 'cargaHoraria' => 17, 'teste' => 18, 'programaId' => 19, ],
+        self::TYPE_COLNAME       => [EventoTableMap::COL_EVENTO_ID => 0, EventoTableMap::COL_TITULO => 1, EventoTableMap::COL_NOME => 2, EventoTableMap::COL_TIPO => 3, EventoTableMap::COL_ANO => 4, EventoTableMap::COL_MENU => 5, EventoTableMap::COL_ATIVO => 6, EventoTableMap::COL_FINALIZADO => 7, EventoTableMap::COL_SPOILERS => 8, EventoTableMap::COL_TEM_CERTIFICADO => 9, EventoTableMap::COL_PRESIDENTE => 10, EventoTableMap::COL_DATA => 11, EventoTableMap::COL_DATA_INICIO => 12, EventoTableMap::COL_DATA_FIM => 13, EventoTableMap::COL_MANDATO_PRESIDENTE => 14, EventoTableMap::COL_LOCAL => 15, EventoTableMap::COL_EM_ANDAMENTO => 16, EventoTableMap::COL_CARGA_HORARIA => 17, EventoTableMap::COL_TESTE => 18, EventoTableMap::COL_PROGRAMA_ID => 19, ],
+        self::TYPE_FIELDNAME     => ['evento_id' => 0, 'titulo' => 1, 'nome' => 2, 'tipo' => 3, 'ano' => 4, 'menu' => 5, 'ativo' => 6, 'finalizado' => 7, 'spoilers' => 8, 'tem_certificado' => 9, 'presidente' => 10, 'data' => 11, 'data_inicio' => 12, 'data_fim' => 13, 'mandato_presidente' => 14, 'local' => 15, 'em_andamento' => 16, 'carga_horaria' => 17, 'teste' => 18, 'programa_id' => 19, ],
+        self::TYPE_NUM           => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, ]
     ];
 
     /**
@@ -342,6 +347,12 @@ class EventoTableMap extends TableMap
         'COL_CARGA_HORARIA' => 'CARGA_HORARIA',
         'carga_horaria' => 'CARGA_HORARIA',
         'evento.carga_horaria' => 'CARGA_HORARIA',
+        'Teste' => 'TESTE',
+        'Evento.Teste' => 'TESTE',
+        'teste' => 'TESTE',
+        'evento.teste' => 'TESTE',
+        'EventoTableMap::COL_TESTE' => 'TESTE',
+        'COL_TESTE' => 'TESTE',
         'ProgramaId' => 'PROGRAMA_ID',
         'Evento.ProgramaId' => 'PROGRAMA_ID',
         'programaId' => 'PROGRAMA_ID',
@@ -430,6 +441,7 @@ class EventoTableMap extends TableMap
         $this->addColumn('local', 'Local', 'VARCHAR', false, 120, null);
         $this->addColumn('em_andamento', 'EmAndamento', 'BOOLEAN', true, 1, false);
         $this->addColumn('carga_horaria', 'CargaHoraria', 'INTEGER', false, 4, null);
+        $this->addColumn('teste', 'Teste', 'BOOLEAN', true, 1, false);
         $this->addForeignKey('programa_id', 'ProgramaId', 'VARCHAR', 'programa', 'programa_id', true, 16, null);
     }
 
@@ -682,6 +694,7 @@ class EventoTableMap extends TableMap
             $criteria->addSelectColumn(EventoTableMap::COL_LOCAL);
             $criteria->addSelectColumn(EventoTableMap::COL_EM_ANDAMENTO);
             $criteria->addSelectColumn(EventoTableMap::COL_CARGA_HORARIA);
+            $criteria->addSelectColumn(EventoTableMap::COL_TESTE);
             $criteria->addSelectColumn(EventoTableMap::COL_PROGRAMA_ID);
         } else {
             $criteria->addSelectColumn($alias . '.evento_id');
@@ -702,6 +715,7 @@ class EventoTableMap extends TableMap
             $criteria->addSelectColumn($alias . '.local');
             $criteria->addSelectColumn($alias . '.em_andamento');
             $criteria->addSelectColumn($alias . '.carga_horaria');
+            $criteria->addSelectColumn($alias . '.teste');
             $criteria->addSelectColumn($alias . '.programa_id');
         }
     }
@@ -739,6 +753,7 @@ class EventoTableMap extends TableMap
             $criteria->removeSelectColumn(EventoTableMap::COL_LOCAL);
             $criteria->removeSelectColumn(EventoTableMap::COL_EM_ANDAMENTO);
             $criteria->removeSelectColumn(EventoTableMap::COL_CARGA_HORARIA);
+            $criteria->removeSelectColumn(EventoTableMap::COL_TESTE);
             $criteria->removeSelectColumn(EventoTableMap::COL_PROGRAMA_ID);
         } else {
             $criteria->removeSelectColumn($alias . '.evento_id');
@@ -759,6 +774,7 @@ class EventoTableMap extends TableMap
             $criteria->removeSelectColumn($alias . '.local');
             $criteria->removeSelectColumn($alias . '.em_andamento');
             $criteria->removeSelectColumn($alias . '.carga_horaria');
+            $criteria->removeSelectColumn($alias . '.teste');
             $criteria->removeSelectColumn($alias . '.programa_id');
         }
     }

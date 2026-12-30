@@ -47,7 +47,12 @@ final class ExclusaoPessoa
         $id = $pessoas->porCodigo($codigo) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Nenhuma pessoa tem este código.');
         $registros = $pessoas->registros($id);
         $em = Banco::marcas($registros);
-        $logins = $this->banco->coluna("SELECT user_id FROM pessoa WHERE user_id IS NOT NULL AND pessoa_id IN ($em)", $registros);
+        // The login their record points to, and the login of the forum account they connected, which may be newer than the connection.
+        $logins = $this->banco->coluna(
+            "SELECT user_id FROM pessoa WHERE user_id IS NOT NULL AND pessoa_id IN ($em)
+             UNION SELECT u.user_id FROM pessoa p JOIN user u ON u.forum_user_id = p.forum_user_id WHERE p.pessoa_id IN ($em)",
+            [...$registros, ...$registros]
+        );
         $papeis = 0;
         foreach ($logins as $userId) {
             $papeis += count((new GrantRepository($this->banco->con))->activeForUser((int) $userId, $this->relogio->now()));
@@ -56,7 +61,7 @@ final class ExclusaoPessoa
             'codigos' => $this->banco->coluna("SELECT codigo FROM pessoa WHERE pessoa_id IN ($em) ORDER BY pessoa_id", $registros),
             'papeis' => $papeis,
             'tem_login' => $logins !== [],
-            // Nothing connects people to logins yet, so most logins can only be suspected.
+            // Only a suspicion: this is the name the person wrote in a form or a spreadsheet, and nobody checked it.
             'login_de_mesmo_nome' => $this->banco->valor("SELECT 1 FROM pessoa p JOIN user u ON u.username = p.usuario_forum COLLATE utf8mb4_unicode_ci WHERE p.pessoa_id IN ($em) LIMIT 1", $registros) !== null,
             'importacoes' => array_map('intval', $this->banco->coluna(
                 "SELECT importacao_id FROM pessoa WHERE importacao_id IS NOT NULL AND pessoa_id IN ($em)

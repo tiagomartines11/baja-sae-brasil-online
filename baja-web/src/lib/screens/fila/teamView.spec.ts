@@ -14,7 +14,7 @@ const NOW = 1_000_000;
 const own = (number: number, values: Partial<TeamNumber> = {}): TeamNumber => ({ number, status: 'waiting', seen: 1, until_ms: null, ...values });
 const queue = (version: number, waiting: number[]): QueueAnswer => ({
 	queue: {
-		event: { id: '27BR', title: '', finished: false }, id: 1, name: 'ICTS', open: true, opens_at_ms: null, closes_at_ms: null,
+		event: { id: '27BR', title: '', finished: false, test: false }, id: 1, name: 'ICTS', open: true, opens_at_ms: null, closes_at_ms: null,
 		allows_swap: true, allows_multiple: false, calls_while_waiting: true, wait_seconds: 120
 	},
 	version, server_time_ms: NOW, called: null, at_door: [],

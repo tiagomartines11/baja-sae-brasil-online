@@ -34,6 +34,7 @@ $usuario = Authorization::require(Permission::PROVA_CONFIGURE, $criandoProva || 
 // points): no act runs without the form's token, which also refuses a GET
 // link carrying one (Baja\Auth\Csrf).
 if (isset($_REQUEST['act'])) Csrf::enforce();
+EndedEvent::refuse(isset($_REQUEST['act']));
 
 $currentEventId = EventoQuery::getCurrentEvent()->getEventoId();
 
@@ -179,6 +180,7 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
 }
 
 Template::printHeader("Detalhes de Prova", false);
+echo EndedEvent::hideButtons();
 
 
 

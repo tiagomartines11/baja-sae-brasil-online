@@ -536,14 +536,14 @@ for payload in '/\evil.com' '/\/evil.com' "/$(printf '	')/evil.com" "/$(printf '
 done
 
 # 22. Anonymous must never match a user row. The shim represents "no session"
-# as username => '', and findOneByUsername('') is a plain WHERE username = ''.
-# A row with an empty username would therefore authenticate every
+# as the forum account 0 with the name ''. A row with that number or that name
+# must not authenticate every
 # unauthenticated visitor as that row. Create one directly in the DB — bypassing
 # the application guards, which is the point: this asserts the seam holds even
 # when a row exists — then confirm anonymous access is still refused.
 if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' | grep -q '^baja-mysql$'; then
     docker exec baja-mysql mysql -uroot -p"${MYSQL_ROOT_PASSWORD:-devrootpass}" -N -e \
-        "INSERT INTO baja_resultados.user (username, permissions) VALUES ('', '| index | admin |');" 2>/dev/null
+        "INSERT INTO baja_resultados.user (username, permissions, forum_user_id) VALUES ('', '| index | admin |', 0);" 2>/dev/null
 
     body=$(curl -s "$BASE_JUIZ/index.php")
     if echo "$body" | grep -q 'login.php?act=logout'; then

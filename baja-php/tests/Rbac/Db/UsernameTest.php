@@ -3,12 +3,13 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Rbac\Db;
 
-use Baja\Contagem\Access\CounterLinks;
+use Baja\Auth\UserAccounts;
 use Baja\Model\User;
 use Baja\Model\UsernameTaken;
 use Baja\Model\UserQuery;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Prova\Db\Support\JuizPages;
+use Baja\Tests\Support\FakeForum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -40,7 +41,7 @@ final class UsernameTest extends RbacPageTestCase
 
     protected function tearDown(): void
     {
-        CounterLinks::setForumLookup(null);
+        UserAccounts::useForum(null);
         parent::tearDown();
     }
 
@@ -129,14 +130,22 @@ final class UsernameTest extends RbacPageTestCase
         return ['every user' => ['admin_usuarios.php'], "the event's users" => ['admin_users.php']];
     }
 
+    /** The forum of the page's process: what run-juiz-page.php takes. */
+    private function submitWithForum(string $page, array $query, array $fields): array
+    {
+        $this->user('andre');
+        return $this->runPage(['page' => $page, 'username' => 'zzrbac_andre', 'event' => '96BR', 'get' => $query,
+            'post' => $fields + ['_csrf' => self::formToken()], 'forum' => ['zzrbac_andré' => 700001, 'zzrbac_nova' => 700002]]);
+    }
+
     #[DataProvider('pagesThatAddUsers')]
     public function testThePagesThatAddUsersShowTheMessage(string $page): void
     {
-        $refused = $this->submitAs('andre', '96BR', $page, ['act' => 'create'], ['username' => 'zzrbac_andré']);
+        $refused = $this->submitWithForum($page, ['act' => 'create'], ['username' => 'zzrbac_andré']);
         $this->assertSame('', $refused['location']);
         $this->assertStringContainsString('já existe o usuário', $refused['body']);
 
-        $created = $this->submitAs('andre', '96BR', $page, ['act' => 'create'], ['username' => 'zzrbac_nova']);
+        $created = $this->submitWithForum($page, ['act' => 'create'], ['username' => 'zzrbac_nova']);
         $this->assertStringStartsWith('admin_usuario.php?id=', $created['location']);
         $this->assertSame(1, $this->usersNamed('zzrbac\\_nova'));
     }
@@ -144,7 +153,7 @@ final class UsernameTest extends RbacPageTestCase
     /** The app's own page for one queue: tests/Fila/Db/ApiTest.php. */
     public function testThePageOfTheTeamsAccessShowsTheMessage(): void
     {
-        $many = $this->submitAs('andre', '96BR', 'admin_fila_acesso.php', ['act' => 'grant'], [
+        $many = $this->submitWithForum('admin_fila_acesso.php', ['act' => 'grant'], [
             'evento' => '96BR', 'fila' => '1', 'lista' => "zzrbac_andré, 42\nzzrbac_nova, 43",
         ]);
         $this->assertStringContainsString('já existe o usuário', $many['body']);
@@ -154,11 +163,9 @@ final class UsernameTest extends RbacPageTestCase
     /** contagem_contadores.php shows the message of any InvalidArgumentException. */
     public function testAddingALapCounterGivesTheMessageThatPageShows(): void
     {
-        CounterLinks::setForumLookup(fn(string $name) => ['username' => $name]);
-        $user = CounterLinks::findOrCreateUser('zzrbac_andré');
-        $this->assertTrue($user->isNew());
+        UserAccounts::useForum(new FakeForum(['zzrbac_andré' => 700001]));
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('já existe o usuário');
-        $user->save();
+        UserAccounts::forRequest()->rowNamed('zzrbac_andré');
     }
 }

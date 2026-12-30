@@ -63,7 +63,7 @@ final class QueueSettings
         $statement = $this->con->prepare('SELECT f.*, (SELECT COUNT(*) FROM senha s WHERE s.evento_id = f.evento_id AND s.fila_id = f.fila_id) AS senhas FROM fila f WHERE evento_id = ? ORDER BY fila_id');
         $statement->execute([$eventoId]);
         return array_map(static fn(array $row): array => ['id' => (int) $row['fila_id']]
-            + self::describe(Queue::fromRow($row, '', false)) + ['numbers_given' => (int) $row['senhas']], $statement->fetchAll(PDO::FETCH_ASSOC));
+            + self::describe(Queue::fromRow($row, '', false, false)) + ['numbers_given' => (int) $row['senhas']], $statement->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /**
@@ -126,6 +126,7 @@ final class QueueSettings
         try {
             // Two queues created together wait for each other here.
             $this->run('SELECT evento_id FROM evento WHERE evento_id = ? FOR UPDATE', [$eventoId]);
+            QueueChange::holdEventOf($eventoId);
             // Above every id ever used, also by a deleted queue: a team's
             // access code names the queue by its id, and must not open another one.
             $id = 1 + (int) $this->run(
@@ -160,6 +161,7 @@ final class QueueSettings
     public function update(string $eventoId, int $filaId, array $values, string $seen, Actor $actor): void
     {
         QueueChange::run($this->con, $this->clock, $eventoId, $filaId, static function (QueueChange $change) use ($values, $seen, $actor): void {
+            $change->holdEvent();
             if (self::describe($change->queue)['seen'] !== $seen) {
                 throw new Refused(Refused::CHANGED, 'Outra pessoa mudou esta fila enquanto você editava. Confira e salve de novo.');
             }
@@ -194,6 +196,7 @@ final class QueueSettings
         try {
             $lifecycle->deleteFila((int) $actor->userId, $eventoId, $filaId, function () use ($eventoId, $filaId, $actor): void {
                 Queue::lock($this->con, $eventoId, $filaId) ?? throw Refused::noSuchQueue();
+                QueueChange::holdEventOf($eventoId);
                 // A locking read sees numbers given while this waited.
                 if ($this->run('SELECT senha FROM senha WHERE evento_id = ? AND fila_id = ? LIMIT 1 FOR UPDATE', [$eventoId, $filaId])->fetchAll() !== []) {
                     throw new Refused(Refused::HAS_NUMBERS, 'Esta fila já deu senhas e não pode ser apagada. Feche-a.');

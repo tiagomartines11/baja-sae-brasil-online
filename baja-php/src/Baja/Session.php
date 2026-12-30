@@ -29,6 +29,19 @@ class Session
         self::$forApi = true;
     }
 
+    /**
+     * The row of whoever is logged in to the forum, or null.
+     *
+     * By the account's number, never by its name: a forum name can be changed
+     * and then taken by somebody else, who must not receive the roles of the
+     * person before them. No session is the number 0, and is nobody.
+     */
+    private static function userOfForumSession(): ?User
+    {
+        global $user;
+        return UserQuery::create()->findOneByForumAccount((int) ($user->data["user_id"] ?? 0));
+    }
+
     static function initSession() {
         if (self::$forApi) {
             throw new \LogicException('No user in this API request: check $request->caller->user first');
@@ -36,22 +49,7 @@ class Session
         global $user;
         $username = (string) ($user->data["username"] ?? '');
 
-        // Never look a user up by the empty string.
-        //
-        // PhpbbSessionShim represents "no session" as username => ''. If a row
-        // with an empty username ever existed and were looked up here, every
-        // unauthenticated visitor would match it and be silently logged in as
-        // that row, with whatever permissions it carries. findOneByUsername()
-        // answers null for '' too; this does not depend on it.
-        //
-        // Such a row is creatable: Fila::addPermissaoFila and juiz's user admin
-        // both do setUsername($input)->save() without checking for empty. Those
-        // are guarded now, but this is the seam every request crosses, so it is
-        // the one place the invariant has to hold no matter what any writer does
-        // later. Anonymous must never match a row.
-        if ($username !== '') {
-            Session::$_currentUser = UserQuery::create()->findOneByUsername($username);
-        }
+        Session::$_currentUser = self::userOfForumSession();
 
         if (Session::$_currentUser) {
             return;
@@ -76,7 +74,8 @@ class Session
         // No username means no forum session: the login page is the right
         // place to send them, and it is where they were already going.
         //
-        // A username with no row here means the forum knows them and this
+        // A forum account with no row here (or whose row is not tied to it yet:
+        // docs/rbac.md, "Whose row is it") means the forum knows them and this
         // system does not — every new forum member is in that state. Sending
         // them to login made the loop that reads as a broken site: the login
         // succeeds, redirects back, and bounces again, with nothing said at
@@ -113,12 +112,13 @@ class Session
         /** @noinspection PhpUndefinedMethodInspection */
         $result = $auth->login($username, $password, true, 1, 0);
         if ($result['status'] == LOGIN_SUCCESS) {
-            Session::$_currentUser = UserQuery::create()->findOneByUsername($user->data["username"]);
+            Session::$_currentUser = self::userOfForumSession();
             if (Session::$_currentUser) return true;
         }
         return false;
     }
 
+    /** Tests only: as if whoever has the row with this name were logged in. */
     static function setForcedSession($username) {
         Session::$_currentUser = UserQuery::create()->findOneByUsername($username);
     }
@@ -177,12 +177,21 @@ class Session
      */
     public static function getCurrentUserOrNull()
     {
-        global $user;
         if (!Session::$_currentUser && !self::$forApi) {
-            $username = (string) ($user->data["username"] ?? '');
-            if ($username !== '') Session::$_currentUser = UserQuery::create()->findOneByUsername($username);
+            Session::$_currentUser = self::userOfForumSession();
         }
         return Session::$_currentUser;
+    }
+
+    /**
+     * Is this one of the site's developers? They see past the spoilers on the
+     * old results pages ($_DEV_MODE, src/bootstrap.php). By the name of the
+     * row, not the forum's: whoever takes one of these names on the forum has
+     * no row with it.
+     */
+    public static function isDeveloper(): bool
+    {
+        return in_array(strtolower((string) self::getCurrentUserOrNull()?->getUsername()), ['tiago', 'jbresolin'], true);
     }
 
     // Access checks are not here any more. permissionCheck() and

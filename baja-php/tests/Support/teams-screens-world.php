@@ -136,7 +136,7 @@ foreach (array_keys($manages) as $order => $name) {
         $database->exec("DELETE FROM phpbb_baja.$table WHERE user_id = $forumId");
         $database->exec("INSERT INTO phpbb_baja.$table (`" . implode('`, `', $columns) . '`) SELECT ' . implode(', ', $values) . " FROM phpbb_baja.$table WHERE user_id = " . MODEL_FORUM_ID);
     }
-    $database->exec("INSERT INTO user (username, permissions) VALUES ('$name', '')");
+    $database->exec("INSERT INTO user (username, permissions, forum_user_id) VALUES ('$name', '', $forumId)");
     $database->prepare(
         'INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
          SELECT u.user_id, r.role_id, ?, ?, NOW() FROM user u JOIN role r ON r.code = ? WHERE u.username = ?'

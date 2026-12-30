@@ -17,6 +17,10 @@
  * juiz/prova_log.php shows. Exit status 1 when a prova could not be worked
  * out; its mark stays, and the next run tries again.
  *
+ * An event that has ended is left alone: nothing in it changes any more
+ * (docs/evento.md, "Depois do fim"). If somebody opens it again and it still
+ * has a mark, the next run works that prova out.
+ *
  * It also deletes the app's saves of more than 30 days ago from nota_envio
  * (Baja\Notas\SentSaves), without printing anything.
  */

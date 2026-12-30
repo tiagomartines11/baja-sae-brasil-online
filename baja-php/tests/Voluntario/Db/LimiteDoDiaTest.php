@@ -212,6 +212,49 @@ final class LimiteDoDiaTest extends ServicoEmailDbTestCase
         $this->assertSame(EstadoServico::FUNCIONANDO, $this->comoEsta());
     }
 
+    /**
+     * The link that proves an address goes to whatever somebody typed, so we
+     * do not decide how many there are. They have a small share of the day:
+     * 100 of the 1500, or a tenth when the number is low. Here it is 20 a day,
+     * so 2 of them go. The third waits, and holds nobody: Bia's invitation
+     * goes although it is less urgent.
+     */
+    public function testConfirmationsHaveASmallShareOfTheDay(): void
+    {
+        $this->ambiente('VOLUNTARIO_EMAIL_POR_DIA', '20');
+        $this->confirmacoes(3);
+        $this->naFila(Modelos::CONVITE, 'Bia');
+        $this->servico(60);
+        $this->assertSame(['novo1', 'novo2', 'bia'], $this->quem());
+        $this->assertSame([], $this->anotado, 'this is as it should be: no alarm');
+
+        $this->passar(24 * self::HORA);
+        $this->servico(20);
+        $this->assertSame(['novo1', 'novo2', 'bia', 'novo3'], $this->quem());
+    }
+
+    /** Only the part for urgent messages is left. Somebody waits for a link to log in, and it goes. The confirmation of an address waits, although it is also a link. */
+    public function testConfirmationsNeverUseThePartForUrgentMessages(): void
+    {
+        $this->jaSairam(1200, 23);
+        $this->confirmacoes(1);
+        $this->naFila(Modelos::LINK_CONTA, 'Ana');
+        $this->servico(20);
+        $this->assertSame(['ana'], $this->quem());
+
+        $this->passar(self::HORA);
+        $this->servico(20);
+        $this->assertSame(['ana', 'novo1'], $this->quem());
+    }
+
+    /** This many people, each with a new address that waits for its link: novo1, novo2... */
+    private function confirmacoes(int $quantas): void
+    {
+        foreach (range(1, $quantas) as $n) {
+            $this->s->emailsPessoa->pedir($this->pessoa("Pessoa $n"), 'ZZEXEMPLO', "novo$n@exemplo.invalid");
+        }
+    }
+
     /** All 1500 have left: also the urgent ones wait. HR reads it, the monitor hears nothing, and nobody asks the mail server in vain. */
     public function testNothingIsLeftOfToday(): void
     {

@@ -30,7 +30,8 @@
 		nameError,
 		preview,
 		ask,
-		onlive
+		onlive,
+		isLocked = false
 	}: {
 		event: string;
 		kind: Kind;
@@ -51,6 +52,8 @@
 		preview: ConfigPage['preview'];
 		ask: Ask;
 		onlive: (problems: Problem[], about: Checked) => void;
+		/** Only to read. A prova and a resultado then show their text, without the forms that change it. */
+		isLocked?: boolean;
 	} = $props();
 
 	let editor = $state<JsonEditor>();
@@ -75,13 +78,13 @@
 	<div class="fields">
 		<div>
 			<label for="{id}-name">Nome</label>
-			<input id="{id}-name" type="text" maxlength="45" bind:value={name} aria-describedby="{id}-name-error" aria-invalid={nameError !== ''} autocomplete="off" />
+			<input id="{id}-name" type="text" maxlength="45" readonly={isLocked} bind:value={name} aria-describedby="{id}-name-error" aria-invalid={nameError !== ''} autocomplete="off" />
 			<p class="error" id="{id}-name-error">{nameError}</p>
 		</div>
-		{#if kind === 'resultado'}<ProvasRead bind:provas {eventProvas} />{/if}
+		{#if kind === 'resultado'}<ProvasRead bind:provas {eventProvas} {isLocked} />{/if}
 	</div>
 {/if}
-{#if kind === 'prova'}
+{#if kind === 'prova' && !isLocked}
 	<ProvaEditor
 		bind:this={drawn}
 		bind:text
@@ -94,11 +97,11 @@
 		summaryId="{id}-summary"
 		countingPage={code === null ? null : `${oldPages}/contagem.php?p=${code}`}
 	/>
-{:else if kind === 'resultado'}
+{:else if kind === 'resultado' && !isLocked}
 	<ResultadoEditor bind:this={drawn} {event} bind:text bind:provas {eventProvas} {problems} {checked} {note} preview={preview as ResultadoPreview | null} {ask} {onlive} summaryId="{id}-summary" />
 {:else}
 	<div class="work">
-		<div class="text"><JsonEditor bind:this={editor} bind:text problems={problems ?? []} describedBy="{id}-summary" /></div>
+		<div class="text"><JsonEditor bind:this={editor} bind:text {isLocked} problems={problems ?? []} describedBy="{id}-summary" /></div>
 		<div class="found"><Problems {problems} {note} summaryId="{id}-summary" online={goToLine} /></div>
 	</div>
 {/if}

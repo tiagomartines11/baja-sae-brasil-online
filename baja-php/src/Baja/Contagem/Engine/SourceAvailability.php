@@ -69,6 +69,12 @@ final class SourceAvailability
         $this->janelaMs = $janelaMs;
     }
 
+    /** @return int[] every source that counted passes at some moment of the race, or may have */
+    public function passSourceIds(): array
+    {
+        return array_map(fn(Source $source): int => $source->id, $this->passSources);
+    }
+
     /** True for a source that is taking part in the count right now. */
     public function isCountingSource(int $fonteId): bool
     {

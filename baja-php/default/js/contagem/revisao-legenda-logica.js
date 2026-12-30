@@ -63,6 +63,11 @@ export const AMOSTRAS_DA_LEGENDA = [
     entrada: entrada({ qualidade_tempo: 'estimado' }),
   },
   {
+    grupo: 'passagens', marca: 'atrasado', rotulo: 'atrasado',
+    dica: '"atr" no canto: digitado alguns segundos depois de outras duas contagens que já contaram a passagem. Vale como visto por esta fonte; não define o horário nem soma volta.',
+    entrada: entrada({ id: 3, atrasado: true }),
+  },
+  {
     grupo: 'passagens', marca: 'observadora', rotulo: 'observadora', quando: 'observadora',
     dica: 'Verde-azulado em itálico: registro de uma fonte observadora. Só é comparado com a contagem; nunca conta nem dá horário.',
     entrada: entrada({ fora_de_uso: true, motivo_fora_de_uso: 'fonte_observadora', grupo: null }),

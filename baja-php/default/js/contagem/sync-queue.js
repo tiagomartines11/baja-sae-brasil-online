@@ -12,8 +12,9 @@
 // answer is in sync-answer.js.
 
 import { buildSyncRequest, nothingIsWaiting } from './sync-request.js';
-import { applySyncAnswer, META_LAST_SYNC, META_SERVER_INFO, META_ANCHOR } from './sync-answer.js';
+import { applyServerTimes, applySyncAnswer, META_LAST_SYNC, META_SERVER_INFO, META_ANCHOR } from './sync-answer.js';
 import { resolveHeldRecords, resolveRecordsOfEarlierLoads } from './held-records.js';
+import { MOTIVO } from './device-token.js';
 import { refusedRecords, retryUnconfirmed, UnacknowledgedTracker } from './refused-records.js';
 
 export const CONEXAO = {
@@ -23,6 +24,8 @@ export const CONEXAO = {
     REVOGADO: 'revogado',
     // The server refuses uploads from this device's user (403 sem_permissao).
     SEM_PERMISSAO: 'sem_permissao',
+    // The event has ended: the server stores nothing of it (409 evento_finalizado).
+    EVENTO_FINALIZADO: 'evento_finalizado',
 };
 
 export const RESULTADO = {
@@ -31,6 +34,7 @@ export const RESULTADO = {
     REVOGADO: 'revogado',
     OCUPADO: 'ocupado',
     SEM_PERMISSAO: 'sem_permissao',
+    EVENTO_FINALIZADO: 'evento_finalizado',
     // Nothing was sent because this page has nothing it is allowed to say
     // (shift ended, or memory-only storage with nothing waiting).
     SILENCIO: 'silencio',
@@ -40,6 +44,8 @@ export const RESULTADO = {
 const ERRO_TOKEN_INVALIDO = 'token_invalido';
 // 403 with this: the token is fine, but its user may not record here any more.
 const ERRO_SEM_PERMISSAO = 'sem_permissao';
+// 409 with this: nothing of an ended event changes. Nothing was stored.
+const ERRO_EVENTO_FINALIZADO = 'evento_finalizado';
 
 // Upper bound per request, so that a device coming back after an hour offline
 // sends several moderate requests instead of one enormous one.
@@ -52,6 +58,7 @@ const MAX_REQUESTS_PER_FLUSH = 50;
 const META_REVOKED = 'token_revogado';
 const META_SHIFT_ENDED = 'turno_encerrado';
 const META_NO_PERMISSION = 'sem_permissao';
+const META_EVENT_ENDED = 'evento_finalizado';
 
 function nothingDone(resultado) {
     return { resultado, confirmados: 0, carimbados: 0, encerrado: false };
@@ -95,6 +102,9 @@ export class SyncQueue {
         // So does "the server refuses this user": a reload must not open a
         // window in which new records can be typed before the first answer.
         this.semPermissao = store.getMeta(META_NO_PERMISSION, false) === true;
+        // And "the event has ended": who reopens the page with records still
+        // waiting must read why at once, also without a connection.
+        this.eventoFinalizado = store.getMeta(META_EVENT_ENDED, false) === true;
         this.outrosUsuarios = [];
         this.unacknowledged = new UnacknowledgedTracker();
 
@@ -130,6 +140,7 @@ export class SyncQueue {
             outrosUsuarios: this.outrosUsuarios,
             turnoEncerrado: this.turnoEncerrado,
             semPermissao: this.semPermissao,
+            eventoFinalizado: this.eventoFinalizado,
         };
     }
 
@@ -217,7 +228,12 @@ export class SyncQueue {
             const calledSendAtMs = this.clock.monotonicNow();
             try {
                 response = await this.send(request);
-            } catch (networkError) {
+            } catch (sendError) {
+                if (sendError && sendError.motivo === MOTIVO.EVENTO_FINALIZADO) {
+                    // This device has no token it may use, and none is
+                    // issued in an ended event. No times came with it.
+                    return await this.registerEventEnded(null);
+                }
                 return this.registerFailure();
             }
             const answerSeenAtMs = this.clock.monotonicNow();
@@ -241,6 +257,9 @@ export class SyncQueue {
             if (response.status === 403 && body && body.erro === ERRO_SEM_PERMISSAO) {
                 return await this.registerNoPermission();
             }
+            if (response.status === 409 && body && body.erro === ERRO_EVENTO_FINALIZADO) {
+                return await this.registerEventEnded({ body, timing });
+            }
             // Every other answer that is not a proper 200, INCLUDING any
             // other 401 (a proxy or a captive Wi-Fi portal can produce one),
             // is trouble on the way, not a decision about this device.
@@ -256,6 +275,8 @@ export class SyncQueue {
                 // Accepted again: the user was given access back.
                 await this.setNoPermission(false);
             }
+            // The event was reopened, or a correction of it was opened.
+            await this.setEventEnded(false);
             // Only the server's own word counts: a request that carried
             // "encerrando" and got a 200 proves nothing by itself.
             return { resultado: RESULTADO.OK, ...applied, encerrado: body.encerrado === true };
@@ -280,6 +301,34 @@ export class SyncQueue {
     async setNoPermission(refused) {
         await this.store.setMeta(META_NO_PERMISSION, refused);
         this.semPermissao = refused;
+    }
+
+    /**
+     * The event has ended and the server stores nothing of it any more. As
+     * with a refused user, nothing local is touched and the queue goes on
+     * being offered at every heartbeat, so it goes up by itself when the
+     * event is reopened or a correction is opened. Unlike there, recording
+     * stays possible: an event ended by mistake in the middle of a race must
+     * not cost the passes of those minutes.
+     *
+     * @param {?{body: object, timing: object}} answer the server's answer,
+     *        whose times anchor the clock like any other's; null without one
+     */
+    async registerEventEnded(answer) {
+        this.conexao = CONEXAO.EVENTO_FINALIZADO;
+        await this.setEventEnded(true);
+        let carimbados = 0;
+        if (answer !== null) {
+            ({ carimbados } = await applyServerTimes({ store: this.store, clock: this.clock, ...answer }));
+        }
+        return { ...nothingDone(RESULTADO.EVENTO_FINALIZADO), carimbados };
+    }
+
+    async setEventEnded(ended) {
+        if (this.eventoFinalizado !== ended) {
+            await this.store.setMeta(META_EVENT_ENDED, ended);
+            this.eventoFinalizado = ended;
+        }
     }
 
     registerFailure() {

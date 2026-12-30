@@ -4,6 +4,8 @@ namespace Baja\Juiz;
 
 use Baja\Contagem\Review\ManualScoreFields;
 use Baja\Contagem\Service\LockBusy;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Model\EventoQuery;
 use Baja\Model\Input;
 use Baja\Model\InputQuery;
@@ -35,6 +37,11 @@ if (!is_string($_remoteKey) || $_remoteKey === '') {
 if (!$authorized) {
     header('HTTP/1.0 403 Forbidden');
     exit();
+}
+
+// Before anything is written, or a part of the cars could be in and the rest not.
+if (EventLock::isLocked((string) $currentEventId)) {
+    refuseEnded();
 }
 
 $prova = ProvaQuery::create()->filterByEventoId($currentEventId)->findOneByProvaId('END');
@@ -97,7 +104,16 @@ if (array_key_exists("cars", $input)) {
             // Merged, not replaced: the row also holds fields typed by people
             // (DESCLAS), which the spreadsheet does not send.
             $input->setDados(array_merge((array)$input->getDados(), array("VOLTAS"=> intval($carObj["laps"]), "BEST"=> intval($carObj["bestLapTime"]), "LAST"=> intval($carObj["lastPass"]))));
-            try { $input->save(); } catch (PropelException $e) { continue; };
+            try {
+                $input->save();
+            } catch (EventLocked) {
+                refuseEnded();
+            } catch (PropelException $e) {
+                if (EventLocked::in($e) !== null) {
+                    refuseEnded();  // it ended in the middle of this request
+                }
+                continue;
+            }
         }
     }
     $prova->refreshVarsAndPontos();
@@ -105,6 +121,11 @@ if (array_key_exists("cars", $input)) {
 }
 
 die("NO ACTION");
+
+function refuseEnded(): never {
+    header('HTTP/1.0 409 Conflict');
+    die('REFUSED: ' . EventLocked::MESSAGE);
+}
 
 function cors() {
     // Allow from any origin

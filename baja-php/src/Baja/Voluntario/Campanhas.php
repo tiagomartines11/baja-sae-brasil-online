@@ -50,6 +50,7 @@ final class Campanhas
      * so a page may show it without a login.
      *
      * @return list<array{campanha_id: int, codigo: string, nome: string, programa_id: string, abre_em: ?string, fecha_em: ?string, publico: string, publico_rotulo: string, rodadas: list<array{rodada_id: int, codigo: string, nome: string, conclusao: string, inicio: string, fim: string, evento: ?string}>}>
+     *         Without the rounds of a test event, and without a campaign that has no other.
      *         publico: Publico, with its words in publico_rotulo; conclusao: "presenca" (people go there) or "entrega" (reports); evento: the event's name, null until HR links it
      */
     public function abertas(string $programaId): array
@@ -59,14 +60,19 @@ final class Campanhas
             fn(array $c) => self::recebendo($c, $this->relogio->now()) && in_array($programaId, $this->cadastros->programaEAcima((string) $c['programa_id']), true)
         );
         $ids = array_column($abertas, 'campanha_id');
-        $rodadas = [];
+        $rodadas = $soDeTeste = [];
         foreach ($ids === [] ? [] : $this->banco->linhas(
-            "SELECT r.campanha_id, r.rodada_id, r.codigo, r.nome, r.conclusao, r.inicio, r.fim, e.nome AS evento FROM voluntario_rodada r LEFT JOIN evento e USING (evento_id)
+            "SELECT r.campanha_id, r.rodada_id, r.codigo, r.nome, r.conclusao, r.inicio, r.fim, e.nome AS evento, COALESCE(e.teste, 0) AS teste FROM voluntario_rodada r LEFT JOIN evento e USING (evento_id)
              WHERE r.estado = 'aberta' AND r.campanha_id IN (" . Banco::marcas($ids) . ') ORDER BY r.ordem, r.rodada_id',
             $ids
         ) as $r) {
-            $rodadas[$r['campanha_id']][] = array_replace(array_diff_key($r, ['campanha_id' => 0]), ['rodada_id' => (int) $r['rodada_id'], 'evento' => NomeEvento::limpo($r['evento'])]);
+            if ($r['teste']) {
+                $soDeTeste[$r['campanha_id']] = true;
+                continue;
+            }
+            $rodadas[$r['campanha_id']][] = array_replace(array_diff_key($r, ['campanha_id' => 0, 'teste' => 0]), ['rodada_id' => (int) $r['rodada_id'], 'evento' => NomeEvento::limpo($r['evento'])]);
         }
+        $abertas = array_filter($abertas, static fn(array $c): bool => isset($rodadas[$c['campanha_id']]) || !isset($soDeTeste[$c['campanha_id']]));
         return array_values(array_map(static fn(array $c) => ['campanha_id' => (int) $c['campanha_id']] + array_intersect_key($c, array_flip(['codigo', 'nome', 'programa_id', 'abre_em', 'fecha_em', 'publico']))
             + ['publico_rotulo' => Publico::from($c['publico'])->rotulo(), 'rodadas' => $rodadas[$c['campanha_id']] ?? []], $abertas));
     }
@@ -245,6 +251,9 @@ final class Campanhas
         $tentar('programa', fn() => $this->programas->cadastro((string) $c['programa_id']));
         foreach (Modelos::obrigatorios() as $codigo) {
             $tentar('emails', fn() => $this->modelos->id((string) $c['programa_id'], $codigo, $campanhaId));
+        }
+        foreach (Modelos::codigos() as $codigo) {
+            $tentar('emails', fn() => $this->modelos->conferirLinks((string) $c['programa_id'], $codigo, $campanhaId));
         }
         $tentar('programa', fn() => $this->modelos->remetente((string) $c['programa_id']));
         return $faltas;

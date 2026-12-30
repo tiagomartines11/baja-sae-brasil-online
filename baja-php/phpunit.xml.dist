@@ -23,7 +23,9 @@
              RBAC ones (tests/Rbac/Db, BAJAAPP-12), in the group "rbac", and
              the volunteers' (tests/Pessoa/Db and tests/Voluntario/Db,
              BAJAAPP-119), in the group "voluntarios". Those need MySQL
-             only, so CI runs each group on its own.
+             only, so CI runs each group on its own. The lap counting tests
+             also need Redis and the web server, so CI runs them on the full
+             stack (stack.sh contagem-db).
 
   The exact commands are in docs/contagem.md, "Tests". They are not repeated
   here because an XML comment cannot contain two hyphens in a row, which
@@ -112,6 +114,16 @@
         -->
         <testsuite name="push-db">
             <directory>tests/Push/Db</directory>
+        </testsuite>
+        <!--
+          An event after its end, and test events (BAJAAPP-160,
+          docs/evento.md): every way of writing to an ended event is refused
+          and leaves every table as it was, and works while it runs. Writes
+          made-up events, so it needs BAJA_TEST_DB set to 1 and the app's
+          database variables; skipped without them. MySQL and Redis.
+        -->
+        <testsuite name="evento-db">
+            <directory>tests/Evento/Db</directory>
         </testsuite>
         <!--
           The permanent teams (BAJAAPP-13, docs/equipes.md): the rules of the

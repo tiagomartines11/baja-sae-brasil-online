@@ -8,16 +8,20 @@ use PDO;
 use Throwable;
 
 /**
- * The number of the forum account with a username (BAJAAPP-120), for HR's
- * page that connects an account to a person. Read-only.
+ * Forum accounts by their name, and names by their number: for whoever becomes
+ * a user here (UserAccounts), and for HR's page that connects an account to a
+ * person (BAJAAPP-120). Read-only.
  *
  * phpBB keeps each username twice: as it is shown, and "clean", in lower case
  * and without look-alike letters, which is what makes it unique. Here the
  * shown one has to match, upper and lower case aside. It never guesses: for
  * a name typed with other letters it finds nobody.
  */
-final class PhpbbUsernames
+final class PhpbbUsernames implements ForumAccounts
 {
+    /** phpbb_users.user_type of accounts that are people's and in use: normal, and founder. */
+    private const PEOPLE = [0, 3];
+
     public function __construct(private ?PDO $pdo = null)
     {
     }
@@ -25,21 +29,58 @@ final class PhpbbUsernames
     /** @throws Recusado FORUM when the forum's database does not answer */
     public function idOf(string $username): ?int
     {
-        $wanted = mb_strtolower(trim($username));
-        if ($wanted === '') {
-            return null;
+        $rows = $this->named($username);
+        return count($rows) === 1 ? (int) $rows[0]['user_id'] : null;
+    }
+
+    public function accountNamed(string $username): ?ForumAccount
+    {
+        $rows = $this->named($username);
+        return count($rows) === 1 && in_array((int) $rows[0]['user_type'], self::PEOPLE, true)
+            ? new ForumAccount((int) $rows[0]['user_id'], self::shown($rows[0]['username']))
+            : null;
+    }
+
+    public function namesOf(array $numbers): array
+    {
+        if ($numbers === []) {
+            return [];
         }
+        $marks = implode(', ', array_fill(0, count($numbers), '?'));
+        $names = [];
+        foreach ($this->rows("SELECT user_id, username FROM phpbb_users WHERE user_id IN ($marks)", array_values($numbers)) as $row) {
+            $names[(int) $row['user_id']] = self::shown($row['username']);
+        }
+        return $names;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function named(string $username): array
+    {
+        $wanted = mb_strtolower(trim($username));
+        return $wanted === '' ? [] : $this->rows(
+            'SELECT user_id, username, user_type FROM phpbb_users WHERE LOWER(username) = ?',
+            [htmlspecialchars($wanted, ENT_COMPAT, 'UTF-8')], // phpBB stores usernames already escaped for HTML.
+        );
+    }
+
+    private static function shown(mixed $stored): string
+    {
+        return html_entity_decode((string) $stored, ENT_QUOTES, 'UTF-8');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(string $sql, array $values): array
+    {
         try {
-            // phpBB stores usernames already escaped for HTML.
-            $query = $this->pdo()->prepare('SELECT user_id, username FROM phpbb_users WHERE LOWER(username) = ?');
-            $query->execute([htmlspecialchars($wanted, ENT_COMPAT, 'UTF-8')]);
-            $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+            $query = $this->pdo()->prepare($sql);
+            $query->execute($values);
+            return $query->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $e) {
             // Not the original error: it may quote the query's values.
             error_log('PhpbbUsernames: the forum database did not answer (' . $e::class . ')');
             throw new Recusado(Recusado::FORUM, 'Não consegui consultar o fórum agora. Tente de novo em alguns minutos.');
         }
-        return count($rows) === 1 ? (int) $rows[0]['user_id'] : null;
     }
 
     private function pdo(): PDO

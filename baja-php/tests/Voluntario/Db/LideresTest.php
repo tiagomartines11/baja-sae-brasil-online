@@ -128,17 +128,51 @@ final class LideresTest extends SelecaoDbTestCase
         $this->assertSame([false, 'terminou'], $ver());
     }
 
-    /** The username already has a login, from judging before. It is the same account, so that one is used. If it belongs to another person's record, nothing happens. */
+    /** The account already has a login, from judging before, so that one is used, under whatever name. If it belongs to another person's record, nothing happens. */
     public function testALoginThatExists(): void
     {
         $id = $this->user('leo');
-        $leo = $this->comConta('Leo Teste', 'zzrbac_leo');
+        $leo = $this->comConta('Leo Teste', 'zzrbac_leo_novo');
+        $this->contaDoLogin($id, $this->s->pessoas->contaForum($leo));
         $this->assertTrue($this->s->lideres->nomear($this->local('final'), $leo, $this->rh));
         $this->assertSame($id, (int) $this->banco->valor('SELECT user_id FROM pessoa WHERE pessoa_id = ?', [$leo]));
 
-        $outra = $this->comConta('Bia Teste', 'zzrbac_leo');
+        $outra = $this->comConta('Bia Teste', 'zzrbac_bia');
+        $this->contaDoLogin($id, $this->s->pessoas->contaForum($outra));
         $this->recusa(Recusado::CONTA_EM_USO, fn() => $this->s->lideres->nomear($this->local('projeto'), $outra, $this->rh));
         $this->assertSame(1, $this->quantas('voluntario_atividade_lider'));
+    }
+
+    /** Somebody else took the name on the forum. The login of that name stays with the account that made it. */
+    public function testALoginOfTheSameNameAndAnotherAccount(): void
+    {
+        $id = $this->user('leo');
+        $leo = $this->comConta('Leo Novo', 'zzrbac_leo');
+        $this->recusa(Recusado::CONTA_EM_USO, fn() => $this->s->lideres->nomear($this->local('final'), $leo, $this->rh));
+        $this->assertNull($this->banco->valor('SELECT user_id FROM pessoa WHERE pessoa_id = ?', [$leo]));
+        $this->assertSame([], Authorization::services()->authorizer->activeGrants($id));
+        $this->assertSame(0, $this->quantas('voluntario_atividade_lider'));
+    }
+
+    /** A login of no account, from before the numbers. Without roles it becomes theirs. With roles, a person has to check whose it is. */
+    public function testALoginOfNoAccount(): void
+    {
+        $id = $this->user('leo');
+        $this->contaDoLogin($id, null);
+        $leo = $this->comConta('Leo Teste', 'zzrbac_leo');
+        $this->assertTrue($this->s->lideres->nomear($this->local('final'), $leo, $this->rh));
+        $this->assertSame($this->s->pessoas->contaForum($leo), (int) $this->banco->valor('SELECT forum_user_id FROM user WHERE user_id = ?', [$id]));
+
+        $antigo = $this->usuarioCom('bia', 'platform_admin', ScopeNode::platform());
+        $this->contaDoLogin((int) $antigo->getUserId(), null);
+        $bia = $this->comConta('Bia Teste', 'zzrbac_bia');
+        $this->recusa(Recusado::CONTA_EM_USO, fn() => $this->s->lideres->nomear($this->local('projeto'), $bia, $this->rh));
+        $this->assertNull($this->banco->valor('SELECT forum_user_id FROM user WHERE user_id = ?', [$antigo->getUserId()]));
+    }
+
+    private function contaDoLogin(int $userId, ?int $conta): void
+    {
+        $this->banco->executar('UPDATE user SET forum_user_id = ? WHERE user_id = ?', [$conta, $userId]);
     }
 
     /** The access ends by itself with the last day of the round, or as many days later as the server is set to give after an event. */

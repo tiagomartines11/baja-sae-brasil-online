@@ -26,6 +26,8 @@ const JUDGE_AREA = 'http://juiz.baja.local';
 const raceFor = (info: TestInfo, number: 1 | 2 | 3) => (isPhone(info) ? number : number + 3);
 /** The race of an event that has ended. */
 const endedRace = (info: TestInfo) => (isPhone(info) ? 7 : 8);
+/** The race in which the sums of the counters are looked at. */
+const sumsRace = (info: TestInfo) => (isPhone(info) ? 11 : 12);
 /** A race that has only been started: its test types every pass. */
 const startedRace = (info: TestInfo) => (isPhone(info) ? 9 : 10);
 
@@ -91,7 +93,7 @@ const tab = (page: Page, name: string) => page.locator('#abas').getByText(name);
 const decisions = (page: Page) => page.locator('.botoes-decisao');
 /** The car's laps in the table, which is always up to date, also behind another tab. */
 const lapsOf = (page: Page, car: number) =>
-	page.locator(`#tabela-carros tr[data-carro="${car}"] td.voltas`).evaluate((cell) => Number(cell.textContent));
+	page.locator(`#tabela-carros tr[data-carro="${car}"] td.voltas .numero`).evaluate((cell) => Number(cell.textContent));
 /** The number of open flags beside the word "Alertas". */
 const openFlags = (page: Page, info: TestInfo) =>
 	page.locator(isPhone(info) ? '#contagem-aba' : '#contagem-alertas').evaluate((count) => Number(count.textContent?.replace(/\D/g, '')));
@@ -111,6 +113,25 @@ const placeOnScreen = (thing: Locator) =>
 		const { left, top, width, height } = element.getBoundingClientRect();
 		return { left, top, width, height };
 	});
+
+/**
+ * Watches the columns of the car table from now on, frame by frame. The
+ * function it returns says every set of widths there was: one, if no column
+ * moved. (Behind another tab the table has no width, and that is no move.)
+ */
+async function watchColumns(page: Page) {
+	await page.evaluate(() => {
+		const seen = new Set<string>();
+		const look = () => {
+			const widths = [...document.querySelectorAll('#tabela-carros thead th')].map((column) => column.getBoundingClientRect().width.toFixed(1));
+			if (widths.some((width) => width !== '0.0')) seen.add(widths.join(' '));
+			requestAnimationFrame(look);
+		};
+		(window as unknown as { __columns: Set<string> }).__columns = seen;
+		look();
+	});
+	return () => page.evaluate(() => [...(window as unknown as { __columns: Set<string> }).__columns]);
+}
 
 /**
  * Lets `meanwhile` happen and says every place where `thing` was, frame by
@@ -392,12 +413,87 @@ test('the car table while cars pass', async ({ page }, info) => {
 });
 
 /*
+ * What each counter saw of a car is a sum that gives the car's official
+ * passes, and a click on it says which laps are missing. A third counter who
+ * types a pass a few seconds late saw it: no miss, and no flag. The words in
+ * the cells come and go during the race, and no column moves with them.
+ */
+test('the sum of each counter gives the official passes', async ({ page }, info) => {
+	const race = new Race(page, sumsRace(info));
+	await openReview(page, race);
+	if (isPhone(info)) await tab(page, 'Carros').click();
+	const row = (car: number) => page.locator(`#tabela-carros tr[data-carro="${car}"]`);
+	const cell = (car: number, counter: number) => row(car).locator('button.conta').nth(counter - 1);
+	const passesOf = async (car: number) => Number((await row(car).locator('.passagens').textContent())?.match(/^(\d+) passagens = \d+ voltas \+ a passagem zero$/)?.[1]);
+	const flagsBefore = await openFlags(page, info);
+	const columns = await watchColumns(page);
+
+	// Counter 3 misses car 5, and types car 13 six seconds after the others.
+	// The two are more than 20 s apart: closer, the 13 might be that 5 typed
+	// wrong, and the page would ask.
+	const before = { five: await passesOf(5), thirteen: await passesOf(13) };
+	await race.pass([5], [0, 1], 33);
+	await race.pass([13], [0, 1], 10);
+	await race.pass([13], [2], 4);
+	await expect(cell(5, 3)).toHaveText(`${before.five} + 1 perdida = ${before.five + 1}`, { timeout: 20000 });
+	await expect(cell(5, 1)).toHaveText(String(before.five + 1));
+	await expect(cell(13, 3)).toHaveText(String(before.thirteen + 1), { timeout: 20000 });
+	expect(await passesOf(13)).toBe(before.thirteen + 1);
+	expect(await openFlags(page, info), 'the late entry is no flag').toBe(flagsBefore);
+
+	// The click opens the laps and times, does not open the car, and stays
+	// while the race goes on.
+	const detail = page.locator('#conta-aberta');
+	await cell(5, 3).click();
+	await expect(detail).toContainText(new RegExp(`Contagem 3, carro 5: viu ${before.five} de ${before.five + 1} passagens`));
+	// (Any hour: late in a long run of the tests the race is over an hour old.)
+	await expect(detail).toContainText(/1 perdida: volta \d+ \(\d:\d\d:\d\d\)/);
+	await expect(row(5)).not.toHaveClass(/selecionado/);
+	await race.pass([1]);
+	await expect.poll(() => passesOf(1), { timeout: 20000 }).toBeGreaterThan(before.five);
+	await expect(detail).toBeVisible();
+	await cell(5, 3).scrollIntoViewIfNeeded();
+	await picture(page, info, 'soma-aberta');
+	if (isPhone(info)) {
+		await expectNoSidewaysScroll(page);
+		expect(await smallButtons(page, '#tabela-carros tbody')).toEqual([]);
+		// The words are in view although the table is wider than the screen.
+		const text = await placeOnScreen(detail.locator('.conta-texto'));
+		expect(text.left).toBeGreaterThanOrEqual(0);
+		expect(text.left + text.width).toBeLessThanOrEqual(360);
+	}
+	await cell(5, 3).click();
+	await expect(detail).toHaveCount(0);
+
+	// A pass a reviewer adds, that no counter saw, is said on the row.
+	page.on('dialog', (question) => question.accept());
+	await row(7).locator('td.carro').click();
+	const form = page.locator('#painel-detalhe form.acao-manual', { hasText: 'Adicionar passagem' });
+	await form.getByLabel('tempo de prova').fill('0:44:55');
+	await form.getByRole('button', { name: 'Adicionar' }).click();
+	if (isPhone(info)) await tab(page, 'Carros').click();
+	await expect(row(7).locator('.sem-contador')).toHaveText(/^Passagem que nenhum contador viu: adicionada pelo revisor \(volta \d+, 0:44:55\)$/, { timeout: 20000 });
+	await expect(cell(7, 1)).toContainText('+ 1 só do revisor =');
+	await row(7).locator('.sem-contador').scrollIntoViewIfNeeded();
+	await picture(page, info, 'soma-do-revisor');
+
+	// "14" became "13 + 1 perdida = 14", a row opened and closed, and a long
+	// warning came: a column is as wide as before, whatever is in it.
+	expect(await columns(), 'the widths of the columns, every one there was').toHaveLength(1);
+	// And with more words than a race ever puts in a cell, in every column.
+	await row(5).locator('td').evaluateAll((cells) => cells.forEach((cell) => (cell.textContent = '52 + 12 perdidas + 11 aguardando envio '.repeat(3))));
+	await page.evaluate(() => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))));
+	expect(await columns(), 'the widths of the columns with long words').toHaveLength(1);
+});
+
+/*
  * The results of an ended event are official: a published value that differs
- * from the count is shown and not corrected. A decision would change it too,
- * so the reviewer must read that before deciding, also in a phone's two lines.
+ * from the count is shown and not corrected, also in a phone's two lines. No
+ * decision can be taken either, and the page says so.
  */
 test('an ended event says what differs from the count', async ({ page }, info) => {
 	await openReview(page, new Race(page, endedRace(info)));
+	await expect(page.locator('#faixa-evento-terminado')).toContainText('terminou');
 	const inFull = page.locator('#aviso-diferencas');
 	await expect(inFull).toContainText('não corrigido: o evento já terminou');
 	await expect(inFull).toContainText('BEST');
@@ -412,7 +508,7 @@ test('an ended event says what differs from the count', async ({ page }, info) =
 		return;
 	}
 	const notice = page.locator('#recado .recado-texto');
-	await expect(notice).toContainText('qualquer decisão aqui também muda esse valor');
+	await expect(notice).toContainText('Ele não foi corrigido.');
 	expect(await notice.evaluate((text) => text.scrollHeight <= text.clientHeight + 1), 'the whole notice fits').toBe(true);
 	await expectNoSidewaysScroll(page);
 	await picture(page, info, 'evento-terminado');

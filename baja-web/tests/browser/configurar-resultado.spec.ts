@@ -314,3 +314,16 @@ test('somebody who configures one event opens no resultado of another', async ({
 	await expect(page.locator('.notice')).toContainText('Não há nada aqui para você');
 	await expect(text(page)).toHaveCount(0);
 });
+
+/* After the event ends nothing in it changes any more (BAJAAPP-160). 14SU is the invented event that ended. */
+test('in a finished event the resultado is its text, only to read', async ({ page }, info) => {
+	await logIn(page, admin(info));
+	await page.goto('/configurar?evt=14SU&tipo=resultado&id=14SU_A01');
+	await expect(text(page)).toHaveValue(/PTS_A01/);
+	await expect(text(page)).not.toBeEditable();
+	await expect(list(page), 'the forms that change it are not there').toHaveCount(0);
+	await page.getByText('Provas que ele lê: A01').click();
+	await expect(page.getByRole('checkbox', { name: 'A01 · Prova A01' })).toBeChecked();
+	await expect(page.getByRole('checkbox', { name: 'A01 · Prova A01' })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Conferir e salvar' })).toHaveCount(0);
+});

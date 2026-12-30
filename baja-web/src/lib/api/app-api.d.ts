@@ -411,7 +411,7 @@ export interface paths {
         get: operations["getCar"];
         /**
          * Change a car, or its team
-         * @description In a finished event it takes a reason (422 in "fields" without one), unless only the team changes.
+         * @description After the event ends only the team changes: anything else is 409, event_finished.
          */
         put: operations["saveCar"];
         post?: never;
@@ -3602,6 +3602,10 @@ export interface components {
             old_page_url: string;
             /** @description Changes when the fields do. Send it back with each save. */
             form: string;
+            /** @description The event has ended: a save would be 409, event_finished */
+            finished: boolean;
+            /** @description A test event: nothing in it counts */
+            test: boolean;
             fields: components["schemas"]["ScoreField"][];
             /** @description The groups ("pass") of which at least one must be complete to save */
             passes: string[];
@@ -3732,6 +3736,8 @@ export interface components {
             id: string;
             title: string;
             year: number;
+            /** @description A test event: nothing in it counts */
+            test: boolean;
         };
         ConfigItem: {
             id: string;
@@ -3740,8 +3746,10 @@ export interface components {
         ConfigEvent: {
             id: string;
             title: string;
-            /** @description Then every save asks for a reason */
+            /** @description Then nothing can be saved: 409, event_finished */
             finished: boolean;
+            /** @description A test event: nothing in it counts */
+            test: boolean;
         };
         ConfigList: {
             event: components["schemas"]["ConfigEvent"];
@@ -3859,7 +3867,10 @@ export interface components {
             preview?: components["schemas"]["ConfigPreviewAsked"];
             /** @description The one the editor was opened with. Required with save; with check, another one is answered with "conflict" */
             version?: string | null;
-            /** @description With save, in a finished event */
+            /**
+             * @deprecated
+             * @description Older apps send it. Not looked at
+             */
             reason?: string | null;
             /** @description With save: the older version the text came from, for the history */
             restored?: string | null;
@@ -3874,6 +3885,10 @@ export interface components {
             name: string;
             provas: string[];
             text: string;
+            /**
+             * @deprecated
+             * @description Older apps send it. Not looked at
+             */
             reason?: string | null;
             preview?: components["schemas"]["ConfigPreviewAsked"];
             /** @description Its own errors do not stop the copy */
@@ -3884,10 +3899,10 @@ export interface components {
         };
         ConfigAnswer: {
             /**
-             * @description conflict, somebody changed it since it was opened; refused, it has new errors; reason_needed, the event is finished; exists, the id of a new one is taken
+             * @description conflict, somebody changed it since it was opened; refused, it has new errors; exists, the id of a new one is taken
              * @enum {unknown}
              */
-            result: "checked" | "saved" | "unchanged" | "conflict" | "refused" | "reason_needed" | "exists";
+            result: "checked" | "saved" | "unchanged" | "conflict" | "refused" | "exists";
             problems: components["schemas"]["ConfigProblem"][];
             /** @description With check, when asked for, and when nothing is so wrong that it cannot be worked out */
             changes: components["schemas"]["ConfigChanges"] | null;
@@ -4162,6 +4177,8 @@ export interface components {
             event: {
                 id: string;
                 title: string;
+                /** @description A test event: nothing in it counts */
+                test: boolean;
             };
             links: components["schemas"]["EventLinks"];
             copied_from: components["schemas"]["EventLinksCopiedFrom"];
@@ -5998,11 +6015,11 @@ export interface components {
         /** @description Whether the volunteer e-mails of the whole site are being sent */
         EmailService: {
             /**
-             * @description refused: it runs, but the mail server refuses everything. day_limit: as many left in 24 hours as may leave; the others wait, and leave by themselves. only_urgent: that is near, and what is left is for urgent ones (changes of activity, links that somebody waits for)
+             * @description nobody_allowed: this server was not told who may receive e-mails, so it sends none, and they wait. refused: it runs, but the mail server refuses everything. day_limit: as many left in 24 hours as may leave; the others wait, and leave by themselves. only_urgent: that is near, and what is left is for urgent ones (changes of activity, links that somebody waits for)
              * @enum {unknown}
              */
-            state: "working" | "stopped" | "refused" | "day_limit" | "only_urgent";
-            /** @description Null when it works, or when it was never started */
+            state: "working" | "stopped" | "refused" | "day_limit" | "only_urgent" | "nobody_allowed";
+            /** @description Null when it works, when it was never started, and for nobody_allowed */
             since: string | null;
         };
         AllocationMessages: {
@@ -6319,12 +6336,17 @@ export interface components {
                 late: number;
             }[];
         };
-        /** @description answered, unconfirmed and silent together are everybody with a place */
+        /**
+         * @description answered, unconfirmed and silent together are everybody with a place.
+         *     About food (is_for_kitchen), what people answered is only for who has
+         *     voluntario.read_kitchen or voluntario.read_sensitive on the round's program or event.
+         *     For the others unconfirmed and questions are null, and silent is everybody who did not answer here.
+         */
         ItemTotals: {
             name: string;
             answered: number;
             /** @description Said it when they signed up, and did not confirm it here yet. Already counted in the answers */
-            unconfirmed: number;
+            unconfirmed: number | null;
             /** @description Said nothing, in either place */
             silent: number;
             /** @description About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list */
@@ -6342,7 +6364,7 @@ export interface components {
                     label: string;
                     people: number;
                 }[];
-            }[];
+            }[] | null;
         };
         PersonItem: {
             id: number;
@@ -7189,6 +7211,8 @@ export interface components {
                 id: string;
                 title: string;
                 finished: boolean;
+                /** @description A test event: nothing in it counts */
+                test: boolean;
             };
             id: number;
             name: string;
@@ -7550,8 +7574,11 @@ export interface components {
         };
         CarsToAdd: {
             cars: components["schemas"]["NewCar"][];
-            /** @description Why, which a finished event asks for */
-            reason: string | null;
+            /**
+             * @deprecated
+             * @description Older apps send it. Not looked at
+             */
+            reason?: string | null;
         };
         CarSave: {
             name: string | null;
@@ -7568,12 +7595,18 @@ export interface components {
             present: boolean;
             disqualified: boolean;
             version: components["schemas"]["ConfigVersionId"];
-            /** @description Why, which a finished event asks for */
-            reason: string | null;
+            /**
+             * @deprecated
+             * @description Older apps send it. Not looked at
+             */
+            reason?: string | null;
         };
         CarDelete: {
-            /** @description Why, which a finished event asks for */
-            reason: string | null;
+            /**
+             * @deprecated
+             * @description Older apps send it. Not looked at
+             */
+            reason?: string | null;
         };
         /** @description What a new car can start from. The state is the campus's, when the car has a team */
         FilledCar: {
@@ -7609,8 +7642,10 @@ export interface components {
                 id: string;
                 title: string;
                 year: number | null;
-                /** @description A change then asks for a reason */
+                /** @description Then only the team of a car can be changed */
                 finished: boolean;
+                /** @description A test event: nothing in it counts */
+                test: boolean;
             };
             program: components["schemas"]["TeamProgram"];
             /** @description By number */
@@ -7689,6 +7724,8 @@ export interface components {
         NotificationEvent: {
             id: string;
             title: string;
+            /** @description A test event: nothing is sent about it, and nobody can follow it */
+            test: boolean;
         };
         NotificationTeam: {
             number: number;
@@ -7771,7 +7808,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "registration_closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "refused" | "rate_limited" | "internal_error" | "unavailable";
+        ErrorCode: "unknown_parameter" | "invalid_parameter" | "missing_parameter" | "invalid_json" | "not_logged_in" | "forbidden" | "foreign_origin" | "csrf" | "not_found" | "method_not_allowed" | "too_large" | "json_required" | "closed" | "event_finished" | "registration_closed" | "unknown_person" | "account_in_use" | "out_of_date" | "not_possible_now" | "invalid_fields" | "invalid_link" | "refused" | "rate_limited" | "internal_error" | "unavailable";
     };
     responses: {
         /** @description Done. If the person had said that it was wrong, that is answered too */
@@ -9002,6 +9039,8 @@ export interface operations {
                         configurable_events: {
                             id: string;
                             title: string;
+                            /** @description A test event: nothing in it counts */
+                            test: boolean;
                         }[];
                     };
                 };
@@ -9367,6 +9406,8 @@ export interface operations {
                     "application/json": {
                         queues: components["schemas"]["QueueSettings"][];
                         defaults: components["schemas"]["QueueValues"];
+                        /** @description The event has ended: every change is refused with event_finished */
+                        finished: boolean;
                     };
                 };
             };
@@ -10534,7 +10575,7 @@ export interface operations {
                 "application/json": {
                     /** @enum {unknown} */
                     field: "course" | "school";
-                    /** @description With fewer than two letters, nothing is found */
+                    /** @description With fewer than two letters, nothing is found. A longer name may be saved, and is not searched for */
                     text: string;
                 };
             };

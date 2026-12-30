@@ -20,6 +20,8 @@ use Baja\Voluntario\Cadastros;
  */
 final class ListasFormacao
 {
+    /** Letters somebody may type to search. A longer name may be saved, but is not looked for: each search goes through the whole list. */
+    public const MAXIMO = 100;
     private const QUANTAS = 10;
     private const MINIMO = 2;
 
@@ -30,13 +32,13 @@ final class ListasFormacao
     {
     }
 
-    /** @return list<array{codigo: string, nome: string}> the best first; empty for less than two letters */
+    /** @return list<array{codigo: string, nome: string}> the best first; empty for less than two letters, or more than MAXIMO */
     public function cursos(string $programaId, string $digitado): array
     {
         return self::procurar($this->listaDeCursos($programaId), $digitado);
     }
 
-    /** @return list<array{codigo: string, nome: string}> the best first; empty for less than two letters */
+    /** @return list<array{codigo: string, nome: string}> the best first; empty for less than two letters, or more than MAXIMO */
     public function escolas(string $digitado): array
     {
         return self::procurar($this->listaDeEscolas(), $digitado);
@@ -74,7 +76,7 @@ final class ListasFormacao
     {
         if (!isset($this->lidas['escolas'])) {
             $lista = [];
-            foreach ($this->banco->linhas('SELECT q.escola, q.escola_curto, COUNT(*) AS vezes, MAX(e.ano) AS ano FROM equipe q JOIN evento e USING (evento_id) GROUP BY q.escola, q.escola_curto ORDER BY ano DESC, vezes DESC, q.escola') as $e) {
+            foreach ($this->banco->linhas('SELECT q.escola, q.escola_curto, COUNT(*) AS vezes, MAX(e.ano) AS ano FROM equipe q JOIN evento e USING (evento_id) WHERE e.teste = 0 GROUP BY q.escola, q.escola_curto ORDER BY ano DESC, vezes DESC, q.escola') as $e) {
                 $nome = Entrada::linha($e['escola'], 'escola', 1000);
                 $chave = Busca::chave((string) $nome);
                 if (preg_match('/\p{L}{2}/u', $chave) !== 1) {
@@ -94,12 +96,13 @@ final class ListasFormacao
 
     private static function procurar(array $lista, string $digitado): array
     {
-        if (mb_strlen(Busca::chave($digitado)) < self::MINIMO) {
+        if (mb_strlen($digitado) > self::MAXIMO || mb_strlen(Busca::chave($digitado)) < self::MINIMO) {
             return [];
         }
+        $busca = new Busca($digitado);
         $achados = [];
         foreach (array_values($lista) as $lugar => $l) {
-            $distancia = Busca::distancia($digitado, $l['nome'], $l['siglas']);
+            $distancia = $busca->distancia($l['nome'], $l['siglas']);
             if ($distancia !== null) {
                 $achados[] = [[$distancia, -$l['vezes'], $lugar], ['codigo' => $l['codigo'], 'nome' => $l['nome']]];
             }
@@ -110,6 +113,7 @@ final class ListasFormacao
 
     private static function deNome(array $lista, ?string $nome): ?array
     {
-        return $nome === null || !isset($lista[Busca::chave($nome)]) ? null : array_intersect_key($lista[Busca::chave($nome)], ['codigo' => 0, 'nome' => 0]);
+        $achado = $nome === null ? null : $lista[Busca::chave($nome)] ?? null;
+        return $achado === null ? null : array_intersect_key($achado, ['codigo' => 0, 'nome' => 0]);
     }
 }

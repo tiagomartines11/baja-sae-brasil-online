@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace Baja\Contagem\Access;
 
+use Baja\Auth\UserAccounts;
 use Baja\Contagem\Engine\Data\Source;
 use Baja\Contagem\Sync\DeviceTokens;
+use Baja\Evento\EventLock;
 use Baja\Model\Prova;
 use Baja\Model\User;
 use Baja\Model\UserQuery;
@@ -30,8 +32,8 @@ final class PitLoggers
      * Lets a user log the pit lane and the fueling station of the prova.
      * Adding somebody who already may is a no-op.
      *
-     * A user who has never used this system gets a row, but only after the
-     * forum confirms the username exists, exactly as for a counter.
+     * A user who has never used this system gets a row, once the forum says
+     * whose the name is (UserAccounts), exactly as for a counter.
      *
      * @param string $username forum username, as typed by the controller
      * @throws \InvalidArgumentException with a message in Portuguese, fit to show to the controller
@@ -45,7 +47,8 @@ final class PitLoggers
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
-            $user = CounterLinks::findOrCreateUser($username);
+            EventLock::hold((string) $prova->getEventoId());
+            $user = UserAccounts::forRequest()->rowNamed($username, $connection);
             ContagemRoles::give(ContagemRoles::PIT_LOGGER, (string) $prova->getEventoId(), (string) $prova->getProvaId(), $user, $addedBy);
 
             // A user whose pit phone was revoked by "remover" earlier would
@@ -75,6 +78,7 @@ final class PitLoggers
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold((string) $prova->getEventoId());
             $user = UserQuery::create()->findOneByUsername($username);
             if ($user !== null) {
                 $username = (string) $user->getUsername();

@@ -2,6 +2,7 @@
 
 namespace Baja\Premiacao;
 
+use Baja\Evento\TestMark;
 use Baja\Model\Premiacao;
 
 class Renderer
@@ -61,6 +62,7 @@ class Renderer
     </style>
 </head>
 <body>
+    ' . TestMark::band($premiacao->getEvento()) . '
     <div class="document-header">
         <h1>' . self::escape($premiacao->getNome()) . '</h1>
         <div class="document-subtitle">Relatorio de Premiacao</div>

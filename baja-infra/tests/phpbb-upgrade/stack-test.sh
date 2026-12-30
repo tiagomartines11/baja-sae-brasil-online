@@ -422,6 +422,18 @@ part_login() {
     same "$(files_version baja) $(database_version baja)" "$NEW $NEW" "files and database say ${NEW}"
     wait_for "the judge area (it installs its libraries)" app_ready
 
+    # The databases are the old ones, and the judge area is today's. So first
+    # what every release does, and then what gives each user their forum
+    # account: without it nobody has access (docs/rbac.md, "Whose row is it").
+    # As root, because some migrations create triggers.
+    say "bringing the judge area's old database up to today's code"
+    # shellcheck disable=SC2016  # expanded inside the container
+    "${COMPOSE[@]}" exec -T baja-app sh -c './propel migration:migrate --connection="resultados=mysql:host=$PHPBB_DB_HOST;dbname=baja_resultados;user=root;password=devrootpass"' \
+        < /dev/null > "${TMP}/migrate.log" 2>&1 || { cat "${TMP}/migrate.log"; fail "the migrations failed"; }
+    "${COMPOSE[@]}" exec -T baja-app php scripts/vincular-contas.php --apply \
+        < /dev/null > "${TMP}/accounts.log" 2>&1 || { cat "${TMP}/accounts.log"; fail "the users could not be tied to their forum accounts"; }
+    cat "${TMP}/accounts.log"
+
     # These tests exist since BAJAAPP-86 and are run by hand in development.
     # They behave like a browser: log in through the forum, open the judge
     # area, let the session expire, come back through "Lembrar-me", log out.

@@ -107,6 +107,8 @@ the system's own code, so this part runs on staging too.
 8. **The caterer.** `robo-904` has only the role "Lista da cozinha", and only on
    the robots' competition. HR's robots and a volunteer try to open the list,
    and the caterer tries what has people's names in it: all of them must be refused.
+   In "Ver totais", HR's robots must read how many people answered about food, and
+   not what; and the sizes of the shirts all the same.
 9. **During the event.** The robots' event begins on the day of the run, so two
    people change places in the middle of the work.
 
@@ -205,7 +207,8 @@ right; what it cannot find out counts as wrong.
   so it is the other ones that tell staging from production.
 - E-mails, the site's and the forum's, go to Mailpit; Mailpit answers, and
   does not pass them on to another server.
-- `VOLUNTARIO_EMAIL_PERMITIDOS` is filled in and contains `@robos.invalid`.
+- `VOLUNTARIO_EMAIL_PERMITIDOS` contains `@robos.invalid`, and not `*`, which
+  would be everybody.
 
 On staging it also refuses if no sign-up form was ever loaded, because it
 copies the newest one. On the test stack it uses the repository's example.

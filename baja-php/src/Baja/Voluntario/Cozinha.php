@@ -36,7 +36,8 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
  * THREE PERMISSIONS, because one "alergia a camarão" may be enough to know who
  * it is:
  *
- *     totais()   voluntario.read_kitchen, or voluntario.read_sensitive
+ *     totais()   voluntario.read_kitchen, or voluntario.read_sensitive. The totals
+ *                of an item that asks about food are the same (ItensRh::totais)
  *     lista()    voluntario.read_sensitive: it has people's names
  *     nomear()   the same: to name a text is to read it
  *
@@ -95,8 +96,10 @@ final class Cozinha
      */
     public function totais(int $rodadaId, User $leitor): array
     {
-        $r = $this->exigir($rodadaId, $leitor, Permission::VOLUNTARIO_READ_KITCHEN, Permission::VOLUNTARIO_READ_SENSITIVE);
-        $this->registro->feito('cozinha.ver', Quem::usuario($leitor->getUserId()), static fn() => null, static fn() => [['alvo' => "{$r['campanha']}/{$r['codigo']}"]]);
+        $r = AcessoRodada::ler($this->banco, $rodadaId);
+        if ($r === null || !$this->abrirTotais($r, $leitor)) {
+            throw AcessoRodada::recusar();
+        }
         $gente = $this->gente($r);
         $dias = array_values(array_unique([...($r['conclusao'] === 'presenca' ? LinhasDemanda::dias($r) : []), ...array_merge(...array_column($gente, 'dias'))]));
         sort($dias);
@@ -116,6 +119,20 @@ final class Cozinha
     }
 
     /**
+     * Whether this user may read how many people have each restriction in this round. If so, it is written down that they did.
+     *
+     * @param array<string, mixed> $rodada its row, as AcessoRodada gives it
+     */
+    public function abrirTotais(array $rodada, User $leitor): bool
+    {
+        if (!self::pode($rodada, $leitor, Permission::VOLUNTARIO_READ_KITCHEN) && !self::pode($rodada, $leitor, Permission::VOLUNTARIO_READ_SENSITIVE)) {
+            return false;
+        }
+        $this->registro->feito('cozinha.ver', Quem::usuario($leitor->getUserId()), static fn() => null, static fn() => [['alvo' => "{$rodada['campanha']}/{$rodada['codigo']}"]]);
+        return true;
+    }
+
+    /**
      * Who cannot eat what, by name of the person, and where HR gives names to the texts.
      *
      * @param string $finalidade why it is read, up to 120 characters
@@ -128,7 +145,7 @@ final class Cozinha
      */
     public function lista(int $rodadaId, User $leitor, string $finalidade, bool $soSemNome = false): array
     {
-        $r = $this->exigir($rodadaId, $leitor, Permission::VOLUNTARIO_READ_SENSITIVE);
+        $r = $this->exigir($rodadaId, $leitor);
         $gente = $this->gente($r);
         $dados = $this->conhecidos($gente);
         $mostrar = array_values(array_filter($gente, static fn(array $p) => $soSemNome ? $p['sem_nome'] : $p['respondeu']));
@@ -150,7 +167,7 @@ final class Cozinha
      */
     public function nomear(int $rodadaId, int $envioId, int $perguntaId, #[\SensitiveParameter] array $nomes, User $autor): array
     {
-        $r = $this->exigir($rodadaId, $autor, Permission::VOLUNTARIO_READ_SENSITIVE);
+        $r = $this->exigir($rodadaId, $autor);
         $nomes = array_filter(array_map(static fn(mixed $n) => Entrada::linha($n, 'nomes', self::LETRAS), Entrada::lista($nomes, 'nomes', self::NOMES)), static fn(?string $n) => $n !== null);
         return $this->banco->transacao(function () use ($r, $envioId, $perguntaId, $nomes, $autor): array {
             // The person cannot change it while it gets its names.
@@ -292,16 +309,11 @@ final class Cozinha
         return ' ' . mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $texto))); // The space: PHP turns a key like "10" into a number.
     }
 
-    /** @return array<string, mixed> the round; whoever has any of these, on its program or on its event */
-    private function exigir(int $rodadaId, User $quem, Permission ...$permissoes): array
+    /** @return array<string, mixed> the round, for whoever may read people's answers on its program or on its event */
+    private function exigir(int $rodadaId, User $quem): array
     {
-        $r = AcessoRodada::ler($this->banco, $rodadaId) ?? throw AcessoRodada::recusar();
-        foreach ($permissoes as $permissao) {
-            if (self::pode($r, $quem, $permissao)) {
-                return $r;
-            }
-        }
-        throw AcessoRodada::recusar();
+        $r = AcessoRodada::ler($this->banco, $rodadaId);
+        return $r !== null && self::pode($r, $quem, Permission::VOLUNTARIO_READ_SENSITIVE) ? $r : throw AcessoRodada::recusar();
     }
 
     /** On the round's program, or on its event. */

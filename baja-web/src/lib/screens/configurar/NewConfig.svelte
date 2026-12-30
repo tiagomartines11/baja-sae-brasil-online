@@ -3,7 +3,8 @@
 	import { site } from '#site';
 	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/client.ts';
-	import Notice from '#lib/components/Notice.svelte';
+	import EventEnded from '#lib/components/EventEnded.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import {
 		configPath,
@@ -57,7 +58,6 @@
 	let busy = $state(false);
 	let review = $state.raw<ConfigAnswer | null>(null);
 	let saveError = $state('');
-	let reason = $state('');
 	let created = false;
 	let form = $state<ConfigForm>();
 	const uid = $props.id();
@@ -112,7 +112,7 @@
 	// The address said what to copy: "Fazer uma cópia".
 	$effect.pre(() => {
 		const source = from === null ? null : sourceOf(from, kind);
-		if (source === null || copied !== null || sourceEvent !== '') return;
+		if (source === null || copied !== null || sourceEvent !== '' || list.event.finished) return;
 		void chooseEvent(source.event).then(() => chooseSource(source.id));
 	});
 
@@ -123,7 +123,7 @@
 		message = saveError = '';
 		const sent = typed;
 		try {
-			const answer = await session.send<ConfigAnswer>('POST', newPath(list.event.id, kind), { action, id, ...typed, copied_from: copied, ...(action === 'create' ? { reason: reason.trim() || null } : {}) });
+			const answer = await session.send<ConfigAnswer>('POST', newPath(list.event.id, kind), { action, id, ...typed, copied_from: copied });
 			if (answer.page !== null) {
 				created = true;
 				await goto(editAddress(list.event.id, kind, answer.page.id));
@@ -133,10 +133,6 @@
 				review = null;
 				errors = { id: 'Já existe um com este código neste evento.' };
 				message = 'Nada foi criado: o código já existe.';
-				return;
-			}
-			if (answer.result === 'reason_needed') {
-				saveError = 'O evento está finalizado. Diga o motivo.';
 				return;
 			}
 			problems = answer.problems;
@@ -175,53 +171,53 @@
 
 <svelte:head><title>{title} - Configurar - {site.name}</title></svelte:head>
 
-<p class="back"><a href={listAddress(list.event.id)}>← {list.event.title}</a></p>
+<p class="back"><a href={listAddress(list.event.id)}>← {list.event.title}</a> <TestMark event={list.event} /></p>
 <h1>{title}</h1>
 {#if list.event.finished}
-	<Notice kind="warn" title="Este evento está finalizado">Para criar algo nele será preciso dizer o motivo.</Notice>
+	<EventEnded>Para usar algo dele em outro evento, abra o outro e copie de lá.</EventEnded>
+{:else}
+	<div class="fields">
+		<div>
+			<label for="{uid}-event">Copiar do evento</label>
+			<select id="{uid}-event" value={sourceEvent} onchange={(event) => chooseEvent(event.currentTarget.value)}>
+				<option value="">Não copiar: começar em branco</option>
+				{#each list.events as event (event.id)}<option value={event.id}>{event.title}{event.test ? ' (teste)' : ''}</option>{/each}
+			</select>
+		</div>
+		<div>
+			<label for="{uid}-source">{KINDS[kind]} a copiar</label>
+			<select id="{uid}-source" value={sourceId} disabled={sources.length === 0} onchange={(event) => chooseSource(event.currentTarget.value)}>
+				<option value="">Escolha</option>
+				{#each sources as source (source.id)}<option value={source.id}>{source.id} · {source.name}</option>{/each}
+			</select>
+		</div>
+		<p class="message" role="status">{sourceMessage}</p>
+		<div>
+			<label for="{uid}-id">Código{kind === 'resultado' ? `, depois de ${list.event.id}_` : ''}</label>
+			<input
+				id="{uid}-id"
+				type="text"
+				maxlength="3"
+				value={id}
+				oninput={(event) => (id = event.currentTarget.value = event.currentTarget.value.toUpperCase())}
+				autocomplete="off"
+				autocapitalize="characters"
+				aria-describedby="{uid}-id-help"
+				aria-invalid={errors.id !== undefined}
+			/>
+			<p class="help" class:bad={errors.id !== undefined} id="{uid}-id-help">{errors.id ?? '1 a 3 letras ou números. Não muda depois.'}</p>
+		</div>
+	</div>
+
+	<ConfigForm bind:this={form} event={list.event.id} {kind} id={null} preview={null} {ask} {onlive} bind:name bind:provas bind:text eventProvas={list.event_provas} {problems} {checked} {note} nameError={errors.name ?? ''} />
+
+	<div class="save">
+		<button type="button" class="button primary" aria-disabled={busy} onclick={() => send('check')}>{busy && review === null ? 'Conferindo…' : 'Conferir e criar'}</button>
+		<p role="status">{message}</p>
+	</div>
+
+	<ReviewDialog answer={review} {kind} before={null} after={typed} {busy} error={saveError} onsave={() => send('create')} onclose={() => (review = null)} />
 {/if}
-
-<div class="fields">
-	<div>
-		<label for="{uid}-event">Copiar do evento</label>
-		<select id="{uid}-event" value={sourceEvent} onchange={(event) => chooseEvent(event.currentTarget.value)}>
-			<option value="">Não copiar: começar em branco</option>
-			{#each list.events as event (event.id)}<option value={event.id}>{event.title}</option>{/each}
-		</select>
-	</div>
-	<div>
-		<label for="{uid}-source">{KINDS[kind]} a copiar</label>
-		<select id="{uid}-source" value={sourceId} disabled={sources.length === 0} onchange={(event) => chooseSource(event.currentTarget.value)}>
-			<option value="">Escolha</option>
-			{#each sources as source (source.id)}<option value={source.id}>{source.id} · {source.name}</option>{/each}
-		</select>
-	</div>
-	<p class="message" role="status">{sourceMessage}</p>
-	<div>
-		<label for="{uid}-id">Código{kind === 'resultado' ? `, depois de ${list.event.id}_` : ''}</label>
-		<input
-			id="{uid}-id"
-			type="text"
-			maxlength="3"
-			value={id}
-			oninput={(event) => (id = event.currentTarget.value = event.currentTarget.value.toUpperCase())}
-			autocomplete="off"
-			autocapitalize="characters"
-			aria-describedby="{uid}-id-help"
-			aria-invalid={errors.id !== undefined}
-		/>
-		<p class="help" class:bad={errors.id !== undefined} id="{uid}-id-help">{errors.id ?? '1 a 3 letras ou números. Não muda depois.'}</p>
-	</div>
-</div>
-
-<ConfigForm bind:this={form} event={list.event.id} {kind} id={null} preview={null} {ask} {onlive} bind:name bind:provas bind:text eventProvas={list.event_provas} {problems} {checked} {note} nameError={errors.name ?? ''} />
-
-<div class="save">
-	<button type="button" class="button primary" aria-disabled={busy} onclick={() => send('check')}>{busy && review === null ? 'Conferindo…' : 'Conferir e criar'}</button>
-	<p role="status">{message}</p>
-</div>
-
-<ReviewDialog answer={review} {kind} before={null} after={typed} finished={list.event.finished} bind:reason {busy} error={saveError} onsave={() => send('create')} onclose={() => (review = null)} />
 
 <style>
 	.back a {

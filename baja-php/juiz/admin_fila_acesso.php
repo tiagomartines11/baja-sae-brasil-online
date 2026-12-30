@@ -1,6 +1,7 @@
 <?php
 namespace Baja\Juiz;
 
+use Baja\Auth\AccountRefused;
 use Baja\Auth\Csrf;
 use Baja\Fila\Fila;
 use Baja\Model\EventoQuery;
@@ -43,7 +44,7 @@ foreach ($eventos as $ev) {
     $evId = $ev->getEventoId();
     $filas = [];
     foreach ($filasByEvent[$evId] ?? [] as $f) $filas[] = ['id' => (string)$f->getFilaId(), 'nome' => $f->getNome()];
-    $eventsData[$evId] = ['nome' => $ev->getNome(), 'filas' => $filas];
+    $eventsData[$evId] = ['nome' => $ev->getNome() . \Baja\Evento\TestMark::suffix($ev), 'filas' => $filas];
 }
 
 /**
@@ -91,8 +92,8 @@ if (@$_REQUEST['act'] == 'grant') {
                 }
                 try {
                     $ok = Fila::addPermissaoFila($ev, $fid, $team, $parsed['user']);
-                } catch (UsernameTaken $nomeEmUso) {
-                    $results[] = ['user' => $parsed['user'], 'team' => $team, 'status' => 'erro: ' . $nomeEmUso->getMessage()];
+                } catch (AccountRefused|UsernameTaken $recusado) {
+                    $results[] = ['user' => $parsed['user'], 'team' => $team, 'status' => 'erro: ' . $recusado->getMessage()];
                     continue;
                 }
                 $results[] = [

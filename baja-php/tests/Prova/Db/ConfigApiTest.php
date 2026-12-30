@@ -228,19 +228,29 @@ final class ConfigApiTest extends ConfigWorldTestCase
 
     // --- A finished event --------------------------------------------------------------
 
-    public function testAFinishedEventAsksWhyForEachSave(): void
+    /** All of it can be read and checked. Nothing is stored, also for an older app, which sends why. */
+    public function testAFinishedEventIsReadAndNotChanged(): void
     {
         $this->finishTheEvent();
         $page = $this->open('resultado', 'GER');
         $this->assertTrue($page['event']['finished']);
+        $this->assertSame('checked', $this->press('check', $page, ['name' => 'Resultado final'])['result']);
 
-        $this->assertSame('reason_needed', $this->press('save', $page, ['name' => 'Resultado final'])['result']);
-        $this->assertSame('reason_needed', $this->press('save', $page, ['name' => 'Resultado final', 'reason' => '   '])['result']);
-        $saved = $this->press('save', $page, ['name' => 'Resultado final', 'reason' => 'O nome estava errado 🙂']);
-
-        $this->assertSame('saved', $saved['result']);
-        $this->assertSame('O nome estava errado 🙂', $saved['page']['history'][0]['reason']);
-        $this->assertSame('reason_needed', $this->press('save', $saved['page'], ['name' => 'Outra vez'])['result'], 'the reason was for that save only');
+        $sent = ['name' => 'Resultado final', 'provas' => $page['provas'], 'text' => $page['text']];
+        $address = self::address('resultado', 'GER');
+        $new = '/api/app/config/resultado/new?evt=' . self::EVENT;
+        foreach ([
+            [$address, $sent + ['action' => 'save', 'version' => $page['version']]],
+            [$address, $sent + ['action' => 'save', 'version' => $page['version'], 'reason' => 'O nome estava errado']],
+            [$address, $sent + ['action' => 'keep_backup', 'backup' => 'Meu']],
+            [$new, $sent + ['action' => 'create', 'id' => 'NEW']],
+            [$new, $sent + ['action' => 'create', 'id' => 'NEW', 'reason' => 'Faltou']],
+        ] as [$path, $body]) {
+            $answer = $this->call('POST', $path, $body, $this->admin);
+            $this->assertSame([409, 'event_finished'], [$answer->status, $answer->body['code']]);
+            $this->assertStringContainsString('Este evento terminou', $answer->body['error']);
+        }
+        $this->assertSame($page, $this->open('resultado', 'GER'));
     }
 
     // --- Backups ------------------------------------------------------------------------

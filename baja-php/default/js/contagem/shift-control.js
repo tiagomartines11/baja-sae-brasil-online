@@ -20,6 +20,7 @@ export const TURNO = {
     SEM_CONEXAO: 'sem_conexao',   // the goodbye could not be delivered
     SEM_CONFIRMACAO: 'sem_confirmacao', // delivered, but the server did not say it closed the device
     BLOQUEADO: 'bloqueado',       // this device's token was revoked
+    EVENTO_PENDENTE: 'evento_pendente', // the event has ended with entries still waiting here
 };
 
 // The heartbeat may be in the middle of a request when the button is tapped.
@@ -43,7 +44,7 @@ export async function endShift(queue) {
             return TURNO.BLOQUEADO;
         }
         if (queue.store.pendingCount() > 0) {
-            return TURNO.PENDENTE;
+            return queue.conexao === CONEXAO.EVENTO_FINALIZADO ? TURNO.EVENTO_PENDENTE : TURNO.PENDENTE;
         }
         if (!nothingIsWaiting(queue.store)) {
             // Something is on its way to the disk this very instant; it
@@ -56,6 +57,15 @@ export async function endShift(queue) {
         }
         if (outcome.resultado === RESULTADO.REVOGADO) {
             return TURNO.BLOQUEADO;
+        }
+        if (outcome.resultado === RESULTADO.EVENTO_FINALIZADO) {
+            // The server takes no goodbye for an ended event, and waits for
+            // nobody there. With nothing left to send, this phone may stop.
+            if (!nothingIsWaiting(queue.store)) {
+                continue;
+            }
+            await queue.setShiftEnded(true);
+            return TURNO.ENCERRADO;
         }
         if (outcome.resultado !== RESULTADO.OK) {
             return TURNO.SEM_CONEXAO;
@@ -79,7 +89,7 @@ export async function endShift(queue) {
         // counting again; then the goodbye is said anew.
     }
     if (!nothingIsWaiting(queue.store)) {
-        return TURNO.PENDENTE;
+        return queue.conexao === CONEXAO.EVENTO_FINALIZADO ? TURNO.EVENTO_PENDENTE : TURNO.PENDENTE;
     }
     return answeredWithoutClosing ? TURNO.SEM_CONFIRMACAO : TURNO.SEM_CONEXAO;
 }

@@ -37,6 +37,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildEventoQuery orderByLocal($order = Criteria::ASC) Order by the local column
  * @method     ChildEventoQuery orderByEmAndamento($order = Criteria::ASC) Order by the em_andamento column
  * @method     ChildEventoQuery orderByCargaHoraria($order = Criteria::ASC) Order by the carga_horaria column
+ * @method     ChildEventoQuery orderByTeste($order = Criteria::ASC) Order by the teste column
  * @method     ChildEventoQuery orderByProgramaId($order = Criteria::ASC) Order by the programa_id column
  *
  * @method     ChildEventoQuery groupByEventoId() Group by the evento_id column
@@ -57,6 +58,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildEventoQuery groupByLocal() Group by the local column
  * @method     ChildEventoQuery groupByEmAndamento() Group by the em_andamento column
  * @method     ChildEventoQuery groupByCargaHoraria() Group by the carga_horaria column
+ * @method     ChildEventoQuery groupByTeste() Group by the teste column
  * @method     ChildEventoQuery groupByProgramaId() Group by the programa_id column
  *
  * @method     ChildEventoQuery leftJoin($relation) Adds a LEFT JOIN clause to the query
@@ -180,6 +182,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildEvento|null findOneByLocal(string $local) Return the first ChildEvento filtered by the local column
  * @method     ChildEvento|null findOneByEmAndamento(boolean $em_andamento) Return the first ChildEvento filtered by the em_andamento column
  * @method     ChildEvento|null findOneByCargaHoraria(int $carga_horaria) Return the first ChildEvento filtered by the carga_horaria column
+ * @method     ChildEvento|null findOneByTeste(boolean $teste) Return the first ChildEvento filtered by the teste column
  * @method     ChildEvento|null findOneByProgramaId(string $programa_id) Return the first ChildEvento filtered by the programa_id column
  *
  * @method     ChildEvento requirePk($key, ?ConnectionInterface $con = null) Return the ChildEvento by primary key and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
@@ -203,6 +206,7 @@ use Propel\Runtime\Exception\PropelException;
  * @method     ChildEvento requireOneByLocal(string $local) Return the first ChildEvento filtered by the local column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildEvento requireOneByEmAndamento(boolean $em_andamento) Return the first ChildEvento filtered by the em_andamento column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildEvento requireOneByCargaHoraria(int $carga_horaria) Return the first ChildEvento filtered by the carga_horaria column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
+ * @method     ChildEvento requireOneByTeste(boolean $teste) Return the first ChildEvento filtered by the teste column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  * @method     ChildEvento requireOneByProgramaId(string $programa_id) Return the first ChildEvento filtered by the programa_id column and throws \Propel\Runtime\Exception\EntityNotFoundException when not found
  *
  * @method     ChildEvento[]|Collection find(?ConnectionInterface $con = null) Return ChildEvento objects based on current ModelCriteria
@@ -244,6 +248,8 @@ use Propel\Runtime\Exception\PropelException;
  * @psalm-method Collection&\Traversable<ChildEvento> findByEmAndamento(boolean|array<boolean> $em_andamento) Return ChildEvento objects filtered by the em_andamento column
  * @method     ChildEvento[]|Collection findByCargaHoraria(int|array<int> $carga_horaria) Return ChildEvento objects filtered by the carga_horaria column
  * @psalm-method Collection&\Traversable<ChildEvento> findByCargaHoraria(int|array<int> $carga_horaria) Return ChildEvento objects filtered by the carga_horaria column
+ * @method     ChildEvento[]|Collection findByTeste(boolean|array<boolean> $teste) Return ChildEvento objects filtered by the teste column
+ * @psalm-method Collection&\Traversable<ChildEvento> findByTeste(boolean|array<boolean> $teste) Return ChildEvento objects filtered by the teste column
  * @method     ChildEvento[]|Collection findByProgramaId(string|array<string> $programa_id) Return ChildEvento objects filtered by the programa_id column
  * @psalm-method Collection&\Traversable<ChildEvento> findByProgramaId(string|array<string> $programa_id) Return ChildEvento objects filtered by the programa_id column
  *
@@ -345,7 +351,7 @@ abstract class EventoQuery extends ModelCriteria
      */
     protected function findPkSimple($key, ConnectionInterface $con)
     {
-        $sql = 'SELECT evento_id, titulo, nome, tipo, ano, menu, ativo, finalizado, spoilers, tem_certificado, presidente, data, data_inicio, data_fim, mandato_presidente, local, em_andamento, carga_horaria, programa_id FROM evento WHERE evento_id = :p0';
+        $sql = 'SELECT evento_id, titulo, nome, tipo, ano, menu, ativo, finalizado, spoilers, tem_certificado, presidente, data, data_inicio, data_fim, mandato_presidente, local, em_andamento, carga_horaria, teste, programa_id FROM evento WHERE evento_id = :p0';
         try {
             $stmt = $con->prepare($sql);
             $stmt->bindValue(':p0', $key, PDO::PARAM_STR);
@@ -1015,6 +1021,35 @@ abstract class EventoQuery extends ModelCriteria
         }
 
         $this->addUsingAlias(EventoTableMap::COL_CARGA_HORARIA, $cargaHoraria, $comparison);
+
+        return $this;
+    }
+
+    /**
+     * Filter the query on the teste column
+     *
+     * Example usage:
+     * <code>
+     * $query->filterByTeste(true); // WHERE teste = true
+     * $query->filterByTeste('yes'); // WHERE teste = true
+     * </code>
+     *
+     * @param bool|string $teste The value to use as filter.
+     *              Non-boolean arguments are converted using the following rules:
+     *                * 1, '1', 'true',  'on',  and 'yes' are converted to boolean true
+     *                * 0, '0', 'false', 'off', and 'no'  are converted to boolean false
+     *              Check on string values is case insensitive (so 'FaLsE' is seen as 'false').
+     * @param string|null $comparison Operator to use for the column comparison, defaults to Criteria::EQUAL
+     *
+     * @return $this The current query, for fluid interface
+     */
+    public function filterByTeste($teste = null, ?string $comparison = null)
+    {
+        if (is_string($teste)) {
+            $teste = in_array(strtolower($teste), array('false', 'off', '-', 'no', 'n', '0', ''), true) ? false : true;
+        }
+
+        $this->addUsingAlias(EventoTableMap::COL_TESTE, $teste, $comparison);
 
         return $this;
     }

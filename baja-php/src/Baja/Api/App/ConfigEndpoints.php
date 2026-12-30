@@ -20,6 +20,7 @@ use Baja\Configuracao\SaveResult;
 use Baja\Configuracao\StoredConfig;
 use Baja\Configuracao\WhatChanges;
 use Baja\Contagem\Service\LockBusy;
+use Baja\Evento\EventLock;
 use Baja\Model\EventoQuery;
 use Baja\Model\ProvaQuery;
 use Baja\Model\ResultadoQuery;
@@ -39,7 +40,9 @@ use Baja\Rbac\Scope\ScopeNode;
  *
  * The rules are in Baja\Configuracao; here is only the translation from JSON
  * and back. A save that is refused is a normal answer (200, "result"), as in
- * SaveScoreEndpoint. The permissions are those of the old pages.
+ * SaveScoreEndpoint. After the event ends everything can be read and checked,
+ * and nothing changed (409 event_finished). The permissions are those of the
+ * old pages.
  */
 final class ConfigEndpoints
 {
@@ -195,6 +198,7 @@ final class ConfigEndpoints
     {
         $stored = self::stored($kind, $request);
         $body = self::checked($request->body, ['check', 'save', ...($kind === ConfigKind::Menu ? [] : ['keep_backup', 'remove_backup'])]);
+        self::refuseIfEnded($request, $body);
         $draft = self::typed($kind, $request->query['evt'], $stored->config->id, $body, $stored->config->name);
         if ($body['action'] === 'check') {
             // Said now rather than after the admin has read what would change.
@@ -208,7 +212,7 @@ final class ConfigEndpoints
         if ($body['version'] === null) {
             throw ApiError::invalidFields(['version' => 'Valor inválido.']);
         }
-        $result = self::unlessBusy(fn(): SaveResult => self::saver($request, $body)->save($draft, $body['version'], $body['restored']));
+        $result = self::unlessBusy(fn(): SaveResult => self::saver($request)->save($draft, $body['version'], $body['restored']));
         return self::result($result, $request);
     }
 
@@ -216,6 +220,7 @@ final class ConfigEndpoints
     private static function create(ConfigKind $kind, Request $request): array
     {
         $body = self::checked($request->body, ['check', 'create']);
+        self::refuseIfEnded($request, $body);
         $eventId = $request->query['evt'];
         // The editor checks while somebody types, also before the code was chosen.
         $isUnnamed = $body['action'] === 'check' && $body['id'] === null;
@@ -231,7 +236,7 @@ final class ConfigEndpoints
         if ($body['action'] === 'check') {
             return self::check($draft, $source?->config, $body, $request);
         }
-        return self::result(self::saver($request, $body)->create($draft, $source), $request);
+        return self::result(self::saver($request)->create($draft, $source), $request);
     }
 
     /** What is being copied, from this event or another where the person may configure it. */
@@ -327,9 +332,20 @@ final class ConfigEndpoints
         return self::answer(SaveResult::SAVED, [], $request, ConfigStore::read($config->kind, $config->eventId, $config->id));
     }
 
-    private static function saver(Request $request, array $body): ConfigSaver
+    private static function saver(Request $request): ConfigSaver
     {
-        return new ConfigSaver((string) $request->caller()->user->getUsername(), $body['reason']);
+        return new ConfigSaver((string) $request->caller()->user->getUsername());
+    }
+
+    /**
+     * Before anything else is looked at: what is wrong with the text doesn't
+     * matter any more. ConfigSaver asks again when it stores.
+     */
+    private static function refuseIfEnded(Request $request, array $body): void
+    {
+        if ($body['action'] !== 'check' && EventLock::isLocked($request->query['evt'])) {
+            throw ApiError::eventFinished();
+        }
     }
 
     private static function unlessBusy(callable $save): SaveResult
@@ -401,7 +417,9 @@ final class ConfigEndpoints
      */
     private static function checked(array $body, array $actions): array
     {
-        $body += ['id' => null, 'name' => '', 'provas' => [], 'text' => '', 'version' => null, 'changes' => false, 'reason' => null, 'restored' => null, 'backup' => null, 'copied_from' => null, 'preview' => null];
+        // Older apps send why they change a finished event. It is not asked any more.
+        unset($body['reason']);
+        $body += ['id' => null, 'name' => '', 'provas' => [], 'text' => '', 'version' => null, 'changes' => false, 'restored' => null, 'backup' => null, 'copied_from' => null, 'preview' => null];
         $isText = static fn(mixed $value, int $most): bool => is_string($value) && mb_check_encoding($value, 'UTF-8') && mb_strlen($value) <= $most;
         $right = [
             'action' => in_array($body['action'] ?? null, $actions, true),
@@ -412,7 +430,6 @@ final class ConfigEndpoints
             'text' => is_string($body['text']) && strlen($body['text']) <= self::MOST_BYTES,
             'version' => $body['version'] === null || (is_string($body['version']) && preg_match('/^[0-9a-f]{16}$/D', $body['version']) === 1),
             'changes' => is_bool($body['changes']),
-            'reason' => $body['reason'] === null || $isText($body['reason'], 500),
             'restored' => $body['restored'] === null || $isText($body['restored'], Backups::LONGEST_NAME),
             'backup' => $body['backup'] === null || $isText($body['backup'], 200),
             'copied_from' => $body['copied_from'] === null || is_array($body['copied_from']),
@@ -422,7 +439,6 @@ final class ConfigEndpoints
         if ($wrong !== []) {
             throw ApiError::invalidFields(array_map(static fn(): string => 'Valor inválido.', $wrong));
         }
-        $body['reason'] = trim((string) $body['reason']) === '' ? null : trim($body['reason']);
         return $body;
     }
 
@@ -462,7 +478,7 @@ final class ConfigEndpoints
     private static function event(string $eventId): array
     {
         $event = EventoQuery::create()->findPk($eventId);
-        return ['id' => $eventId, 'title' => (string) $event->getTitulo(), 'finished' => ConfigSaver::isFinished($eventId)];
+        return ['id' => $eventId, 'title' => (string) $event->getTitulo(), 'finished' => EventLock::isLocked($eventId), 'test' => $event->isTeste()];
     }
 
     /** @return list<array{id: string, name: string}> */

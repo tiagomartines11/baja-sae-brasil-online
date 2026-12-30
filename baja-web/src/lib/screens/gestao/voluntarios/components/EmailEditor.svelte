@@ -23,10 +23,12 @@
 	const write = (change: Partial<Written>) => (typed = { ...now, ...change });
 	function insert(field: string) {
 		const [from, to] = [body?.selectionStart ?? now.body.length, body?.selectionEnd ?? now.body.length];
-		write({ body: inserted(now.body, field, from, to) });
+		const text = inserted(now.body, field, from, to);
+		const end = text.indexOf(`{${field}}`, from) + field.length + 2;
+		write({ body: text });
 		requestAnimationFrame(() => {
 			body?.focus();
-			body?.setSelectionRange(from + field.length + 2, from + field.length + 2);
+			body?.setSelectionRange(end, end);
 		});
 	}
 

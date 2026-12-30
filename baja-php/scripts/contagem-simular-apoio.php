@@ -43,8 +43,6 @@ use Baja\Contagem\Service\ContagemService;
 use Baja\Contagem\Sync\DeviceTokens;
 use Baja\Model\ContagemFonteQuery;
 use Baja\Model\ProvaQuery;
-use Baja\Model\User;
-use Baja\Model\UserQuery;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -58,7 +56,8 @@ foreach (['Pos', 'EquipeNum', 'Equipe'] as $constant) {
     defined($constant) || define($constant, $constant);
 }
 
-const SIMULATION_USER = 'simulacao';
+/** The administrator of the dev seed: the simulated phones upload as this user. */
+const SIMULATION_USER = 'superadmin';
 const DEVICE_LABEL = 'Simulação (Node)';
 
 function refuse(string $message): void
@@ -181,24 +180,11 @@ if ($withSensor) {
     ];
 }
 
-// The upload endpoint checks, on every upload of stops, that the pit
-// phone's user still holds contagem.pit_log on the prova. The simulated pit
-// phone's user gets the pit_logger role there (dev stacks only, see the
-// checks above), written straight to the tables like the migration's
-// grants (granted_by NULL), with its audit row.
-$simulationUser = UserQuery::create()->findOneByUsername(SIMULATION_USER) ?? (new User())->setUsername(SIMULATION_USER);
-if ($simulationUser->isNew()) {
-    $simulationUser->save();
-}
+// The upload endpoint checks, on every upload of stops, that the pit phone's
+// user still holds contagem.pit_log on the prova.
 $pitNode = ScopeNode::prova((string) $prova->getEventoId(), (string) $prova->getProvaId());
-if (!Authorization::can($simulationUser, Permission::CONTAGEM_PIT_LOG, $pitNode)) {
-    $con = Propel::getWriteConnection('resultados');
-    $con->prepare("INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_by, granted_at, valid_until)
-                   SELECT ?, role_id, 'prova', ?, NULL, NOW(), NULL FROM role WHERE code = 'pit_logger'")
-        ->execute([(int) $simulationUser->getUserId(), $pitNode->id]);
-    $con->prepare("INSERT INTO role_audit (occurred_at, actor_user_id, action, grant_id, role_id, target_user_id, scope_type, scope_id, details)
-                   SELECT NOW(), NULL, 'grant', LAST_INSERT_ID(), role_id, ?, 'prova', ?, JSON_OBJECT('role', 'pit_logger', 'source', 'scripts/contagem-simular-apoio.php') FROM role WHERE code = 'pit_logger'")
-        ->execute([(int) $simulationUser->getUserId(), $pitNode->id]);
+if (!Authorization::usernameCan(SIMULATION_USER, Permission::CONTAGEM_PIT_LOG, $pitNode)) {
+    refuse('The user "' . SIMULATION_USER . '" of the dev seed is missing, or may not log the pit lane of this prova.');
 }
 
 echo json_encode([

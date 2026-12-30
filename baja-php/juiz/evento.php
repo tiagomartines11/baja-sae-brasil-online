@@ -4,6 +4,10 @@ namespace Baja\Juiz;
 use Baja\Auth\Csrf;
 use Baja\Equipes\TopProgram;
 use Baja\Evento\EventCode;
+use Baja\Evento\EventDeletion;
+use Baja\Evento\EventEnding;
+use Baja\Evento\NotATestEvent;
+use Baja\Evento\TestMark;
 use Baja\Model\EventoQuery;
 use Baja\Model\Evento;
 use Baja\Model\ProgramaQuery;
@@ -89,6 +93,13 @@ $confirmarMudanca = null;
 // would open that event. Nothing is saved.
 $erroCodigo = false;
 
+// Set when an event that ended was not saved, or one could not be ended
+// (BAJAAPP-160): the reason. Nothing is saved.
+$erroFim = null;
+
+// "Evento de teste": chosen here for a new event, and never changed after.
+$pediuTeste = ($_POST['teste'] ?? null) === '1';
+
 // The event's first and last day (BAJAAPP-12). Optional, but a date that is
 // not a real day, or a last day before the first, saves nothing and shows
 // the form again with this message.
@@ -108,11 +119,12 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             $evento = new Evento();
             
             $evento->setEventoId($_POST['evento_id']);
+            $evento->setTeste($pediuTeste);
             $evento->setTitulo($_POST['titulo']);
             $evento->setNome($_POST['nome']);
             $evento->setTipo($_POST['programa']);
             $evento->setAno($_POST['ano']);
-            $evento->setCargaHoraria($_POST['carga_horaria']);
+            $evento->setCargaHoraria($_POST['carga_horaria'] ?: null);
 
             if (isset($_POST['ativo']) && $_POST['ativo']=='1') {
                 $evento->setAtivo(true);
@@ -197,12 +209,49 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
         && !($pediuPadrao && $podeMudarPadrao)
         && $programas->topOf((string) $novoPrograma->getProgramaId()) !== $programas->topOf((string) $evento->getProgramaId());
 
-    if (@$_REQUEST['act'] == 'Atualizar') {
+    // The form was opened before the event ended, or was opened again, by
+    // somebody else: it does not have the fields it should, or has too many.
+    $mudouNoMeio = isset($_POST['era_finalizado']) && ($_POST['era_finalizado'] === '1') !== $eraFinalizado;
+
+    if (@$_REQUEST['act'] == 'Atualizar' && $mudouNoMeio) {
+        $erroFim = $eraFinalizado
+            ? 'O evento foi finalizado enquanto esta página estava aberta. Confira e salve de novo.'
+            : 'O evento foi reaberto enquanto esta página estava aberta. Confira e salve de novo.';
+    } elseif (@$_REQUEST['act'] == 'Atualizar' && $eraFinalizado) {
+        // It ended: only what Baja\Model\Evento leaves open is read from the
+        // form. The rest is not even set, or it would count as changed.
+        $reabrir = ($_POST['finalizado'] ?? null) !== '1';
+        $motivo = is_string($_POST['motivo_reabrir'] ?? null) ? trim($_POST['motivo_reabrir']) : '';
+        $evento->setAtivo(($_POST['ativo'] ?? null) === '1');
+        $evento->setTemCertificado(($_POST['certificado'] ?? null) === '1');
+        // A page opened before this field stayed open does not send it.
+        $evento->setPresidente($_POST['presidente'] ?? $evento->getPresidente());
+        $evento->setMandatoPresidente($_POST['mandato'] ?? null);
+        $evento->setCargaHoraria(($_POST['carga_horaria'] ?? null) ?: null);
+        if ($pediuPadrao && $podeMudarPadrao && !$evento->isTeste()) {
+            $evento->setEmAndamento(true);
+        }
+        $evento->setFinalizado(!$reabrir);
+        if ($reabrir && $motivo === '') {
+            $erroFim = 'Para reabrir o evento, escreva por quê.';
+        } elseif (mb_strlen($motivo) > EventEnding::LONGEST_REASON) {
+            $erroFim = 'O motivo para reabrir pode ter até ' . EventEnding::LONGEST_REASON . ' letras.';
+        } else {
+            $autor = (string) Session::getCurrentUser()->getUsername();
+            $salvar = fn() => Queue::saveEvento($evento, true, $autor);
+            $arquivoOk = $reabrir ? EventEnding::reopen((string) $evento->getEventoId(), $autor, $motivo, $salvar) : $salvar();
+            if ($evento->getEmAndamento() && !$eraPadrao) {
+                SitePrograma::desmarcarOutros((string) $evento->getEventoId());
+            }
+            $recusouPadrao = $pediuPadrao && !$evento->getEmAndamento();
+            header("Location: evento.php?id=".$_page . ($arquivoOk ? '' : '&arquivo=falhou') . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
+        }
+    } elseif (@$_REQUEST['act'] == 'Atualizar') {
         $evento->setTitulo($_POST['titulo']);
         $evento->setNome($_POST['nome']);
         $evento->setTipo($_POST['programa']);
         $evento->setAno($_POST['ano']);
-        $evento->setCargaHoraria($_POST['carga_horaria']);
+        $evento->setCargaHoraria($_POST['carga_horaria'] ?: null);
 
         if (isset($_POST['ativo']) && $_POST['ativo']=='1') {
             $evento->setAtivo(true);
@@ -211,7 +260,7 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
         }
 
         // Only with authority on the platform (see $podeMudarPadrao above).
-        if (!$evento->getEmAndamento() && $podeMudarPadrao) {
+        if (!$evento->getEmAndamento() && $podeMudarPadrao && !$evento->isTeste()) {
             $evento->setEmAndamento($pediuPadrao);
         }
 
@@ -288,36 +337,48 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             // finalizado change asks for. The event is saved even when that
             // second step fails; the page then says so (below).
             $salvar = fn() => Queue::saveEvento($evento, $eraFinalizado, Session::getCurrentUser()->getUsername());
-            $arquivoOk = $programaAntes === (string) $evento->getProgramaId()
+            $salvarTudo = fn() => $programaAntes === (string) $evento->getProgramaId()
                 ? $salvar()
                 // A move: saved with its 'evento.move' audit row, in one transaction.
                 : NodeLifecycle::forRequest()->moveEvento($autorId, (string) $evento->getEventoId(), $programaAntes, (string) $evento->getProgramaId(), $salvar);
-
-            if ($pediuPadrao && $podeMudarPadrao) {
-                SitePrograma::desmarcarOutros((string) $evento->getEventoId());
+            try {
+                $arquivoOk = $evento->getFinalizado() ? EventEnding::end((string) $evento->getEventoId(), $salvarTudo) : $salvarTudo();
+            } catch (\Throwable $e) {
+                $erroFim = EventEnding::refusal($e) ?? throw $e;
             }
 
-            // A tick on "Evento padrão site?" that was ignored is said on the page.
-            $recusouPadrao = $pediuPadrao && !$podeMudarPadrao && !$evento->getEmAndamento();
-            header("Location: evento.php?id=".$_page . ($arquivoOk ? '' : '&arquivo=falhou') . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
+            if ($erroFim === null) {
+                if ($evento->getEmAndamento() && $pediuPadrao && $podeMudarPadrao) {
+                    SitePrograma::desmarcarOutros((string) $evento->getEventoId());
+                }
+
+                // A tick on "Evento padrão site?" that was ignored is said on the page.
+                $recusouPadrao = $pediuPadrao && !$evento->getEmAndamento();
+                header("Location: evento.php?id=".$_page . ($arquivoOk ? '' : '&arquivo=falhou') . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
+            }
         }
     }
 
     if (@$_REQUEST['act'] == 'Deletar Evento') {
-        // Deleted with every grant on it and below revoked, and its audit
+        // A test event only. Deleted with every grant on it and below revoked, and its audit
         // rows, in one transaction (BAJAAPP-115).
         try {
-            NodeLifecycle::forRequest()->deleteEvento($autorId, (string) $evento->getEventoId(), fn() => $evento->delete());
+            EventDeletion::ofTest($evento, $autorId);
             header("Location: admin_eventos.php"); exit;
-        } catch (Recusado $e) {
-            // The volunteers use it (BAJAAPP-119): the page opens again and says why.
+        } catch (Recusado|NotATestEvent $e) {
+            // The volunteers use it (BAJAAPP-119), or it is a real event
+            // (BAJAAPP-160): the page opens again and says why.
             $erroExclusao = $e->getMessage();
         }
     }
 }
 
-Template::printHeader("Detalhes do Evento", false);
+// Fields of an event that ended: shown, not sent.
+$travado = !$novo && $eraFinalizado ? 'disabled' : '';
 
+Template::printHeader("Detalhes do Evento", false, false);
+// The event of the form, which may not be the one of the address.
+if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($evento);
 
 
 ?>
@@ -328,6 +389,7 @@ Template::printHeader("Detalhes do Evento", false);
 <?php } else { ?>
     <form action="evento.php?id=<?= Html::e(rawurlencode($evento->getEventoId())) ?>" method="POST">
         <?= Csrf::field() ?>
+        <input type="hidden" name="era_finalizado" value="<?= $eraFinalizado ? '1' : '0' ?>" />
 <?php } ?>    
         <table id="myTable" class="tablesorter" style="margin-bottom: 0;">
             <thead>
@@ -347,6 +409,16 @@ Template::printHeader("Detalhes do Evento", false);
                 <?php if (@$_GET['arquivo'] === 'falhou') { ?>
                 <tr>
                     <td colspan="2" style="color: #a60; font-weight: bold;">Evento salvo, mas o arquivamento dos resultados não foi registrado (erro no servidor, já anotado no log). Avise a equipe técnica. Depois que for corrigido, desmarque e marque "Finalizado?" de novo para pedir o arquivamento.</td>
+                </tr>
+                <?php } ?>
+                <?php if ($erroFim !== null) { ?>
+                <tr>
+                    <td colspan="2" id="fim-recusado" style="color: red; font-weight: bold;">Nada foi salvo. <?= Html::e($erroFim) ?></td>
+                </tr>
+                <?php } ?>
+                <?php if (!$novo && $eraFinalizado) { ?>
+                <tr>
+                    <td colspan="2" id="evento-terminado">Este evento terminou: notas, equipes, configurações e os campos apagados abaixo não mudam mais. Para mudar, desmarque "Finalizado?" e diga por quê.</td>
                 </tr>
                 <?php } ?>
                 <?php if ($erroCodigo) { ?>
@@ -390,7 +462,7 @@ Template::printHeader("Detalhes do Evento", false);
                 <?php } ?>
                 <?php if (@$_GET['padrao'] === 'recusado') { ?>
                 <tr>
-                    <td colspan="2" id="padrao-recusado" style="color: #a60; font-weight: bold;">Evento salvo, mas não como evento padrão do site: só quem administra a plataforma pode mudar o evento padrão de um programa.</td>
+                    <td colspan="2" id="padrao-recusado" style="color: #a60; font-weight: bold;">Evento salvo, mas não como evento padrão do site: <?= !$novo && $evento->isTeste() ? 'um evento de teste não pode ser o padrão' : 'só quem administra a plataforma pode mudar o evento padrão de um programa' ?>.</td>
                 </tr>
                 <?php } ?>
                 <tr>
@@ -399,15 +471,15 @@ Template::printHeader("Detalhes do Evento", false);
                 </tr>
                 <tr>
                     <td>Título</td>
-                    <td><input style="width:700px;" type="text" name="titulo" value="<?= $novo?'':Html::field($evento->getTitulo()) ?>" /></td>
+                    <td><input style="width:700px;" type="text" name="titulo" <?= $travado ?> value="<?= $novo?'':Html::field($evento->getTitulo()) ?>" /></td>
                 </tr>
                 <tr>
                     <td>Nome</td>
-                    <td><input style="width:700px;" type="text" name="nome" value="<?= $novo?'':Html::field($evento->getNome()) ?>" /></td>
+                    <td><input style="width:700px;" type="text" name="nome" <?= $travado ?> value="<?= $novo?'':Html::field($evento->getNome()) ?>" /></td>
                 </tr>
                 <tr>
                     <td>Programa</td>
-                    <td><select name="programa_id" required>
+                    <td><select name="programa_id" required <?= $travado ?>>
                         <?php
                         // Active programs, plus this event's own if it was made inactive
                         // since: an old event keeps its program.
@@ -425,15 +497,15 @@ Template::printHeader("Detalhes do Evento", false);
                 </tr>
                 <tr>
                     <td>Tipo</td>
-                    <td><input style="width:700px;" type="text" name="programa" value="<?= $novo?'':Html::field($evento->getTipo()) ?>" /></td>
+                    <td><input style="width:700px;" type="text" name="programa" <?= $travado ?> value="<?= $novo?'':Html::field($evento->getTipo()) ?>" /></td>
                 </tr>
                 <tr>
                     <td>Ano</td>
-                    <td><input style="width:700px;" type="number" name="ano" value="<?= $novo?'':Html::field($evento->getAno()) ?>" /></td>
+                    <td><input style="width:700px;" type="number" name="ano" <?= $travado ?> value="<?= $novo?'':Html::field($evento->getAno()) ?>" /></td>
                 </tr>
                 <tr>
                     <td>Menu<br /><a href="ajuda_menu.php" target="_blank" style="font-size: 12px;">❓ Ajuda</a></td>
-                    <td><textarea style="width:700px;min-height:600px;" name="menu" id="menu" <?= $novo?'':'oninput="resetStyles();"' ?>><?php
+                    <td><textarea style="width:700px;min-height:600px;" name="menu" id="menu" <?= $travado ?> <?= $novo?'':'oninput="resetStyles();"' ?>><?php
                         if ($erroJson !== null || $confirmarMudanca !== null) {
                             // Give back exactly what was typed, so the fix (or the
                             // confirmation of a move) is one click away
@@ -449,9 +521,21 @@ Template::printHeader("Detalhes do Evento", false);
                     <td><input type="checkbox" name="ativo" value="1" <?= $novo?'':($evento->isAtivo()?'checked':'') ?> /></td>
                 </tr>
                 <tr>
+                    <td>Evento de teste?</td>
+                    <?php if ($novo) { ?>
+                    <td><input type="checkbox" name="teste" value="1" <?= $pediuTeste ? 'checked' : '' ?> />
+                        <span style="font-size: 12px; margin-left: 8px;">Para experimentar. Não aparece para o público, não envia notificações e pode ser apagado depois. Não dá para mudar depois de criar.</span></td>
+                    <?php } else { ?>
+                    <td><input type="checkbox" id="evento-de-teste" disabled <?= $evento->isTeste() ? 'checked' : '' ?> />
+                        <span style="font-size: 12px; margin-left: 8px;">Só dá para escolher ao criar o evento.</span></td>
+                    <?php } ?>
+                </tr>
+                <tr>
                     <td>Evento padrão site?</td>
-                    <td><input type="checkbox" name="em_andamento" value="1" <?= $novo?'disabled':($eraPadrao?'checked disabled':($podeMudarPadrao?($confirmarMudanca !== null && $pediuPadrao ? 'checked' : ''):'disabled')) ?> />
-                        <?php if (!$novo && !$eraPadrao && !$podeMudarPadrao) { ?>
+                    <td><input type="checkbox" name="em_andamento" value="1" <?= $novo?'disabled':($eraPadrao?'checked disabled':($podeMudarPadrao && !$evento->isTeste()?(($confirmarMudanca !== null || $erroFim !== null) && $pediuPadrao ? 'checked' : ''):'disabled')) ?> />
+                        <?php if (!$novo && $evento->isTeste()) { ?>
+                        <span style="font-size: 12px; margin-left: 8px;">Um evento de teste não pode ser o padrão.</span>
+                        <?php } elseif (!$novo && !$eraPadrao && !$podeMudarPadrao) { ?>
                         <span style="font-size: 12px; margin-left: 8px;">Só quem administra a plataforma pode mudar o evento padrão do site: é o que o site do programa abre quando o endereço não diz o evento.</span>
                         <?php } ?></td>
                 </tr>
@@ -481,12 +565,27 @@ Template::printHeader("Detalhes do Evento", false);
                             }
                             echo '<span style="font-size: 12px; margin-left: 8px;">' . htmlspecialchars($texto) . '</span>';
                         }
-                        ?>
+                        $reabertura = $novo ? null : EventEnding::lastReopening((string) $evento->getEventoId());
+                        if ($reabertura !== null) { ?>
+                        <div id="ultima-reabertura" style="font-size: 12px;">Reaberto em <?= Html::e((new \DateTime($reabertura['at']))->format('d/m/Y H:i')) ?> por <?= Html::e($reabertura['username']) ?>: <?= Html::e($reabertura['reason']) ?></div>
+                        <?php }
+                        if (!$novo && $eraFinalizado) { ?>
+                        <div id="reabrir" <?= $evento->getFinalizado() ? 'hidden' : '' ?>>
+                            <label for="motivo_reabrir">Por que reabrir?</label><br />
+                            <textarea style="width:700px;" rows="3" name="motivo_reabrir" id="motivo_reabrir" maxlength="<?= EventEnding::LONGEST_REASON ?>"><?= Html::field(is_string($_POST['motivo_reabrir'] ?? null) ? $_POST['motivo_reabrir'] : '') ?></textarea>
+                        </div>
+                        <script>
+                            document.querySelector('[name=finalizado]').addEventListener('change', function () {
+                                document.getElementById('reabrir').hidden = this.checked;
+                                document.getElementById('motivo_reabrir').required = !this.checked;
+                            });
+                        </script>
+                        <?php } ?>
                     </td>
                 </tr>
                 <tr>
                     <td>Spoilers?</td>
-                    <td><input type="checkbox" name="spoilers" value="1" <?= $novo?'':($evento->getSpoilers()?'checked':'') ?> /></td>
+                    <td><input type="checkbox" name="spoilers" value="1" <?= $travado ?> <?= $novo?'':($evento->getSpoilers()?'checked':'') ?> /></td>
                 </tr>
                 <tr>
                     <td>Tem certificado?</td>
@@ -494,7 +593,7 @@ Template::printHeader("Detalhes do Evento", false);
                 </tr>
                 <tr>
                     <td>Data Evento</td>
-                    <td><input style="width:700px;" type="text" name="data" value="<?= $novo?'':Html::field($evento->getData()) ?>" /></td>
+                    <td><input style="width:700px;" type="text" name="data" <?= $travado ?> value="<?= $novo?'':Html::field($evento->getData()) ?>" /></td>
                 </tr>
                 <?php
                 // After a refused save, the dates as typed; otherwise as stored.
@@ -503,16 +602,16 @@ Template::printHeader("Detalhes do Evento", false);
                 ?>
                 <tr>
                     <td>Primeiro dia</td>
-                    <td><input type="date" name="data_inicio" value="<?= Html::field($dataDoCampo('data_inicio', $novo ? null : $evento->getDataInicio('Y-m-d'))) ?>" /></td>
+                    <td><input type="date" name="data_inicio" <?= $travado ?> value="<?= Html::field($dataDoCampo('data_inicio', $novo ? null : $evento->getDataInicio('Y-m-d'))) ?>" /></td>
                 </tr>
                 <tr>
                     <td>Último dia</td>
-                    <td><input type="date" name="data_fim" value="<?= Html::field($dataDoCampo('data_fim', $novo ? null : $evento->getDataFim('Y-m-d'))) ?>" />
+                    <td><input type="date" name="data_fim" <?= $travado ?> value="<?= Html::field($dataDoCampo('data_fim', $novo ? null : $evento->getDataFim('Y-m-d'))) ?>" />
                         <span style="font-size: 12px; margin-left: 8px;">Os papéis dados no evento (juízes, filas...) terminam alguns dias depois deste dia. Sem ele, cada papel precisa de uma data de fim.</span></td>
                 </tr>
                 <tr>
                     <td>Local Evento</td>
-                    <td><input style="width:700px;" type="text" name="local" value="<?= $novo?'':Html::field($evento->getLocal()) ?>" /></td>
+                    <td><input style="width:700px;" type="text" name="local" <?= $travado ?> value="<?= $novo?'':Html::field($evento->getLocal()) ?>" /></td>
                 </tr>
                 <tr>
                     <td>Presidente SAE</td>
@@ -524,7 +623,7 @@ Template::printHeader("Detalhes do Evento", false);
                 </tr>
                 <tr>
                     <td>Carga Horária</td>
-                    <td><input style="width:700px;" type="number" name="carga_horaria" value="<?= $novo?'':Html::field($evento->getCargaHoraria()) ?>" min="1" max="9999"/></td>
+                    <td><input style="width:700px;" type="number" name="carga_horaria" value="<?= $novo?'':Html::field($evento->getCargaHoraria() ?: '') ?>" min="1" max="9999"/></td>
                 </tr>                
             </tbody>
             <tfoot>
@@ -532,15 +631,17 @@ Template::printHeader("Detalhes do Evento", false);
                 <tr>
                     <th style="height: 30px;" colspan="2"><input type="submit" name="act" value="Atualizar" />
                 </tr>
+                <?php if ($evento->isTeste()) { ?>
                 <tr >
                     <th style="height: 100px;" colspan="2">
                         <input id="deleteBtn" type="button" value="Deletar Evento" onclick="confirmDelete();"/>
                         <div id="deleteConfirmBtn" style="display:none">
-                            <strong>Tem certeza que deseja apagar o evento? Essa operação não pode ser desfeita e causará a deleção de todos os outros registros ligados a este evento (equipes, provas, resultados, dados).</strong><br/><br/>
+                            <strong>Tem certeza que deseja apagar o evento? Essa operação não pode ser desfeita e apaga tudo o que está nele (equipes, provas, notas, contagem de voltas, resultados).</strong><br/><br/>
                             <input type="submit" name="act" value="Deletar Evento" style="background:red;color:white;"/>&nbsp;&nbsp;&nbsp;&nbsp;<input type="button" value="Cancelar" onclick="cancelDelete();"/>
                         </div>
                     </th>
                 </tr>
+                <?php } ?>
                 <?php } else { ?>
                 <tr>
                     <th style="height: 30px;" colspan="2"><input type="submit" name="act" value="Salvar" />

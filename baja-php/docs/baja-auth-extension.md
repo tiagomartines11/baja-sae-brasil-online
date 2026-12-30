@@ -197,7 +197,7 @@ tests prove it for both logout links, including for a browser that kept a
 copy of the old cookies. `Session::endSession()` also drops the judge area's
 cached copy of the session at once. A logout on the forum cannot reach that
 cache, so a copy of the old cookies still works in the judge area for up to
-`SESSION_CACHE_TTL_SECONDS` (10 minutes); the browser that logged out is
+a minute (`SessionStore`); the browser that logged out is
 anonymous at once because of `_u=1`. This window predates BAJAAPP-86.
 
 **"Remember me" from the judge area.** The judge area's and fila's login
@@ -225,7 +225,7 @@ Why 300 s: phpBB itself writes `session_time` at most once a minute, so a
 shorter interval would only cost requests; 5 minutes keeps a
 `session_length` of an hour at least 55 minutes from expiring for an active
 judge, at one forum request per judge per 5 minutes of activity. The shim's
-cached copy can carry a `session_time` up to `SESSION_CACHE_TTL_SECONDS` old,
+cached copy can carry a `session_time` up to a minute old,
 which only makes the request come sooner.
 
 Pages that carry it: those rendered by `Baja\Juiz\Template::printHeader()`,

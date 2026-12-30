@@ -21,6 +21,9 @@ use Propel\Runtime\Propel;
  * It only writes one row, so it takes no time and cannot fail because of a
  * push service: the worker (scripts/push-worker.php) sends. Called inside a
  * transaction, the message exists only if the transaction is saved.
+ *
+ * About a test event nothing is sent: the message is stored as cancelled, so
+ * that the history and the queue show it and nobody receives it.
  */
 final class Notifications
 {
@@ -63,9 +66,10 @@ final class Notifications
             throw new \InvalidArgumentException('A notification needs a title and a text');
         }
         $nowMs ??= self::nowMs();
+        $isTest = $to->eventId !== null && $this->isTestEvent($to->eventId);
         $statement = $this->con->prepare(
-            'INSERT INTO push_mensagem (programa_id, evento_id, tipo, prioridade, equipes, aparelho_id, titulo, texto, link, autor, pedido, criada_em, vale_ate)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            'INSERT INTO push_mensagem (programa_id, evento_id, tipo, prioridade, equipes, aparelho_id, titulo, texto, link, autor, pedido, criada_em, vale_ate, estado, terminada_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)'
         );
         $statement->execute([
@@ -73,8 +77,12 @@ final class Notifications
             $to->teams === null ? null : json_encode($to->teams), $to->deviceId,
             mb_substr($title, 0, 120), mb_substr($text, 0, 400), $address, $author, $request,
             $nowMs, $expiresAtMs ?? $nowMs + $kind->lifetimeMs(),
+            $isTest ? 'cancelada' : 'nova', $isTest ? $nowMs : null,
         ]);
         $id = (int) $this->con->lastInsertId();
+        if ($isTest) {
+            return $id;
+        }
 
         self::$untold[$kind->value] = $kind;
         if (!$this->con->inTransaction()) {
@@ -98,10 +106,13 @@ final class Notifications
     }
 
     /**
-     * How many devices a message would reach now.
+     * How many devices a message would reach now. None, for a test event.
      */
     public function count(Audience $to, Settings $settings): int
     {
+        if ($to->eventId !== null && $this->isTestEvent($to->eventId)) {
+            return 0;
+        }
         [$from, $values] = $to->sql($this->programOf($to));
         return (int) $this->rows("SELECT COUNT(DISTINCT a.id) $from AND a.par = ?", [...$values, $settings->pair()])[0][0];
     }
@@ -112,6 +123,11 @@ final class Notifications
         $program = $this->programs->programaOfEvento($eventId)
             ?? throw new \InvalidArgumentException("There is no event $eventId");
         return $this->programs->tree()->topOf($program);
+    }
+
+    private function isTestEvent(string $eventId): bool
+    {
+        return (bool) ($this->rows('SELECT teste FROM evento WHERE evento_id = ?', [$eventId])[0][0] ?? false);
     }
 
     private function programOf(Audience $to): string

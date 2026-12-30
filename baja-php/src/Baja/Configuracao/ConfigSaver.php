@@ -5,6 +5,8 @@ namespace Baja\Configuracao;
 
 use Baja\Contagem\Service\LockBusy;
 use Baja\Contagem\Service\ProvaLock;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Model\Prova;
 use Baja\Notas\Recalculations;
 use Baja\Notas\ScoreRows;
@@ -16,7 +18,7 @@ use Baja\Posicoes\EventGraph;
  *
  * In ONE step, with the config's row locked:
  *
- *   1. the event is finished, and no reason was given   → reason_needed
+ *   1. the event has ended                              → EventLocked is thrown
  *   2. it is what is stored already                     → unchanged
  *   3. somebody changed it since it was opened          → conflict
  *   4. it has an error the stored one does not have     → refused
@@ -34,11 +36,8 @@ use Baja\Posicoes\EventGraph;
  */
 final class ConfigSaver
 {
-    /**
-     * @param string $user who is saving, for the history
-     * @param ?string $reason why, when the event is finished
-     */
-    public function __construct(private readonly string $user, private readonly ?string $reason = null)
+    /** @param string $user who is saving, for the history */
+    public function __construct(private readonly string $user)
     {
     }
 
@@ -46,10 +45,12 @@ final class ConfigSaver
      * @param string $openedVersion StoredConfig::$version when the editor opened it
      * @param ?string $restored the backup or history line the text came from, for the history
      * @throws LockBusy when the lap counting holds the prova for too long
+     * @throws EventLocked
      */
     public function save(Draft $draft, string $openedVersion, ?string $restored = null): SaveResult
     {
         return $this->finish($draft, $this->locked($draft, fn(): SaveResult => ScoreRows::step(function () use ($draft, $openedVersion, $restored): SaveResult {
+            EventLock::hold($draft->eventId);
             $stored = ConfigStore::read($draft->kind, $draft->eventId, $draft->id, true);
             if ($stored === null) {
                 return new SaveResult(SaveResult::CONFLICT, null);  // deleted meanwhile
@@ -77,10 +78,12 @@ final class ConfigSaver
      * Stores a new prova or resultado.
      *
      * @param ?StoredConfig $source what it is a copy of. Its own errors do not stop the copy
+     * @throws EventLocked
      */
     public function create(Draft $draft, ?StoredConfig $source = null): SaveResult
     {
         return $this->finish($draft, ScoreRows::step(function () use ($draft, $source): SaveResult {
+            EventLock::hold($draft->eventId);
             $stored = ConfigStore::read($draft->kind, $draft->eventId, $draft->id, true);
             if ($stored !== null) {
                 return new SaveResult(SaveResult::EXISTS, $stored);
@@ -107,10 +110,12 @@ final class ConfigSaver
      * is no line in the history and no recalculation.
      *
      * @param callable(Backups): Backups $change
+     * @throws EventLocked
      */
     public static function changeBackups(ConfigKind $kind, string $eventId, string $id, callable $change): void
     {
         ScoreRows::step(static function () use ($kind, $eventId, $id, $change): void {
+            EventLock::hold($eventId);
             $stored = ConfigStore::read($kind, $eventId, $id, true);
             if ($stored !== null) {
                 ConfigStore::writeBackups($kind, $eventId, $id, $change(Backups::read($stored->backups))->json());
@@ -121,9 +126,6 @@ final class ConfigSaver
     /** @param ?Draft $baseline the config whose errors are not new */
     private function refusal(Draft $draft, ?Draft $baseline, ?StoredConfig $stored): ?SaveResult
     {
-        if (self::isFinished($draft->eventId) && $this->reason === null) {
-            return new SaveResult(SaveResult::REASON_NEEDED, $stored);
-        }
         $problems = ConfigValidator::problems($draft, $baseline);
         foreach ($problems as $problem) {
             if ($problem->blocks()) {
@@ -133,19 +135,12 @@ final class ConfigSaver
         return null;
     }
 
-    public static function isFinished(string $eventId): bool
-    {
-        $statement = ConfigStore::connection()->prepare('SELECT finalizado FROM evento WHERE evento_id = ?');
-        $statement->execute([$eventId]);
-        return (bool) $statement->fetchColumn();
-    }
-
     /** After the write, in the same transaction: the line in the history and the mark on the points. */
     private function recorded(Draft $draft, ?StoredConfig $before, string $action, ?string $origin): SaveResult
     {
         // Read back: MySQL orders the keys its own way, and the version is of what is stored.
         $after = ConfigStore::read($draft->kind, $draft->eventId, $draft->id);
-        ConfigHistory::add($action, $this->user, $this->reason, $origin, $before, $after);
+        ConfigHistory::add($action, $this->user, null, $origin, $before, $after);
         if ($draft->kind === ConfigKind::Prova) {
             Recalculations::request($draft->eventId, $draft->id);
         } elseif ($draft->kind === ConfigKind::Resultado) {

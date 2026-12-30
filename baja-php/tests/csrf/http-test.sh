@@ -131,6 +131,8 @@ php_in_app '
         $u->setUsername($nome);
         $u->setPermissions($perms);
         $u->save();
+        // The session below is of this made-up forum account: the pages look for the row by its number.
+        $u->setForumUserId($number[$nome] = 800000 + $u->getUserId())->save();
         // What the pages read since BAJAAPP-76: the grants the migration
         // makes of these codes (tests/Support/LegacyGrants.php).
         \Baja\Tests\Support\LegacyGrants::give(\Propel\Runtime\Propel::getWriteConnection("resultados"), (int) $u->getUserId(), $perms);
@@ -142,7 +144,7 @@ php_in_app '
         "'"$SID_OUT"'" => "ZZCsrfOutro",
         "'"$SID_JUI"'" => "ZZCsrfJuiz",
     ] as $sid => $nome) {
-        $r->setex("baja:phpbb:session:" . $sid, 1800, json_encode(["user_id" => 2, "username" => $nome]));
+        $r->setex("baja:phpbb:session:" . $sid, 1800, json_encode(["user_id" => $number[$nome] ?? 799999, "username" => $nome]));
     }
 ' < "$DIR/fixture.sql" >/dev/null || { red "could not load the fixtures"; exit 1; }
 

@@ -118,6 +118,8 @@ abstract class RbacDbTestCase extends TestCase
         if (!isset($this->users[$name])) {
             $this->con->prepare("INSERT INTO user (username, permissions) VALUES (?, '| index |')")->execute([self::USER_PREFIX . $name]);
             $this->users[$name] = (int) $this->con->lastInsertId();
+            // A row of no forum account may do nothing: each gets a number that no test gives to anybody else.
+            $this->con->prepare('UPDATE user SET forum_user_id = ? WHERE user_id = ?')->execute([800000 + $this->users[$name], $this->users[$name]]);
         }
         return $this->users[$name];
     }

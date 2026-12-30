@@ -17,6 +17,7 @@ Authorization::require(Permission::PROVA_CONFIGURE, Authorization::currentEvent(
 // anything else. They used to be plain links, so a link or an <img> on any
 // other page could flip a prova's status or the event's spoilers.
 if (isset($_REQUEST['act'])) Csrf::enforce();
+EndedEvent::refuse(isset($_REQUEST['act']));
 
 $evento = EventoQuery::getCurrentEvent()->getEventoId();
 $users = UserQuery::create()->find();
@@ -37,6 +38,7 @@ if (@$_REQUEST['act'] == 'spoilers') {
 }
 
 Template::printHeader("Admin");
+echo EndedEvent::hideButtons();
 
 ?>
 
@@ -80,7 +82,7 @@ Template::printHeader("Admin");
         <tfoot>
             <tr>
                 <th colspan="5" style="height: 30px">
-                    <input type="button" onclick="location.href='prova.php?nova=true';" value="Nova Prova"/>
+                    <input type="button" class="cria-no-evento" onclick="location.href='prova.php?nova=true';" value="Nova Prova"/>
                 </th>
             </tr>
         </tfoot>

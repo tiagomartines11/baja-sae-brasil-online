@@ -7,11 +7,14 @@
 
 	let {
 		provas = $bindable(),
-		eventProvas
+		eventProvas,
+		isLocked = false
 	}: {
 		/** The ticked ones. */
 		provas: string[];
 		eventProvas: { id: string; name: string }[];
+		/** Only to read: it still opens. */
+		isLocked?: boolean;
 	} = $props();
 
 	/** Kept in the list after being unticked, so that no choice disappears under the pointer. */
@@ -35,7 +38,7 @@
 	<summary>{provasLine(provas)}</summary>
 	<div class="provas" role="group" aria-label="Provas que ele lê">
 		{#each choices as prova (prova.id)}
-			<label><input type="checkbox" checked={provas.includes(prova.id)} onchange={(event) => tick(prova.id, event.currentTarget.checked)} /> {prova.label}</label>
+			<label><input type="checkbox" checked={provas.includes(prova.id)} disabled={isLocked} onchange={(event) => tick(prova.id, event.currentTarget.checked)} /> {prova.label}</label>
 		{/each}
 	</div>
 </details>

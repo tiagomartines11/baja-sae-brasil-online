@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Api\App;
 
+use Baja\Evento\EventLocked;
+
 /**
  * A request answered with an error. The shape is the results API's,
  *
@@ -35,6 +37,8 @@ final class ApiError extends \RuntimeException
     public const OUT_OF_DATE = 'out_of_date';
     /** The rules do not allow it from where things stand; the sentence says why. */
     public const NOT_POSSIBLE_NOW = 'not_possible_now';
+    /** The event has ended, and nothing in it changes any more (Baja\Evento\EventLock). */
+    public const EVENT_FINISHED = 'event_finished';
     public const REFUSED = 'refused';
     public const RATE_LIMITED = 'rate_limited';
     public const UNAVAILABLE = 'unavailable';
@@ -68,6 +72,11 @@ final class ApiError extends \RuntimeException
     public static function forbidden(): self
     {
         return new self(403, self::FORBIDDEN, 'Você não tem acesso a isto, ou o endereço não existe.');
+    }
+
+    public static function eventFinished(): self
+    {
+        return new self(409, self::EVENT_FINISHED, EventLocked::MESSAGE);
     }
 
     /** The request is well formed, and cannot be done: the message says why, to the person. */

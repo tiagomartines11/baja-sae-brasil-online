@@ -8,7 +8,8 @@ use Baja\Site\Html;
 
 class Template
 {
-    static function printHeader($title, $stickyHeader = true, $prefixWithEvent = true) {
+    /** @param bool $saysItEnded false: the page has its own words for an event that ended */
+    static function printHeader($title, $stickyHeader = true, $prefixWithEvent = true, $saysItEnded = true) {
         ?>
         <!DOCTYPE html>
         <html xmlns="http://www.w3.org/1999/html">
@@ -43,6 +44,9 @@ class Template
         </script>
         <body>
         <?php
+        echo \Baja\Evento\TestMark::band();
+        // Not on pages about no event, or about any of them (users, the list of events).
+        if ($prefixWithEvent && $saysItEnded) echo EndedEvent::notice();
     }
 
     static function printFooter() {

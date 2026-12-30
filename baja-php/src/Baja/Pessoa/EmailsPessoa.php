@@ -20,13 +20,15 @@ use Baja\Voluntario\Email\Modelos;
  * they read it.
  *
  * AN ADDRESS HERE MAY BE OF SOMEBODY WHO NEVER HEARD OF US. So the e-mail does
- * not say who asked, one person can ask for few of them, and what nobody
- * proved is deleted after some days.
+ * not say who asked, there are few of them for each address and for each
+ * person, and what nobody proved is deleted after some days.
  */
 final class EmailsPessoa
 {
-    /** Addresses one person may ask for in a day, cancelled ones too: each one is an e-mail to somebody. */
+    /** Messages one person may ask for in 24 hours, to any address, also the ones they cancelled. */
     private const POR_DIA = 5;
+    /** Messages to one address while it waits, on any day. Whoever did not open three will not open the fourth. */
+    private const POR_ENDERECO = 3;
     /** One e-mail to the same address in this many minutes. */
     private const ENTRE_LINKS = 15;
     private const VALIDADE = '+2 days';
@@ -60,8 +62,10 @@ final class EmailsPessoa
         $email = self::digitado($email);
         $agora = $this->relogio->now();
         $this->banco->executar(
-            'DELETE FROM pessoa_email_pendente WHERE criado_em < ? AND (expira_em IS NULL OR expira_em < ?)',
-            [$agora->modify('-' . self::GUARDAR_DIAS . ' days')->format('Y-m-d H:i:s'), $agora->format('Y-m-d H:i:s')]
+            // The messages go with it, and the ones of today are still counted (recusarDemais).
+            'DELETE FROM pessoa_email_pendente WHERE criado_em < ? AND (expira_em IS NULL OR expira_em < ?)
+             AND NOT EXISTS (SELECT 1 FROM voluntario_email e WHERE e.pendente_id = pessoa_email_pendente.pendente_id AND e.criado_em > ?)',
+            [$agora->modify('-' . self::GUARDAR_DIAS . ' days')->format('Y-m-d H:i:s'), $agora->format('Y-m-d H:i:s'), $agora->modify('-1 day')->format('Y-m-d H:i:s')]
         );
         $this->banco->transacao(function () use ($pessoaId, $programaId, $email, $agora): void {
             $registros = $this->pessoas->travar($pessoaId);
@@ -71,21 +75,41 @@ final class EmailsPessoa
             }
             $pendenteId = $this->banco->valor("SELECT pendente_id FROM pessoa_email_pendente WHERE email = ? AND pessoa_id IN ($em) LIMIT 1", [$email, ...$registros]);
             if ($pendenteId === null) {
-                if ((int) $this->banco->valor("SELECT COUNT(*) FROM pessoa_email_pendente WHERE criado_em > ? AND pessoa_id IN ($em)", [$agora->modify('-1 day')->format('Y-m-d H:i:s'), ...$registros]) >= self::POR_DIA) {
-                    throw new Recusado(Recusado::ESTADO, 'Você já pediu muitos e-mails hoje. Tente de novo amanhã.');
-                }
                 $pendenteId = $this->banco->inserir('pessoa_email_pendente', ['pessoa_id' => $registros[0], 'email' => $email, 'criado_em' => $agora->format('Y-m-d H:i:s')]);
             } else {
                 // Asked again: it waits again, also when it had been cancelled. A link already sent goes on working until the next one goes.
                 $this->banco->executar('UPDATE pessoa_email_pendente SET expira_em = NULL WHERE pendente_id = ? AND expira_em <= ?', [$pendenteId, $agora->format('Y-m-d H:i:s')]);
             }
-            $periodo = intdiv($agora->getTimestamp(), self::ENTRE_LINKS * 60);
+            $chave = "confirmar_email:$pendenteId:" . intdiv($agora->getTimestamp(), self::ENTRE_LINKS * 60);
+            if ($this->banco->valor('SELECT 1 FROM voluntario_email WHERE chave = ?', [$chave]) === null) { // Asked twice in a row is one message.
+                $this->recusarDemais((int) $pendenteId, $registros, $agora);
+            }
             try {
-                $this->fila->colocar("confirmar_email:$pendenteId:$periodo", Modelos::CONFIRMAR_EMAIL, $programaId, $registros[0], ['pendente_id' => (int) $pendenteId]);
+                $this->fila->colocar($chave, Modelos::CONFIRMAR_EMAIL, $programaId, $registros[0], ['pendente_id' => (int) $pendenteId]);
             } catch (Recusado $e) {
                 throw $e->motivo === Recusado::NAO_EXISTE ? new Recusado(Recusado::ESTADO, 'Ainda não dá para adicionar outro e-mail aqui.') : $e;
             }
         }, concorrida: true);
+    }
+
+    /**
+     * Counts what this person put in the queue, whatever became of it.
+     *
+     * @param int[] $registros every record of this person
+     * @throws Recusado ESTADO when one more message is too many
+     */
+    private function recusarDemais(int $pendenteId, array $registros, \DateTimeImmutable $agora): void
+    {
+        if ((int) $this->banco->valor('SELECT COUNT(*) FROM voluntario_email WHERE pendente_id = ?', [$pendenteId]) >= self::POR_ENDERECO) {
+            throw new Recusado(Recusado::ESTADO, 'Já enviamos ' . self::POR_ENDERECO . ' mensagens para este e-mail. Procure na caixa de spam, e confira se ele está escrito certo. Daqui a uma semana você pode pedir de novo.');
+        }
+        $deHoje = $this->banco->valor(
+            'SELECT COUNT(*) FROM voluntario_email WHERE pendente_id IS NOT NULL AND criado_em > ? AND pessoa_id IN (' . Banco::marcas($registros) . ')',
+            [$agora->modify('-1 day')->format('Y-m-d H:i:s'), ...$registros]
+        );
+        if ((int) $deHoje >= self::POR_DIA) {
+            throw new Recusado(Recusado::ESTADO, 'Você já pediu muitos e-mails hoje. Tente de novo amanhã.');
+        }
     }
 
     /**

@@ -2,6 +2,8 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Model\Map\TimerTableMap;
 use Propel\Runtime\Propel;
 
@@ -42,6 +44,7 @@ if (count($acoes) && count($timer->getConfig()->etapas ?? [])) {
     $con = Propel::getWriteConnection(TimerTableMap::DATABASE_NAME);
     $con->beginTransaction();
     try {
+        EventLock::hold((string) $timer->getEventoId());
         // Lock the row: two devices posting at once must not drop each other's log entries.
         $lock = $con->prepare('SELECT 1 FROM timer WHERE evento_id = ? AND timer_id = ? FOR UPDATE');
         $lock->execute([$timer->getEventoId(), $timer->getTimerId()]);
@@ -76,6 +79,10 @@ if (count($acoes) && count($timer->getConfig()->etapas ?? [])) {
         $timer->setState($state);
         $timer->save($con);
         $con->commit();
+    } catch (EventLocked $e) {
+        $con->rollBack();
+        http_response_code(409);
+        die(json_encode(['ok' => false, 'erro' => EventLocked::CODE, 'mensagem' => $e->getMessage()]));
     } catch (\Exception $e) {
         $con->rollBack();
         http_response_code(500);

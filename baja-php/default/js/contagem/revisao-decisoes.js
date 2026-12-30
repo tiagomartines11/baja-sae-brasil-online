@@ -268,6 +268,8 @@ export function confirmarSomaPassagem(entrada) {
 //
 // "confirmar" is NOT offered:
 //   - on the later entry of an open repeat (`repeticoes`, see repeticoesEmAberto);
+//   - on a late entry (`atrasado`): it is in a pass that counts already, and
+//     confirmed it would be a pass of its own, a lap too many;
 //   - on an entry of unknown time: it cannot count (nobody knows when it
 //     was), the pass is added by hand with a typed time instead;
 //   - on an entry that is in no pass and was not voided as a repeat (its
@@ -303,12 +305,13 @@ export function acoesDaEntrada(entrada, repeticoes = new Set(), janela = null) {
   }
   const podeConfirmar = !decisoes.some((decisao) => decisao.tipo === 'confirmar')
     && !repeticoes.has(entrada.id)
+    && !entrada.atrasado
     && entrada.qualidade_tempo !== 'desconhecido'
     && (Boolean(entrada.grupo) || Boolean(entrada.anulada_auto));
   if (podeConfirmar) {
     acoes.push({ acao: 'confirmar', maisUmaPassagem: confirmarSomaPassagem(entrada) });
   }
-  const registrosDoGrupo = (entrada.grupo?.passagem_ids ?? []).length;
+  const registrosDoGrupo = (entrada.grupo?.passagem_ids ?? []).length + (entrada.grupo?.atrasados_ids ?? []).length;
   if (registrosDoGrupo > 1) {
     acoes.push({ acao: 'descartar_passagem', registros: registrosDoGrupo });
   }

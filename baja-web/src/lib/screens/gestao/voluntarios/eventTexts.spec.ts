@@ -27,7 +27,15 @@ describe('for whom an e-mail is written', () => {
 	});
 });
 
-it('puts a field where the cursor is', () => expect(inserted('Oi, !', 'nome', 4, 4)).toBe('Oi, {nome}!'));
+describe('putting a field where the cursor is', () => {
+	it('changes nothing around it', () => expect(inserted('Oi, !', 'nome', 4, 4)).toBe('Oi, {nome}!'));
+	// Glued to a word or a full stop, some e-mail programs open the wrong address.
+	it('leaves a link alone, with a space on each side where there was none', () => {
+		expect(inserted('Entre:.', 'link', 6, 6)).toBe('Entre: {link} .');
+		expect(inserted('Pare: \nTchau', 'link_parar', 6, 6)).toBe('Pare: {link_parar}\nTchau');
+		expect(inserted('', 'link', 0, 0)).toBe('{link}');
+	});
+});
 
 describe('ticking the activities of a round', () => {
 	const activity = (id: number, is_in_round: boolean) => ({ id, name: `A${id}`, level: 0, is_in_round, is_shown: true, judges_teams: false, held_by: null });

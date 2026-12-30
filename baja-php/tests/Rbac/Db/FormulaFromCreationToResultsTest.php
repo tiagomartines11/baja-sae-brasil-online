@@ -97,7 +97,7 @@ final class FormulaFromCreationToResultsTest extends RbacPageTestCase
         Cars::add(self::EVENT, array_map(static fn(array $car): array => [
             'number' => $car[0], 'name' => $car[1], 'short_name' => 'INVENTADA', 'school' => 'ESCOLA INVENTADA', 'short_school' => 'EI',
             'city' => 'Cidade', 'state' => 'SP', 'team_id' => null, 'present' => true,
-        ], [[7, 'EQUIPE INVENTADA A'], [107, 'EQUIPE INVENTADA B']]), null, 'admin');
+        ], [[7, 'EQUIPE INVENTADA A'], [107, 'EQUIPE INVENTADA B']]), 'admin');
         $this->save('prova.php', 'nova', [
             'prova_id' => 'CST', 'nome' => 'Custos',
             'params' => '{"inputs": [{"code": "NOTA", "name": "Nota", "type": "number", "precision": 2}], "pontos": {"CSTPTS": "$NOTA"}}',

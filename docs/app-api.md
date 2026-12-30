@@ -21,14 +21,15 @@ failure. The handler runs last, so it never repeats any of this.
 | | Check | Refusal |
 |---|---|---|
 | 1 | the address and the method exist | 404 `not_found`, 405 `method_not_allowed` |
-| 2 | 3000 requests a minute per internet address | 429 `rate_limited` |
+| 2 | 3000 requests a minute per internet address, of those with a session cookie | 429 `rate_limited` |
+| | `Sec-Fetch-Site`, if sent, is `same-origin` or `none` | 403 `foreign_origin` |
 | 3 | the forum session, when login is needed | 401 `not_logged_in` |
 | | when it loads: `X-CSRF-Token`, if sent, is of this login | 403 `csrf` |
 | 4 | the limit per person | 429 `rate_limited` |
 | 5 | the parameters in the address have the right shape | 400 |
 | 6 | the permission at that place | 403 `forbidden` |
 | 7 | when it saves: the rules below | 403 `foreign_origin`, 403 `csrf`, 415 `json_required` |
-| 8 | when it saves: the body is a JSON object | 400 `invalid_json` |
+| 8 | when it saves: the body is not too big, and is a JSON object | 413 `too_large`, 400 `invalid_json` |
 
 - A place that does not exist and one the person may not see get the same
   answer, word for word.
@@ -38,6 +39,8 @@ failure. The handler runs last, so it never repeats any of this.
   `Session::getCurrentUser()` here.
 - Errors are `{"success": false, "error": "<Portuguese>", "code": "<stable word>"}`,
   plus `"fields": {"<field>": "<what is wrong>"}` with `invalid_fields` (422).
+- An event in an answer has `test`: true for a
+  [test event](evento.md#evento-de-teste), which every screen has to say.
 - JSON keys are in English. **No personal data in an address**, not even as a
   parameter: addresses end up in logs. Send it in a body.
 
@@ -70,7 +73,10 @@ it to `Baja\Api\App\ReadingPosts` ([volunteers](voluntarios.md#who-only-reads)).
 - `X-CSRF-Token` holds `csrf_token` from `GET /api/app/session`. It changes at
   each login, so after logging in again ask for a new one;
 - the body is a JSON object sent as `application/json` (`{}` when there is
-  nothing to say), up to 1 MB.
+  nothing to say), up to 64 KB. The few endpoints that need more are in
+  `Baja\Api\App\BodySize`, by address: add yours there if it takes a long text
+  or a list of people. The most is nginx's 1 MB, with at most 10,000 names of
+  fields.
 
 A visitor has no token, so nothing can be saved without logging in, not even on
 an `anyone()` endpoint. The one exception is an endpoint marked
@@ -97,11 +103,20 @@ wherever the person is, and 1000 photos apart from them (`isPicture`: one page o
 a list has 50); 1200 per internet address for visitors, all together. A
 venue shares one internet address, so people are never counted by it, except
 for the ceiling of 3000, which exists to stop made-up sessions before each one
-costs a database lookup. While Redis is down nothing is limited.
+costs a database lookup. A request without a session cookie counts only as a
+visitor's, so visitors cannot use up that ceiling. An IPv6 address counts by its
+/64, the block that one line gets (`ClientAddress`). While Redis is down nothing is limited.
 
 An endpoint that is worth abusing, such as one that sends an e-mail, has a
 stricter limit of its own, per hour: `limit: new StricterLimit('name',
 perAccount: 5, perAddress: 20)`.
+
+### An event that has ended
+
+Every save in it is answered 409 `event_finished`, whatever the endpoint, with a
+message for the person. The `Dispatcher` does it for whatever throws
+`Baja\Evento\EventLocked`; an endpoint needs nothing of its own. A `reason` from
+an older app is accepted and not looked at.
 
 ## The endpoints of the login
 
@@ -163,8 +178,8 @@ and check it, save it or change its named backups (`POST`, with `action`).
 **`.../history`** gives one line of the history, before and after, and
 **`.../new`** checks and creates a prova or a resultado, also as a copy.
 
-A refused save is a normal answer (200): `result` says `refused`, `conflict` or
-`reason_needed`. The rules are in [configuracao.md](configuracao.md).
+A refused save is a normal answer (200): `result` says `refused` or
+`conflict`. The rules are in [configuracao.md](configuracao.md).
 
 **`/api/app/event/links`** gives and stores the links of an event's page, as one
 list. Its results are `saved`, `unchanged`, `conflict` and `refused`. The rules

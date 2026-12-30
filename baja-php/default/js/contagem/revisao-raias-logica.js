@@ -243,6 +243,10 @@ export function classesDoChip(entrada, idsEmDestaque, entradaSelecionadaId, carr
   if (entrada.grupo?.tempo_escolhido_id === entrada.id) {
     classes.push('tempo-escolhido');
   }
+  // Typed a few seconds after the counters who agree: seen, but not timing.
+  if (entrada.atrasado) {
+    classes.push('atrasado');
+  }
   // A timing sensor's mark times this pass: its time is the sensor's.
   if (entrada.grupo?.tempo_do_sensor) {
     classes.push('tempo-do-sensor');
@@ -320,6 +324,9 @@ export function marcadoresDoChip(entrada, naRaiaDoSensor = false, opcoes = {}) {
   const marcador = naRaiaDoSensor ? null : marcadorDoChip(entrada);
   if (marcador) {
     marcadores.push({ classe: marcador.classe, texto: marcador.texto });
+  }
+  if (entrada.atrasado) {
+    marcadores.push({ classe: 'marcador marcador-atrasado', texto: 'atr' });
   }
   if (!naRaiaDoSensor && entrada.grupo?.tempo_do_sensor) {
     marcadores.push({ classe: 'marcador marcador-sensor', texto: 'S' });
@@ -434,6 +441,9 @@ export function descricaoDoChip(entrada, contexto = {}) {
   }
   if (entrada.grupo) {
     partes.push(descricaoDoPapel(entrada.grupo));
+    if (entrada.atrasado) {
+      partes.push('ATRASADO: digitado alguns segundos depois das outras contagens; vale como visto por esta fonte, não define o horário nem soma volta');
+    }
     const escolhido = entrada.grupo.tempo_escolhido_id;
     if (escolhido !== null && escolhido !== undefined) {
       partes.push(escolhido === entrada.id

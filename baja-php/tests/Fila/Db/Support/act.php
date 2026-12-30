@@ -10,11 +10,13 @@
  */
 declare(strict_types=1);
 
+use Baja\Auth\UserAccounts;
 use Baja\Fila\Actor;
 use Baja\Fila\Fila;
 use Baja\Fila\QueueService;
 use Baja\Fila\Refused;
 use Baja\Fila\Status;
+use Baja\Tests\Support\FakeForum;
 use Baja\Tests\Support\WritableTestDatabase;
 
 $root = dirname(__DIR__, 4);
@@ -28,6 +30,7 @@ if (($why = WritableTestDatabase::whyUnavailable()) !== null) {
     exit(1);
 }
 $con = WritableTestDatabase::propel();
+UserAccounts::useForum(new FakeForum(['zzrbac_newcomer' => 700001]));
 // Connected and warm before the instant comes, so that all really collide.
 $con->query('SELECT 1')->fetchAll();
 $queues = new QueueService($con);

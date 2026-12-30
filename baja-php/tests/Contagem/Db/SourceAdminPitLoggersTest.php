@@ -3,11 +3,13 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Contagem\Db;
 
+use Baja\Auth\UserAccounts;
 use Baja\Contagem\Access\CounterLinks;
 use Baja\Contagem\Access\PitLoggers;
 use Baja\Contagem\Service\Clock;
 use Baja\Model\ContagemDispositivoQuery;
 use Baja\Model\UserQuery;
+use Baja\Tests\Support\FakeForum;
 use InvalidArgumentException;
 
 /**
@@ -45,7 +47,7 @@ final class SourceAdminPitLoggersTest extends ReviewDbTestCase
         // The forum knows these names, and nobody else. (Test users start
         // with "zzt_" so that the test world removes them afterwards, even
         // one created by mistake.)
-        CounterLinks::setForumLookup(fn(string $name) => in_array($name, ['zzt_ana', 'zzt_bia'], true) ? ['username' => $name] : null);
+        UserAccounts::useForum($this->forum = new FakeForum(['zzt_ana' => 700001, 'zzt_bia' => 700002]));
         // The prova's controller: the judge role on it (legacy code 00NE_ZZL).
         $this->createUser(self::CONTROLLER, ['index', self::EVENTO_ID . '_' . self::PROVA_ID]);
         // A second prova of the test event, so "a role on another prova" exists.

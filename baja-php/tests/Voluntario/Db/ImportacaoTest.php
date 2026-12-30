@@ -410,7 +410,7 @@ final class ImportacaoTest extends VoluntarioDbTestCase
      * WHO IS WHO. Ana is in the system, with CPF and e-mail. Then these rows
      * arrive:
      *
-     *   3  her CPF, a new e-mail                    she is Ana: the e-mail is added
+     *   3  her CPF and name, a new e-mail           she is Ana, and the e-mail waits for a decision
      *   4  her e-mail, no CPF, "Ana Exemplo"        she is Ana
      *   5  her e-mail, but another CPF              doubt: waits
      *   6  her e-mail, but the name Carlos Outro    doubt (a shared e-mail?): waits
@@ -418,6 +418,7 @@ final class ImportacaoTest extends VoluntarioDbTestCase
      *   8  same name, another CPF and e-mail        someone new, listed as a possible duplicate
      *   9  her forum username and name              she is Ana
      *  10  her forum username, other person's data  someone new, listed as a possible duplicate
+     *  11  her CPF, but the name Carlos Outro       doubt (a CPF typed wrong?): waits
      */
     public function testMatchingPeople(): void
     {
@@ -436,17 +437,95 @@ final class ImportacaoTest extends VoluntarioDbTestCase
             ['nome' => 'ANA CLARA EXEMPLO', 'cpf' => self::cpf('456456456'), 'email' => 'homonima@exemplo.invalid'],
             ['nome' => 'Ana Clara Exemplo', 'forum' => 'AnaClara'],
             ['nome' => 'Davi Outro', 'email' => 'davi@exemplo.invalid', 'forum' => 'anaclara'],
+            ['nome' => 'Carlos Outro', 'cpf' => self::cpf('123123123')],
         ]));
 
         $this->assertMatchesRegularExpression('/já cadastrada\s+3\b/', $this->saida);
         $this->assertMatchesRegularExpression('/pessoa nova\s+2\b/', $this->saida);
-        $this->assertMatchesRegularExpression('/pendente\s+3\s+linhas 5, 6, 7/', $this->saida);
-        $this->assertSame($ana, $this->quem('ana.nova@exemplo.invalid'));
+        $this->assertMatchesRegularExpression('/pendente\s+4\s+linhas 5, 6, 7, 11/', $this->saida);
+        $this->assertMatchesRegularExpression('/e-mail a conferir\s+1\s+linhas 3\n/', $this->saida);
+        $this->assertSame([], $this->s->pessoas->porEmail('ana.nova@exemplo.invalid'));
         $pares = $this->banco->linhas('SELECT pessoa_a_id AS a, pessoa_b_id AS b, sinais FROM pessoa_duplicata WHERE pessoa_a_id = ? ORDER BY pessoa_b_id', [$ana]);
         $this->assertSame([
             [$this->quem('homonima@exemplo.invalid'), 'nome'],
             [$this->quem('davi@exemplo.invalid'), 'usuario_forum'],
         ], array_map(static fn($p) => [(int) $p['b'], $p['sinais']], $pares));
+    }
+
+    /**
+     * Ana and Bia are in the system. The spreadsheet has something about each
+     * of them that the system cannot be sure of:
+     *
+     *   row 3  Ana's CPF and Ana's name, and an address she does not have.
+     *          The row goes in (her nickname), the address does not.
+     *   row 4  Bia's CPF with the name Caio Teste. A digit typed wrong, or a
+     *          name Bia no longer uses? Nothing of the row goes in.
+     *
+     * WHY IT MATTERS. An address on file is a key: its owner may be connected
+     * to that record. So a person decides about each new one.
+     *
+     * Then João looks, writes each person's code in the column "decisao", and
+     * the same spreadsheet goes in whole.
+     */
+    public function testAnAddressAndAnotherNameWaitForADecision(): void
+    {
+        [$ana, $bia] = [$this->pessoa('Ana Clara Exemplo'), $this->pessoa('Bia Teste')];
+        $this->s->cpf->guardar($ana, self::cpf('123123123'), 'manual');
+        $this->s->cpf->guardar($bia, self::cpf('321321321'), 'manual');
+        $apelido = fn(int $id) => $this->banco->valor('SELECT apelido FROM pessoa WHERE pessoa_id = ?', [$id]);
+        $planilha = $this->planilha([
+            ['nome' => 'Ana Clara Exemplo', 'cpf' => self::cpf('123123123'), 'email' => 'ana@exemplo.invalid', 'apelido' => 'Aninha'],
+            ['nome' => 'Caio Teste', 'cpf' => self::cpf('321321321'), 'email' => 'bia@exemplo.invalid', 'apelido' => 'Bibi'],
+        ]);
+
+        // Without a decision, as many times as he likes.
+        for ($vez = 1; $vez <= 2; $vez++) {
+            $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+            $this->assertMatchesRegularExpression('/pendente\s+1\s+linhas 4\n/', $this->saida);
+            $this->assertMatchesRegularExpression('/aviso\s+0\n\s+e-mail a conferir\s+1\s+linhas 3\n/', $this->saida, 'It has a count of its own, so that it is not lost among the warnings.');
+            $this->assertSame([[], []], [$this->s->pessoas->porEmail('ana@exemplo.invalid'), $this->s->pessoas->porEmail('bia@exemplo.invalid')]);
+            $this->assertSame(['Aninha', null], [$apelido($ana), $apelido($bia)]);
+        }
+        $this->assertStringContainsString('nada: tudo já estava no sistema', $this->saida, 'An address that waits is not something that was written.');
+        $this->assertStringNotContainsString('exemplo.invalid', $this->saida, 'The address is in the details file only.');
+        $detalhes = (string) file_get_contents($this->detalhes);
+        $this->assertStringContainsString('ana@exemplo.invalid', $detalhes);
+        $this->assertStringContainsString('O CPF é de uma pessoa com outro nome.', $detalhes);
+
+        // João copies the column "pessoas" to the column "decisao", in the two lines.
+        $decisoes = $this->pasta . '/decisoes.csv';
+        file_put_contents($decisoes, preg_replace('/;([A-Za-z0-9_-]{22});(\r?)$/m', ';$1;$1$2', $detalhes, -1, $trocas));
+        $this->assertSame(2, $trocas, $detalhes);
+        $this->assertSame(Comando::OK, $this->gravar($planilha, "--decisoes=$decisoes"), $this->saida);
+        $this->assertSame([$ana, $bia], [$this->quem('ana@exemplo.invalid'), $this->quem('bia@exemplo.invalid')]);
+        $this->assertSame('Bibi', $apelido($bia));
+        $this->assertMatchesRegularExpression('/pendente\s+0\n/', $this->saida);
+        $this->assertMatchesRegularExpression('/e-mail a conferir\s+0\n/', $this->saida);
+    }
+
+    /**
+     * The same care when the row says who it is by the forum username, or by
+     * one address and brings a second one. "Já cadastrada" is about the
+     * person, "a conferir" about the address.
+     */
+    public function testASecondAddressAlsoWaits(): void
+    {
+        $ana = $this->s->pessoas->criar(['nome' => 'Ana Clara Exemplo', 'usuario_forum' => 'anaclara'], 'manual');
+        $this->gravar($this->planilha([['nome' => 'Ana Clara Exemplo', 'forum' => 'anaclara', 'email' => 'ana@exemplo.invalid']]));
+        $this->assertMatchesRegularExpression('/já cadastrada\s+1\n/', $this->saida);
+        $this->assertMatchesRegularExpression('/e-mail a conferir\s+1\s+linhas 3\n/', $this->saida);
+        $this->assertSame([], $this->s->pessoas->porEmail('ana@exemplo.invalid'));
+
+        // Two columns with addresses: one she has, one she does not.
+        $this->s->pessoas->adicionarEmail($ana, 'ana@exemplo.invalid');
+        [$mapa, $arquivo] = [$this->pasta . '/dois.json', $this->pasta . '/dois.csv'];
+        file_put_contents($mapa, json_encode(['tipo' => 'dois', 'programa' => 'ZZEXEMPLO', 'pessoa' => ['nome' => 'Nome', 'emails' => ['E-mail', 'Outro e-mail']]]));
+        file_put_contents($arquivo, "Nome;E-mail;Outro e-mail\nAna Clara Exemplo;ana@exemplo.invalid;outra@exemplo.invalid\nBia Teste;bia@exemplo.invalid;bia.outra@exemplo.invalid\n");
+        $codigo = (new ImportarComando($this->s, $this->dizer(), dirname(self::EXEMPLOS, 2)))->rodar(["--mapa=$mapa", "--arquivo=$arquivo", '--detalhes=' . $this->novosDetalhes(), '--gravar', '--autor=zzrbac_admin']);
+        $this->assertSame(Comando::OK, $codigo, $this->saida);
+        $this->assertMatchesRegularExpression('/e-mail a conferir\s+1\s+linhas 2\n/', $this->saida);
+        $this->assertSame([], $this->s->pessoas->porEmail('outra@exemplo.invalid'));
+        $this->assertSame($this->quem('bia@exemplo.invalid'), $this->quem('bia.outra@exemplo.invalid'), 'Bia is new: everything about her comes from this row.');
     }
 
     /**
