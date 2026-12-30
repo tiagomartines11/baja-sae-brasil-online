@@ -9,17 +9,24 @@ use PHPUnit\Framework\TestCase;
 /** The log of an unexpected error says where it happened, never what somebody typed. */
 final class ApiLoggerTraceTest extends TestCase
 {
-    private string|false $before;
+    /** As a server without our errors.ini, so that this tests the logger alone. */
+    private const PHP_OWN = ['zend.exception_ignore_args' => '0', 'zend.exception_string_param_max_len' => '15'];
+
+    /** @var array<string, string|false> */
+    private array $before = [];
 
     protected function setUp(): void
     {
-        // As a server without our errors.ini, so that this tests the logger alone.
-        $this->before = ini_set('zend.exception_ignore_args', '0');
+        foreach (self::PHP_OWN as $name => $value) {
+            $this->before[$name] = ini_set($name, $value);
+        }
     }
 
     protected function tearDown(): void
     {
-        ini_set('zend.exception_ignore_args', (string) $this->before);
+        foreach ($this->before as $name => $value) {
+            ini_set($name, (string) $value);
+        }
     }
 
     public function testTheTraceHasTheFunctionsAndNotTheirArguments(): void

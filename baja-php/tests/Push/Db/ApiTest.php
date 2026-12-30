@@ -48,7 +48,8 @@ final class ApiTest extends PushDbTestCase
         }
         $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = 'made-up-session-id';
         // An address of its own, so that the limits start from zero.
-        $_SERVER['REMOTE_ADDR'] = '2001:db8::' . dechex(random_int(1, 65535)) . ':' . dechex(random_int(1, 65535));
+        // The first half is what counts (ClientAddress), so that is where each test differs.
+        $_SERVER['REMOTE_ADDR'] = '2001:db8:' . dechex(random_int(1, 65535)) . ':' . dechex(random_int(1, 65535)) . '::1';
         $this->giveDirectly($this->user('manager'), 'event_manager', ScopeNode::evento('96BR'));
         $this->giveDirectly($this->user('other'), 'event_manager', ScopeNode::evento('96SU'));
         $this->giveDirectly($this->user('queue'), 'queue_manager', ScopeNode::fila('96BR', 1));
@@ -169,7 +170,7 @@ final class ApiTest extends PushDbTestCase
         $browser = $this->phones->browser();
         $this->assertSame(200, $this->call(null, 'POST', self::DEVICE . 'save', self::subscription($browser))->status);
         for ($i = 0; $i < 299; $i++) {
-            RateLimiter::hit('push-new:' . $_SERVER['REMOTE_ADDR'], 300, 600);
+            RateLimiter::hit('push-new:' . RateLimiter::clientIdentifier($_SERVER), 300, 600);
         }
         $this->assertSame(429, $this->call(null, 'POST', self::DEVICE . 'save', self::subscription($this->phones->browser()))->status);
         $this->assertSame(200, $this->call(null, 'POST', self::DEVICE . 'save', self::subscription($browser))->status);
