@@ -14,7 +14,7 @@ runs `--check` on every PR against the dev seed.
 | Change coming | What must stay equal | Snapshot files |
 |---|---|---|
 | BAJAAPP-54: one shared results builder replacing `resultados/prova.php`, `prova_juiz.php` and `Baja\Premiacao\Resolver` | every public results table, every premiação | `<ID>.json`, `<ID>.torneio.json`, `premiacao.<ID>.json` |
-| BAJAAPP-35: replacing `eval()` in `Input::solveFormula` | every team's vars and pontos, and every page (CI runs `--check` again with `FORMULA_ENGINE=safe`; [`formula-engine.md`](formula-engine.md)) | `formulas.<PROVA>.json`, all of them |
+| BAJAAPP-35: replacing `eval()` in `Input::solveFormula` | every team's vars and pontos, and every page (CI runs `--check` again with `FORMULA_ENGINE=eval`; [`formula-engine.md`](formula-engine.md)) | `formulas.<PROVA>.json`, all of them |
 | BAJAAPP-42 and the future API: what the public sees *during* an event | the spoiler view | `<ID>.spoilers.json` |
 
 For every event with `finalizado = 1` (14 of the 17 events in the seed):

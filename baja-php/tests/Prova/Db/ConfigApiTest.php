@@ -94,6 +94,12 @@ final class ConfigApiTest extends ConfigWorldTestCase
         return [
             'not JSON: a comma too many' => ['"min_max": {', '"min_max": {,', 'json', null],
             'a formula that cannot be read' => ['ROUND(100 * $Tmin', 'ROUND(100 * * $Tmin', 'formula', 'NORPTS'],
+            'a position that cannot be read' => ['"min_max": {', '"posicoes": {"P": {"valor": "strtoupper($T)"}}, "min_max": {', 'formula', 'posicoes › P › valor'],
+            'its tiebreak' => ['"min_max": {', '"posicoes": {"P": {"valor": "$T", "desempate": "$T $T"}}, "min_max": {', 'formula', 'posicoes › P › desempate'],
+            'who takes part in a bracket' => ['"min_max": {', '"seeding": {"able": {"inputs": ["NOR"], "formula": "strtoupper($T)"}}, "min_max": {', 'formula', 'seeding › able'],
+            'the order of a bracket' => ['"min_max": {', '"seeding": {"classification": [{"formula": "random"}, {"formula": "$T $T"}]}, "min_max": {', 'formula', 'seeding › classification › 1'],
+            'a field called vars' => ['"code": "PEN"', '"code": "vars"', 'name', 'reservado'],
+            'a min_max called formula' => ['"min_max": {', '"min_max": {"formula": "$T", ', 'name', 'reservado'],
             'two formulas that need each other' => ['"NORPTS": ', '"A": "$B + 1", "B": "$A + 1", "NORPTS": ', 'circle', 'A, B'],
             'the same code twice' => ['"code": "PEN"', '"code": "T"', 'field', 'campo T'],
         ];

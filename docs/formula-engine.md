@@ -1,16 +1,11 @@
 # Formula engine
 
 Every prova and resultado config is full of formulas: `ROUND($PONTOS, 2)`,
-`$T1 < $T2 ? $T1 : $T2`, `'<b>' . $Total . '</b>'`. The site has always run
-them with PHP's `eval()`, so **anyone with an admin account can run any code
-on the server** (`system('...')` in a column is enough). BAJAAPP-35 replaces
-`eval()` with an engine that reads the formula itself and allows only the
-small part of PHP the configs use.
-
-This page is about phases 3 and 4 of BAJAAPP-35: the new engine, built and
-proven. **It is not switched on yet.** The site still runs `eval()` until the
-comparison below has been run on staging against a copy of production and is
-clean.
+`$T1 < $T2 ? $T1 : $T2`, `'<b>' . $Total . '</b>'`. The site works them out
+with `SafeEngine` (BAJAAPP-35), which reads the formula itself and allows only
+the small part of PHP the configs use. **It is the default.** The engine before
+it, PHP's `eval()`, is still here to compare the two, and runs only where `.env`
+asks for it.
 
 The code is under `baja-php/src/Baja/Formula/`; the tests under
 `baja-php/tests/Unit/Formula/` (read them first: each construct and each
@@ -23,12 +18,13 @@ function is compared with `eval()` on the same input).
 
 | Value | Engine | What the pages get |
 |---|---|---|
-| blank or `eval` (default) | `EvalEngine` | `eval()`, as always |
-| `safe` | `SafeEngine` | the new engine only |
-| `shadow` | `ShadowEngine` | `eval()`'s answer; the new engine runs beside it and every difference is logged |
+| blank or `safe` (default) | `SafeEngine` | the safe engine only |
+| `eval` | `EvalEngine` | `eval()`: a formula can do anything PHP can |
+| `shadow` | `ShadowEngine` | `eval()`'s answer; the safe engine runs beside it and every difference is logged |
 
-Anything else is logged as a warning and `eval` is used. A change takes
-effect when `baja-app` is recreated (`docker compose up -d baja-app`).
+`eval` and `shadow` are for comparing, not for an open site. With either, the
+log has a warning (`FORMULA_ENGINE is eval…`), once an hour. Anything else is
+logged as a warning too, and `safe` is used. A change takes effect when `baja-app` is recreated (`docker compose up -d baja-app`).
 
 All formulas go through `Input::solveFormula()`, which asks the configured
 engine and turns any error into `null` (an empty cell), as before. The config
@@ -103,6 +99,22 @@ The parser also lists each formula's variables and functions
 (`SafeEngine::read($formula)->variables`). The config check uses that to
 report unknown variables ([`results-config-check.md`](results-config-check.md),
 check 4); the future validator and editor will use it too.
+
+### What a config may be saved with
+
+The app's editors and the pages `juiz/prova.php` and `juiz/resultado.php` ask
+the same rules before they save (`Baja\Configuracao\FormulaRules`):
+
+- **every formula can be read by `SafeEngine`**, wherever it is: `vars`,
+  `min_max`, `pontos`, `posicoes.*.valor`, `posicoes.*.desempate`,
+  `seeding.able.formula`, each `seeding.classification[].formula` (`random` is
+  a draw, not a formula), and a resultado's `val`, `val_spoilers`, `val_api`,
+  `highlight` and `tiebreak`;
+- **no field, variable or column is called `formula`, `this` or `vars`**: the
+  engine keeps the formula and its variables under those names.
+
+The message says where the mistake is. One that was stored already is shown in
+the app's editors, and does not stop a save.
 
 ## The order of a prova's formulas
 
@@ -300,8 +312,8 @@ VALUE, OTHER ERROR changes no page; read it anyway.
 ## On staging, against the copy of production
 
 Production has 87 events (61 with results configs in the design survey), many
-more than the seed, pre-2022 ones included. Run this before the engine is
-ever switched on. Paths assume the repository at `~/baja-sae-brasil-online`,
+more than the seed, pre-2022 ones included. Run this before a site
+that ran `eval()` gets this version. Paths assume the repository at `~/baja-sae-brasil-online`,
 as in `server-migration.md`.
 
 On the staging server, from the repository's `baja-infra/` folder, with a
@@ -357,16 +369,15 @@ Things to keep in mind:
   (every visit to a results page runs them), so nothing new runs on staging.
 
 Send `~/formula-engine-compare.txt` and `~/formula-engine-snapshots.txt` back
-to the PR or the ticket. Only when both are clean (or every difference is
-listed above with its reason) does the next step start: `shadow` on
-production for one event, then `safe`.
+to the ticket. Both must be clean, or every difference listed above with its
+reason.
 
 ## Tests
 
 ```
 docker compose exec baja-app vendor/bin/phpunit tests/Unit/Formula
 docker compose exec -e BAJA_TEST_DB=1 baja-app vendor/bin/phpunit --testsuite formula-compare-db
-docker compose exec --user "$(id -u):$(id -g)" -e FORMULA_ENGINE=safe baja-app php scripts/results-snapshot.php --check
+docker compose exec --user "$(id -u):$(id -g)" -e FORMULA_ENGINE=eval baja-app php scripts/results-snapshot.php --check
 ```
 
 - `tests/Unit/Formula/` (part of the `unit` suite): `GrammarTest` (each piece
@@ -381,7 +392,7 @@ docker compose exec --user "$(id -u):$(id -g)" -e FORMULA_ENGINE=safe baja-app p
   differences and the two fatal formulas it was given (`CompareFixtureTest`,
   which writes the event, so needs `BAJA_TEST_DB=1`).
 - CI runs both, and `results-snapshot.php --check` a second time with
-  `FORMULA_ENGINE=safe`.
+  `FORMULA_ENGINE=eval`: both engines publish the same results.
 
 ## Speed
 

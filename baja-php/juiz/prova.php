@@ -2,6 +2,8 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Configuracao\ConfigKind;
+use Baja\Configuracao\FormulaRules;
 use Baja\Model\EventoQuery;
 use Baja\Model\LogQuery;
 use Baja\Model\ProvaQuery;
@@ -54,6 +56,10 @@ $errosConfig = [];
 // saved either, and the form is shown again the same way.
 $erroPosicoes = [];
 
+// Set when a formula cannot be read or a name is reserved
+// (Baja\Configuracao\FormulaRules): not saved either, one message per problem.
+$errosFormulas = [];
+
 if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
     $nova = true;
 
@@ -68,6 +74,8 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
             if (!$params->valido()) {
                 $erroJson = $params->erro;
             } else if ($errosConfig = InputGroups::errorsOfParams($params->valor)) {
+                // Not saved; shown below.
+            } else if ($errosFormulas = FormulaRules::newErrors(ConfigKind::Prova, $params->valor, null)) {
                 // Not saved; shown below.
             } else if (($erroPosicoes = PosicoesRules::errorsForProva(EventGraph::load($currentEventId), $_POST['prova_id'], $params->valor)) !== []) {
                 // Not saved: the errors are shown with the form below.
@@ -140,6 +148,8 @@ if (isset($_REQUEST['nova']) && $_REQUEST['nova']=='true') {
         if (!$params->valido()) {
             $erroJson = $params->erro;
         } else if ($errosConfig = InputGroups::errorsOfParams($params->valor)) {
+            // Not saved; shown below.
+        } else if ($errosFormulas = FormulaRules::newErrors(ConfigKind::Prova, $params->valor, $prova->getParams())) {
             // Not saved; shown below.
         } else if (($erroPosicoes = PosicoesRules::errorsForProva(EventGraph::load($currentEventId), $prova->getProvaId(), $params->valor)) !== []) {
             // Not saved: the errors are shown with the form below.
@@ -232,6 +242,13 @@ echo EndedEvent::hideButtons();
                     </ul></td>
                 </tr>
                 <?php } ?>
+                <?php if ($errosFormulas) { ?>
+                <tr>
+                    <td colspan="2" style="color: red; font-weight: bold;">Parâmetros não salvos: há problemas nas fórmulas. Corrija o texto abaixo e salve de novo.<ul>
+                        <?php foreach ($errosFormulas as $erro) { ?><li><?= Html::e($erro) ?></li><?php } ?>
+                    </ul></td>
+                </tr>
+                <?php } ?>
                 <?php if ($erroPosicoes !== []) { ?>
                 <tr>
                     <td colspan="2" style="color: red; font-weight: bold;">Parâmetros não salvos: erro em <code>posicoes</code> (veja a <a href="ajuda_prova.php#posicoes" target="_blank">ajuda</a>). Corrija o texto abaixo e salve de novo.<?php foreach ($erroPosicoes as $erro) { ?><br /><?= Html::e($erro) ?><?php } ?></td>
@@ -283,7 +300,7 @@ echo EndedEvent::hideButtons();
                 </tr>                
                 <tr>
                     <td><textarea style="width:700px;min-height:600px;" name="params" id="params" <?= $nova?'':'oninput="resetStyles();"' ?>><?php
-                        if ($erroJson !== null || $errosConfig || $erroPosicoes !== []) {
+                        if ($erroJson !== null || $errosConfig || $errosFormulas || $erroPosicoes !== []) {
                             // Give back exactly what was typed, so the fix is one edit away
                             echo htmlspecialchars($_POST['params'] ?? '');
                         } else {

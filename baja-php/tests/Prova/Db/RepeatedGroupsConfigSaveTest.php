@@ -153,6 +153,53 @@ final class RepeatedGroupsConfigSaveTest extends TestCase
         $this->assertSame('1', self::selectOne('SELECT COUNT(*) FROM resultado WHERE resultado_id = ?', [self::RESULTADO]));
     }
 
+    /**
+     * The same pages, the formulas (Baja\Configuracao\FormulaRules; every
+     * place is in tests/Unit/Configuracao/FormulaRulesTest). One that the
+     * engine cannot read is not saved, new or changed, and the page says where.
+     */
+    public function testAFormulaThatCannotBeReadIsNotSaved(): void
+    {
+        $prova = $this->saveProva('{"posicoes": {"P": {"valor": "strtoupper($T)"}}}');
+        $this->assertSame(200, $prova['status']);
+        $this->assertStringContainsString('Parâmetros não salvos: há problemas nas fórmulas', $prova['body']);
+        $this->assertStringContainsString('posicoes › P › valor: ', $prova['body']);
+        $this->assertStringContainsString(htmlspecialchars('{"valor": "strtoupper($T)"}'), $prova['body'], 'the text comes back as typed');
+        $this->assertSame('{}', self::selectOne("SELECT params FROM prova WHERE evento_id = ? AND prova_id = 'TRG'", [self::EVENT]));
+
+        $page = $this->openPage(self::EVENT, 'prova.php', self::ADMIN, ['nova' => 'true']);
+        $new = $this->submitForm(self::EVENT, 'prova.php', self::ADMIN, ['nova' => 'true'], [
+            '_csrf' => $this->formTokenIn($page['body']), 'act' => 'Salvar', 'prova_id' => 'TRH', 'nome' => 'Outra', 'params' => '{"vars": {"formula": "1"}}',
+        ]);
+        $this->assertStringContainsString('O nome &quot;formula&quot; é reservado', $new['body']);
+        $this->assertSame('0', self::selectOne("SELECT COUNT(*) FROM prova WHERE evento_id = ? AND prova_id = 'TRH'", [self::EVENT]));
+
+        $resultado = $this->saveNewResultado('{"colunas": [{"header": "Total", "val": "strtoupper($T)"}]}');
+        $this->assertStringContainsString('Colunas não salvas: há problemas nas fórmulas', $resultado['body']);
+        $this->assertStringContainsString('coluna &quot;Total&quot; › val: ', $resultado['body']);
+        $this->assertSame('0', self::selectOne('SELECT COUNT(*) FROM resultado WHERE resultado_id = ?', [self::RESULTADO]));
+
+        $this->assertSame(302, $this->saveNewResultado('{"colunas": [{"header": "Total", "val": "$T"}]}')['status']);
+        $page = $this->openPage(self::EVENT, 'resultado.php', self::ADMIN, ['id' => self::RESULTADO]);
+        $changed = $this->submitForm(self::EVENT, 'resultado.php', self::ADMIN, ['id' => self::RESULTADO], [
+            '_csrf' => $this->formTokenIn($page['body']), 'act' => 'Atualizar', 'nome' => 'Tração', 'inputs' => 'TRG', 'colunas' => '{"colunas": [{"header": "vars", "val": "$T"}]}',
+        ]);
+        $this->assertStringContainsString('O nome &quot;vars&quot; é reservado', $changed['body']);
+        $this->assertStringContainsString('Total', self::selectOne('SELECT colunas FROM resultado WHERE resultado_id = ?', [self::RESULTADO]));
+    }
+
+    /** A mistake that was stored before the rule does not stop the organiser from changing something else. */
+    public function testAStoredFormulaThatCannotBeReadStays(): void
+    {
+        $old = '{"vars": {"formula": "1", "X": "strtoupper($T)"}}';
+        self::execute("UPDATE prova SET params = ? WHERE evento_id = ? AND prova_id = 'TRG'", [$old, self::EVENT]);
+
+        $saved = $this->saveProva('{"vars": {"formula": "1", "X": "strtoupper($T)", "Y": "$T"}}');
+
+        $this->assertSame(302, $saved['status']);
+        $this->assertStringContainsString('"Y"', self::selectOne("SELECT params FROM prova WHERE evento_id = ? AND prova_id = 'TRG'", [self::EVENT]));
+    }
+
     // ------------------------------------------------------------------
 
     /** Opens the prova's page, then presses Atualizar with $params, as the organiser does. */
