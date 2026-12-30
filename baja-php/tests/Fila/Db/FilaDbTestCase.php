@@ -63,6 +63,41 @@ abstract class FilaDbTestCase extends RbacDbTestCase
         $this->bruno = new Actor($this->user('bruno'), 'zzrbac_bruno');
     }
 
+    protected function tearDown(): void
+    {
+        if (isset($this->con)) {
+            $this->removeVolunteers();
+        }
+        parent::tearDown();
+    }
+
+    /**
+     * The volunteers' people work at this queue: a round of theirs is this
+     * event, and its activity "Fila de teste" points at the queue.
+     */
+    protected function volunteersUse(int $queue): void
+    {
+        foreach ([
+            "INSERT INTO atividade_catalogo (programa_id, codigo, nome) VALUES ('BAJA', 'zzfila', 'Fila de teste')",
+            "INSERT INTO voluntario_campanha (programa_id, codigo, nome, criado_em) VALUES ('BAJA', 'zzfila', 'Campanha de teste', '2099-01-01')",
+            "INSERT INTO voluntario_rodada (campanha_id, evento_id, codigo, nome, conclusao, inicio, fim)
+             SELECT campanha_id, '96BR', 'zzfila', 'Rodada de teste', 'presenca', '2099-03-10', '2099-03-12' FROM voluntario_campanha WHERE codigo = 'zzfila'",
+            "INSERT INTO voluntario_atividade (rodada_id, evento_id, atividade_catalogo_id, fila_id)
+             SELECT r.rodada_id, r.evento_id, k.atividade_catalogo_id, $queue FROM voluntario_rodada r JOIN atividade_catalogo k ON k.codigo = r.codigo WHERE r.codigo = 'zzfila'",
+        ] as $sql) {
+            $this->con->exec($sql);
+        }
+    }
+
+    /** Before the event: MySQL refuses to delete one that the volunteers use. */
+    private function removeVolunteers(): void
+    {
+        $this->con->exec("DELETE a FROM voluntario_atividade a JOIN voluntario_rodada r USING (rodada_id) WHERE r.codigo = 'zzfila'");
+        $this->con->exec("DELETE FROM voluntario_rodada WHERE codigo = 'zzfila'");
+        $this->con->exec("DELETE FROM voluntario_campanha WHERE codigo = 'zzfila'");
+        $this->con->exec("DELETE FROM atividade_catalogo WHERE codigo = 'zzfila'");
+    }
+
     /** Changes columns of the queue directly, as the starting point of a test. */
     protected function configure(array $columns): void
     {

@@ -9,6 +9,9 @@ import { API_BASE } from '../config';
 import type {
 	EventAnswer,
 	EventListAnswer,
+	EventTeamsAnswer,
+	PublicTeamAnswer,
+	PublicTeamInList,
 	QueueAnswer,
 	QueueListAnswer,
 	RaceAnswer,
@@ -108,6 +111,27 @@ export function fetchTournament(eventId: string, resultadoId: string, abortSigna
 		buildEndpointUrl('torneio', { evt: eventId, id: resultadoId }),
 		abortSignal
 	);
+}
+
+export function fetchEventTeams(eventId: string, abortSignal?: AbortSignal) {
+	return getJson<EventTeamsAnswer>(buildEndpointUrl('equipes', { evt: eventId }), abortSignal);
+}
+
+/** Every permanent team of the site's program. */
+export function fetchPublicTeams(abortSignal?: AbortSignal) {
+	return getJson<{ teams: PublicTeamInList[] }>(`${API_BASE}/resultados/equipespermanentes.php`, abortSignal);
+}
+
+export function fetchPublicTeam(id: string, abortSignal?: AbortSignal) {
+	return getJson<PublicTeamAnswer>(buildEndpointUrl('equipepermanente', { id }), abortSignal);
+}
+
+/** What the teams' pages say when one of the two above failed. The other messages here speak of results. */
+export function teamsProblem(cause: unknown): string {
+	const status = cause instanceof ApiError ? cause.httpStatus : null;
+	if (status === 0) return 'Sem conexão com o servidor.';
+	if (status === 429) return 'Muitas consultas em pouco tempo. Espere um minuto e tente de novo.';
+	return 'O servidor não respondeu como esperado.';
 }
 
 /** The queues that are open or will open, or every queue of one event. */

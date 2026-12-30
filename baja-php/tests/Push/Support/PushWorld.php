@@ -5,6 +5,7 @@ namespace Baja\Tests\Push\Support;
 
 use Baja\Push\Settings;
 use Propel\Runtime\Connection\ConnectionInterface;
+use RuntimeException;
 
 /**
  * Made-up phones, and the push service that serves them
@@ -19,32 +20,81 @@ final class PushWorld
     /** Another pair, of "another environment": the number 2. */
     public const OTHER_PRIVATE_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI';
 
-    private static ?self $running = null;
-    /** @var resource */
-    private $server;
-    public readonly string $url;
+    /** How long the service has to start answering, in seconds. It usually needs a tenth of one. */
+    private const PATIENCE = 5.0;
 
-    private function __construct()
+    private static ?self $running = null;
+
+    /** @param resource $server its process */
+    private function __construct(public readonly string $url, private $server)
     {
-        $port = random_int(20_000, 40_000);
-        $this->url = "http://127.0.0.1:$port";
-        $this->server = proc_open(
+        register_shutdown_function(fn() => $this->stop());
+    }
+
+    /**
+     * Starts the push service on the first of these ports that works.
+     *
+     * A port may be taken: by a server, or by the near end of a connection,
+     * such as the tests' own to MySQL. The service cannot start there, and
+     * without it every test fails for a reason that looks like something else.
+     *
+     * @param list<int> $ports
+     */
+    public static function onOneOf(array $ports): self
+    {
+        $problems = [];
+        foreach ($ports as $port) {
+            $started = self::startOn($port);
+            if (!is_string($started)) {
+                return new self("http://127.0.0.1:$port", $started);
+            }
+            $problems[] = "port $port: $started";
+        }
+        throw new RuntimeException("The tests' push service (fake-push-service.php) did not start.\n" . implode("\n", $problems));
+    }
+
+    /** @return resource|string the process, already answering, or why there is none */
+    private static function startOn(int $port)
+    {
+        // Somebody else's server there could answer in place of ours.
+        $other = @fsockopen('127.0.0.1', $port, timeout: 1);
+        if ($other !== false) {
+            fclose($other);
+            return 'another program answers there';
+        }
+        $output = tmpfile();
+        $server = proc_open(
             [PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/fake-push-service.php'],
-            [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            [1 => ['file', '/dev/null', 'w'], 2 => $output],
             $pipes,
             null,
             ['PHP_CLI_SERVER_WORKERS' => '6'] + getenv()
         );
-        register_shutdown_function(fn() => $this->stop());
-        for ($i = 0; $i < 100 && @file_get_contents("$this->url/count") === false; $i++) {
+        $askWithin = stream_context_create(['http' => ['timeout' => 1]]);
+        $until = microtime(true) + self::PATIENCE;
+        // With its port taken, PHP says so and ends at once.
+        while (proc_get_status($server)['running'] && microtime(true) < $until) {
+            if (@file_get_contents("http://127.0.0.1:$port/count", false, $askWithin) !== false) {
+                return $server;
+            }
             usleep(50_000);
         }
+        $why = proc_get_status($server)['running'] ? 'no answer in ' . self::PATIENCE . ' s' : 'it ended by itself';
+        self::end($server);
+        rewind($output);
+        return trim("$why. " . stream_get_contents($output));
+    }
+
+    /** @return list<int> ten to try, below those Linux gives to connections (from 32768 on) */
+    private static function somePorts(): array
+    {
+        return array_map(static fn(): int => random_int(20_000, 32_000), range(1, 10));
     }
 
     /** The one of this run of the tests; it starts the first time. */
     public static function start(): self
     {
-        self::$running ??= new self();
+        self::$running ??= self::onOneOf(self::somePorts());
         self::$running->ask('/reset', []);
         self::env('ENV', 'dev');
         self::env('PUSH_FAKE_SERVICE', self::$running->url);
@@ -58,13 +108,24 @@ final class PushWorld
         unset($_ENV[$name]);
     }
 
-    private function stop(): void
+    public function stop(): void
     {
+        self::end($this->server);
+        if (self::$running === $this) {
+            self::$running = null;
+        }
+    }
+
+    /** @param resource $server */
+    private static function end($server): void
+    {
+        ['running' => $isRunning, 'pid' => $pid] = proc_get_status($server);
+        if (!$isRunning) {
+            return;
+        }
         // Its workers are children of its own, in the same group of processes only by chance.
-        $pid = proc_get_status($this->server)['pid'];
         exec("pkill -P $pid");
-        proc_terminate($this->server);
-        self::$running = null;
+        proc_terminate($server);
     }
 
     public static function settings(string $mode = Settings::REAL, string $privateKey = self::PRIVATE_KEY): Settings

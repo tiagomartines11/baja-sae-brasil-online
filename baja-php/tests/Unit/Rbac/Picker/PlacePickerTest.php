@@ -70,6 +70,7 @@ final class PlacePickerTest extends TestCase
     public function testTheRoleDecidesHowDeepTheFormGoes(): void
     {
         $this->assertSame(PlacePicker::DEPTH_NONE, PlacePicker::depth(null), 'no role chosen yet');
+        $this->assertSame(PlacePicker::DEPTH_NONE, PlacePicker::depth(self::role('activity_leader', 'Líder', [ScopeType::ATIVIDADE])), 'given on a volunteer activity, which this form does not have');
         $this->assertSame(PlacePicker::DEPTH_ITEMS, PlacePicker::depth(self::judge()));
         $this->assertSame(PlacePicker::DEPTH_EVENTO, PlacePicker::depth(self::eventManager()));
         $this->assertSame(PlacePicker::DEPTH_PROGRAMA, PlacePicker::depth(self::certificateManager()));

@@ -20,6 +20,15 @@ export interface SiteUnderTest {
 	tournament: { event: string; resultado: string };
 	/** A link on the page of `event`: its title there, its name, and the site it leads to. */
 	link: { section: string; name: string; leadsTo: string };
+	/** Its invented permanent teams (baja-php/tests/Support/teams-screens-world.php). */
+	teams: {
+		/** Brought cars 1 and 2 to `event`, and car 1 to the tournament's. */
+		known: string;
+		/** Of another country, and inactive. */
+		abroad: string;
+		/** Of another program, so of the other site. */
+		foreign: string;
+	};
 	/** Where the "Fórum" of the bar points to. */
 	forum: string;
 	/** Where the "Certificados" of the bar points to. Null on a site without that link. */
@@ -44,6 +53,7 @@ export const sites = {
 		ofOneProva: '26BR_END',
 		tournament: { event: '98BT', resultado: '98BT_SPR' },
 		link: { section: 'Almanaque', name: 'Almanaque', leadsTo: 'arquivos.saebrasil.org.br' },
+		teams: { known: 'Baja Pública', abroad: 'Baja do Exterior', foreign: 'Fórmula Pública' },
 		forum: 'http://forum.baja.local',
 		certificates: 'http://certificado.baja.local',
 		otherTheme: { button: 'Claro', value: 'light' },
@@ -64,6 +74,7 @@ export const sites = {
 		ofOneProva: '98FO_ENC',
 		tournament: { event: '98FT', resultado: '98FT_SPR' },
 		link: { section: 'Regulamento', name: 'Regulamento', leadsTo: 'example.org' },
+		teams: { known: 'Fórmula Pública', abroad: 'Fórmula do Exterior', foreign: 'Baja Pública' },
 		forum: '/ir/forum',
 		certificates: null,
 		otherTheme: { button: 'Escuro', value: 'dark' },

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Unit\Rbac;
 
 use Baja\Rbac\Permission\Permission;
+use Baja\Rbac\Role\Role;
 use Baja\Rbac\Scope\ScopeType;
 use PHPUnit\Framework\TestCase;
 
@@ -101,5 +102,26 @@ final class PermissionCatalogueTest extends TestCase
     public function testGivingRolesAppliesEverywhere(): void
     {
         $this->assertEqualsCanonicalizing(ScopeType::cases(), Permission::ROLE_GRANT->appliesTo());
+    }
+
+    /**
+     * Whoever prepares the volunteers' work may also see it (BAJAAPP-155). So a
+     * role with voluntario.manage has voluntario.read, also a role somebody made
+     * on the roles page before voluntario.read existed. Never the other way
+     * round: who only reads must not be able to change anything.
+     */
+    public function testWhoMayChangeVolunteersMayAlsoSeeThem(): void
+    {
+        $role = static fn(Permission ...$has): Role => new Role(1, 'made_up', 'Papel inventado', '', false, [ScopeType::PROGRAMA], $has);
+        $this->assertTrue($role(Permission::VOLUNTARIO_MANAGE)->has(Permission::VOLUNTARIO_READ));
+        $this->assertFalse($role(Permission::VOLUNTARIO_READ)->has(Permission::VOLUNTARIO_MANAGE));
+        $this->assertFalse($role(Permission::EVENTO_MANAGE)->has(Permission::VOLUNTARIO_READ));
+    }
+
+    /** It is the only permission that comes with another, and it can be asked about wherever the other can. */
+    public function testOnlyReadingVolunteersComesWithAnotherPermission(): void
+    {
+        $this->assertSame([Permission::VOLUNTARIO_READ], array_values(array_filter(Permission::cases(), static fn(Permission $p): bool => $p->includedIn() !== null)));
+        $this->assertSame(Permission::VOLUNTARIO_MANAGE->appliesTo(), Permission::VOLUNTARIO_READ->appliesTo());
     }
 }

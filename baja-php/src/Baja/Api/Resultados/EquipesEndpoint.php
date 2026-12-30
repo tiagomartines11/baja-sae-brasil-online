@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace Baja\Api\Resultados;
 
+use Baja\Equipes\PublicTeams;
 use Baja\Model\Equipe;
 use Baja\Model\EquipeQuery;
 use Baja\Model\Evento;
+use Baja\Programa\SitePrograma;
 
 /**
  * GET resultados/equipes.php?evt=26BR
@@ -25,18 +27,22 @@ final class EquipesEndpoint
     {
         $evento = Lookup::evento($params['evt']);
         $equipes = EquipeQuery::create()->filterByEventoId($evento->getEventoId())->orderByEquipeId()->find();
-        return new Response(self::shape($evento, iterator_to_array($equipes, false)), CachePolicy::forEvent($evento));
+        return new Response(self::shape($evento, iterator_to_array($equipes, false), (new PublicTeams(SitePrograma::doPedido()))->linksOf($evento->getEventoId())), CachePolicy::forEvent($evento));
     }
 
     /**
      * @param list<Equipe> $equipes
+     * @param array<int, int> $links PublicTeams::linksOf()
      * @return array<string, mixed>
      */
-    public static function shape(Evento $evento, array $equipes): array
+    public static function shape(Evento $evento, array $equipes, array $links = []): array
     {
         return [
             'event_id' => $evento->getEventoId(),
-            'teams' => array_map([self::class, 'team'], $equipes),
+            'teams' => array_map(static fn(Equipe $equipe): array => self::team($equipe) + [
+                // The team's page in the app. Null too when it has none on this site.
+                'permanent_team_id' => $links[$equipe->getEquipeId()] ?? null,
+            ], $equipes),
         ];
     }
 

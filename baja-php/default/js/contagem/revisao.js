@@ -15,13 +15,15 @@ import { desenharBarra, desenharBarraSemEstado } from './revisao-barra.js';
 import {
   aplicarResposta, avisoDeConexao, criarOrdemDePedidos, estadoDaResposta, pedidoDeEstado, proximaConsultaEm,
 } from './revisao-conexao.js';
+import { ligarDicas } from './revisao-dica.js';
 import { alertaSelecionado, atualizarListaDeCarros, criarDesenho, janelaDesatualizada } from './revisao-desenho.js';
 import { estaDigitandoEm } from './revisao-dom.js';
 import { guardarFiltros, lerFiltrosGuardados, normalizarFiltros } from './revisao-historico.js';
 import { criarLinhaDoTempo } from './revisao-linha.js';
 import { ligarFiltrosDoHistorico } from './revisao-tabela.js';
 import {
-  agoraServidorMs, armazenamentoLocal, horarioOficialMs, mostrarAba, mostrarMensagem, pagina, relogioOficial, tela,
+  agoraServidorMs, aoMudarDeLargura, armazenamentoLocal, avisarDeMensagem, ehCelular, horarioOficialMs, mostrarAba, mostrarMensagem, pagina,
+  relogioOficial, tela,
 } from './revisao-tela.js';
 
 // Puts the answers in order; see criarOrdemDePedidos().
@@ -60,7 +62,7 @@ const acoesDoDetalhe = {
   escolherEntrada,
   recarregar: carregarJanela,
   // The timeline stays, back to following the race.
-  fechar: () => { fecharSelecao(); mostrarAba('fila'); },
+  fechar: () => { fecharSelecao(); irParaAba('fila'); },
 };
 
 // The permanent timeline at the top of the page.
@@ -70,13 +72,14 @@ const linha = criarLinhaDoTempo({
   escolherEntrada,
 });
 
-const { desenharTudo, desenharDetalhe } = criarDesenho({
+const { desenharTudo, desenharDetalhe, desenharTopo, soltarListas, recomecar, dedo } = criarDesenho({
   acoes,
   acoesDoDetalhe,
   escolherAlerta,
   escolherCarro,
   abrirDoHistorico,
   desenharLinha: linha.atualizar,
+  abrirSituacao: () => mostrarSituacao(true),
 });
 
 // Takes a full state. `numero` is the number of the request it answers;
@@ -115,6 +118,7 @@ function carregarJanela() {
 // desenharTudo() runs, from what it already has where it can.
 function selecionar(selecao) {
   tela.selecao = selecao;
+  tela.alertaSumiu = false;
   tela.janela = null;
   tela.erroDaJanela = false;
   tela.entradaSelecionadaId = null;
@@ -124,11 +128,12 @@ function selecionar(selecao) {
   mostrarMensagem(null);
   linha.novaSelecao();
   desenharTudo();
-  mostrarAba('alerta');
+  mostrarAba('alerta', { doTopo: true });
 }
 
 function fecharSelecao() {
   tela.selecao = null;
+  tela.alertaSumiu = false;
   tela.janela = null;
   tela.entradaSelecionadaId = null;
   tela.modoManual = false;
@@ -140,9 +145,14 @@ function fecharSelecao() {
 // is on the Detalhe tab.
 function escolherEntrada(id) {
   tela.entradaSelecionadaId = tela.entradaSelecionadaId === id ? null : id;
+  tela.alertaSumiu = false;
   desenharTudo();
   if (tela.entradaSelecionadaId !== null) {
     mostrarAba('alerta');
+    if (ehCelular()) {
+      // Its box is below the flag's text, often out of sight.
+      pagina.detalhe.querySelector('.caixa-entrada')?.scrollIntoView({ block: 'nearest' });
+    }
   }
 }
 
@@ -174,7 +184,8 @@ function abrirDoHistorico(alvo) {
 // the sticky status bar, or below the fold).
 function mostrarLinhaDoTempo() {
   const zona = pagina.zonas.querySelector('.zona-linha');
-  if (!zona) {
+  // On a phone it is at the top of the tab that was just opened.
+  if (!zona || ehCelular()) {
     return;
   }
   const tampado = Math.max(pagina.barra?.getBoundingClientRect().bottom ?? 0, pagina.abas.getBoundingClientRect().bottom);
@@ -240,6 +251,7 @@ async function consultar(pedirTudo = false) {
   const aviso = avisoDeConexao(tela.falhas, tela.sessaoExpirada);
   pagina.avisoConexao.textContent = aviso ?? '';
   pagina.avisoConexao.className = aviso ? 'revisao-aviso erro' : 'revisao-aviso oculto';
+  desenharTopo();
   const proxima = proximaConsultaEm(pedirTudoJa, tela.falhas);
   proximaConsulta = setTimeout(() => consultar(proxima.pedirTudo), proxima.atrasoMs);
 }
@@ -260,9 +272,42 @@ function atualizarAgora() {
 pagina.abas.addEventListener('click', (evento) => {
   const aba = evento.target.closest('button')?.dataset.aba;
   if (aba) {
-    mostrarAba(aba);
+    irParaAba(aba);
   }
 });
+
+// A tab somebody opens shows what there is now; from then on its lists wait
+// for a tap (phone; see revisao-parada.js).
+function irParaAba(nome) {
+  const outra = pagina.zonas.dataset.abaAtiva !== nome;
+  mostrarSituacao(false);
+  mostrarAba(nome);
+  if (outra && ehCelular()) {
+    soltarListas();
+    desenharTudo();
+  }
+}
+
+// ---- phone ------------------------------------------------------------------------
+
+// The status bar, the notices and the links to the other pages, over the
+// tabs. On a computer they are always on screen and this does nothing.
+function mostrarSituacao(aberta) {
+  document.body.classList.toggle('situacao-aberta', aberta);
+  pagina.celular.tira.setAttribute('aria-expanded', String(aberta));
+  document.getElementById('tira-info').textContent = aberta ? '✕' : 'ⓘ';
+}
+
+pagina.celular.tira.addEventListener('click', () => mostrarSituacao(!document.body.classList.contains('situacao-aberta')));
+avisarDeMensagem(desenharTopo);
+aoMudarDeLargura(() => { mostrarSituacao(false); recomecar(); });
+ligarDicas(pagina.celular.dica, { ehCelular, abrirCarro: (numero) => escolherCarro(numero) });
+
+// Nothing is redrawn between the touch and the release (see `dedo`). The
+// click comes right after the release, and must find the button it was for.
+document.addEventListener('pointerdown', () => { if (ehCelular()) dedo.tocou(); }, true);
+document.addEventListener('pointercancel', () => dedo.soltou(), true);
+document.addEventListener('pointerup', () => setTimeout(dedo.soltou, 50), true);
 
 // A / K / V act on the selected flag. Ignored while typing in a field, so a
 // car number or a time can contain anything.
@@ -272,6 +317,9 @@ document.addEventListener('keydown', (evento) => {
   }
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
     return;
+  }
+  if (tela.detalheParado) {
+    return; // the keys are the buttons, and those are off
   }
   // K does nothing on a flag that has no K button (a repeat): confirmarAlerta checks.
   // 1, 2, 3 are the "Usar o tempo de …" buttons, and only where the flag
@@ -315,6 +363,7 @@ setInterval(() => {
   relogioOficial.vigiar(performance.now(), Date.now());
   if (tela.estado) {
     desenharBarra(pagina.barra, tela.estado, agoraServidorMs(), horarioOficialMs());
+    desenharTopo();
     // The live timeline follows the race.
     linha.aCadaSegundo();
   }

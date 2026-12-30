@@ -77,6 +77,8 @@ final class ApiTest extends PushDbTestCase
             'REQUEST_URI' => $address,
             'QUERY_STRING' => $query,
             'CONTENT_TYPE' => 'application/json',
+            // Every browser says which site a POST comes from. Without a login it must be there.
+            'HTTP_ORIGIN' => rtrim(Url::subdomain('app'), '/'),
         ] + ($name === null ? [] : ['HTTP_X_CSRF_TOKEN' => SessionToken::current()]), $body === null ? '' : (string) json_encode($body));
         $json = (string) json_encode($answer->body, JSON_UNESCAPED_SLASHES);
         AppContract::assertAnswer($method, $path, $answer->status, $json);
@@ -131,7 +133,7 @@ final class ApiTest extends PushDbTestCase
     public function testAnotherSiteIsRefused(): void
     {
         $body = self::subscription($this->phones->browser());
-        foreach ([['HTTP_ORIGIN' => 'https://stranger.invalid'], ['HTTP_SEC_FETCH_SITE' => 'cross-site'], ['HTTP_SEC_FETCH_SITE' => 'same-site']] as $server) {
+        foreach ([['HTTP_ORIGIN' => 'https://stranger.invalid'], ['HTTP_ORIGIN' => null], ['HTTP_SEC_FETCH_SITE' => 'cross-site'], ['HTTP_SEC_FETCH_SITE' => 'same-site']] as $server) {
             $this->assertSame([403, 'foreign_origin'], [($answer = $this->call(null, 'POST', self::DEVICE . 'save', $body, $server))->status, $answer->body['code']]);
         }
         $this->assertSame(415, $this->call(null, 'POST', self::DEVICE . 'save', $body, ['CONTENT_TYPE' => 'text/plain'])->status);

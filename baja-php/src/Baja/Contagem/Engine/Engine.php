@@ -75,7 +75,16 @@ final class Engine
         $referenceLapsByCar = $counter->ruleApplied === Settings::MODO_CONFIRMADAS
             ? $lapsByCar
             : LapBuilder::buildReference($counter->groupsByCar, $timeline, $settings);
-        $pace = new PaceModel($referenceLapsByCar, $settings);
+        $pace = new PaceModel($referenceLapsByCar, $settings, $timeline);
+        $timeline->newPaceKnownMs = $pace->newPaceKnownMoments();
+        $timeline->massSlowdowns = MassSlowdown::find(
+            $referenceLapsByCar,
+            $timeline,
+            $pace,
+            $settings,
+            min($input->nowMs, $timeline->encerramentoMs ?? $input->nowMs),
+            fn(int $momentMs): bool => $counter->availability->allSyncedThrough($momentMs)
+        );
 
         $flagDetector = new FlagDetector($settings, $counter->availability, $pace, $timeline, $counter->sourcesById, $input->validCars, $input->unclassifiedCars);
         $flags = $flagDetector->detect(

@@ -82,6 +82,30 @@ enum Permission: string
      */
     case PROGRAMA_MANAGE = 'programa.manage';
 
+    /** Volunteers of a program or an event: their records, sign-ups and history. Reaches a person through a tie to that place (Baja\Pessoa\AcessoPessoa). New in BAJAAPP-119. */
+    case VOLUNTARIO_MANAGE = 'voluntario.manage';
+
+    /** See HR's pages about volunteers and change nothing (docs/voluntarios.md, "Who only reads"). voluntario.manage includes it: see includedIn(). New in BAJAAPP-155. */
+    case VOLUNTARIO_READ = 'voluntario.read';
+
+    /** Decide about volunteers: approve or refuse a registration, decide about a candidate, join two records, approve a selection and publish it. New in BAJAAPP-119. */
+    case VOLUNTARIO_APPROVE = 'voluntario.approve';
+
+    /** Edit how many volunteers an activity needs, and see who is allocated there. On one activity, it is what its leader has (role activity_leader). New in BAJAAPP-119. */
+    case VOLUNTARIO_DEMAND = 'voluntario.demand';
+
+    /** Read a volunteer's full CPF; each read is logged (Baja\Pessoa\CofreCpf). Only platform_admin can give it: see docs/rbac.md. New in BAJAAPP-119. */
+    case VOLUNTARIO_READ_CPF = 'voluntario.read_cpf';
+
+    /** Read a volunteer's sensitive texts (why a standing changed; later, diet); each read is logged. Only platform_admin can give it. New in BAJAAPP-119. */
+    case VOLUNTARIO_READ_SENSITIVE = 'voluntario.read_sensitive';
+
+    /** Put somebody who never signed up in a round, after its result is out (Baja\Voluntario\Inclusoes). With voluntario.manage, and in no HR role by itself. New in BAJAAPP-119. */
+    case VOLUNTARIO_INCLUDE_LATE = 'voluntario.include_late';
+
+    /** The caterer's list: every food restriction with its number for each day, without people's names (Baja\Voluntario\Cozinha). One restriction may be enough to know who it is, so no HR role has it by itself. New in BAJAAPP-119. */
+    case VOLUNTARIO_READ_KITCHEN = 'voluntario.read_kitchen';
+
     /** The permanent teams of a program, the link of each car to its team, and the schools and campuses they are of (docs/equipes.md). No legacy code; added by PropelMigration_1799600100. */
     case EQUIPE_PERMANENTE_MANAGE = 'equipe_permanente.manage';
 
@@ -89,7 +113,10 @@ enum Permission: string
     public function appliesTo(): array
     {
         return match ($this) {
-            self::EVENTO_MANAGE, self::CERTIFICADO_MANAGE => [ScopeType::PROGRAMA, ScopeType::EVENTO],
+            self::EVENTO_MANAGE, self::CERTIFICADO_MANAGE,
+            self::VOLUNTARIO_MANAGE, self::VOLUNTARIO_READ, self::VOLUNTARIO_APPROVE, self::VOLUNTARIO_READ_CPF, self::VOLUNTARIO_READ_SENSITIVE, self::VOLUNTARIO_READ_KITCHEN => [ScopeType::PROGRAMA, ScopeType::EVENTO],
+            self::VOLUNTARIO_INCLUDE_LATE => [ScopeType::PROGRAMA],
+            self::VOLUNTARIO_DEMAND => [ScopeType::PROGRAMA, ScopeType::EVENTO, ScopeType::ATIVIDADE],
             self::PROVA_CONFIGURE => [ScopeType::EVENTO, ScopeType::PROVA],
             self::FILA_MANAGE => [ScopeType::EVENTO, ScopeType::FILA],
             self::PROVA_ENTER_SCORES, self::CONTAGEM_COUNT, self::CONTAGEM_PIT_LOG, self::CONTAGEM_CONTROL => [ScopeType::PROVA],
@@ -111,6 +138,16 @@ enum Permission: string
             self::CONTAGEM_COUNT, self::CONTAGEM_PIT_LOG, self::CONTAGEM_CONTROL => true,
             default => false,
         };
+    }
+
+    /**
+     * The permission that gives this one too: whoever may change something
+     * may also see it. It is here and not in role_permission, so a role
+     * somebody made on the roles page follows it too (Role::has).
+     */
+    public function includedIn(): ?self
+    {
+        return $this === self::VOLUNTARIO_READ ? self::VOLUNTARIO_MANAGE : null;
     }
 
     public function appliesToType(ScopeType $type): bool

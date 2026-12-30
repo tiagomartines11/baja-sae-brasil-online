@@ -10,7 +10,8 @@
 
 	Sorting: pressing a column's header sorts by it, pressing again reverses,
 	and "Pos." returns to the official order. This component only reports the
-	choice (onSort); the page does the sorting.
+	choice (onSort); the page does the sorting. It is older than SortHeader.svelte,
+	and its usual order has a column of its own, so it does not use it.
 -->
 <script lang="ts">
 	import {

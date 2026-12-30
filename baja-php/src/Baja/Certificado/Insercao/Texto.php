@@ -20,8 +20,12 @@ final class Texto
      * on Windows can carry a BOM on the first cell of the paste. Both look
      * exactly like a space and neither is one, so a name arrives with an
      * invisible character on the front and never matches anything again.
+     *
+     * A pattern and not a list for trim(): trim() works byte by byte, and
+     * these characters share bytes with others. It would cut the last byte of
+     * "Voilà" and the first two of a curly quote, and leave broken UTF-8.
      */
-    private const ESPACOS = " \t\n\r\0\x0B\u{00A0}\u{FEFF}\u{200B}";
+    private const ESPACOS = '[ \t\n\r\0\x0B\x{00A0}\x{FEFF}\x{200B}]+';
 
     public static function limpar(string $raw): string
     {
@@ -29,7 +33,7 @@ final class Texto
             return trim($raw);
         }
 
-        return trim($raw, self::ESPACOS);
+        return (string) preg_replace('/^' . self::ESPACOS . '|' . self::ESPACOS . '$/uD', '', $raw);
     }
 
     /**

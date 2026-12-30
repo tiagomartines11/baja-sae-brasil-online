@@ -4,6 +4,7 @@ import type { SiteSettings } from './settings.ts';
 export const site: SiteSettings = {
 	id: 'baja',
 	name: 'Baja SAE BRASIL',
+	shortName: 'Baja',
 	program: 'BAJA',
 	pages: 'app',
 	resultsPath: '/resultados',
@@ -11,6 +12,7 @@ export const site: SiteSettings = {
 	sections: [
 		{ label: 'Início', address: '/' },
 		{ label: 'Resultados', address: '/resultados' },
+		{ label: 'Voluntários', address: '/voluntarios' },
 		{ label: 'Fórum', address: { siblingSite: 'forum' } },
 		{ label: 'Certificados', address: { siblingSite: 'certificado' } }
 	],
@@ -18,7 +20,8 @@ export const site: SiteSettings = {
 		{ label: 'Evento', address: '/evento' },
 		{ label: 'Filas', address: '/filas' },
 		{ label: 'Notificações', address: '/notificacoes' },
-		{ label: 'Relógio Oficial', address: '/relogio' }
+		{ label: 'Relógio Oficial', address: '/relogio' },
+		{ label: 'Equipes', address: '/equipes' }
 	],
 	productionDomain: 'bajasaebrasil.net',
 

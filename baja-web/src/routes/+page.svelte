@@ -14,10 +14,13 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
+	import { carsAddress } from '#lib/screens/carros/place.ts';
 	import { registryAddress } from '#lib/screens/equipes/place.ts';
 	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
+	import { VOLUNTEER_PATH } from '#lib/screens/voluntarios/nextStep.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
+	import { ownPages } from '#lib/site/ownPages.ts';
 
 	let home = $state.raw<HomeAnswer | null>(null);
 	let error = $state.raw<ApiError | null>(null);
@@ -50,6 +53,8 @@
 		if (ownerIsBack) untrack(() => attempt++);
 	});
 
+	// The pages about the volunteers are in the app and are not of one event, so they are not in the server's list.
+	const ofVolunteers = $derived(ownPages(session));
 	const view = $derived(homeView(session.status, home, error));
 
 	const SECTIONS = [
@@ -78,10 +83,16 @@
 	{:else if view.kind === 'visitor'}
 		<!-- No buttons: "Entrar" and "Resultados" are in the bar or its menu, at every width. -->
 		<p>Bem-vindo ao portal {site.name}. Selecione uma opção no menu.</p>
+	{:else if view.kind === 'noRoles' && ofVolunteers.length > 0}
+		<!-- A small role, such as the kitchen's: there is no event to choose, and there is a page. -->
+		<ul>{#each ofVolunteers as { label, path } (path)}<li><a href={path}>{label}</a></li>{/each}</ul>
 	{:else if view.kind === 'noRoles'}
 		<p>Olá, {session.user?.username}! Por enquanto não há nada aqui para você.</p>
 		<p>Quando você receber uma função em um evento, as páginas dela aparecem aqui.</p>
-		<div class="actions"><a class="button" href={RESULTS_PATH}>Ver os resultados</a></div>
+		<div class="actions">
+			<a class="button" href={VOLUNTEER_PATH}>Voluntários</a>
+			<a class="button" href={RESULTS_PATH}>Ver os resultados</a>
+		</div>
 	{:else if view.kind === 'noAccess'}
 		<Notice kind="warn" title="Você não tem acesso a este evento">
 			Se deveria ter, fale com quem organiza o evento.
@@ -102,7 +113,8 @@
 		/>
 		{#each SECTIONS as section (section.id)}
 			{@const links = items.filter((item) => item.section === section.id)}
-			{#if links.length > 0}
+			{@const own = ofVolunteers.filter((page) => page.section === section.id)}
+			{#if links.length > 0 || own.length > 0}
 				<h2>{section.title}</h2>
 				<ul>
 					{#each links as link (link.url)}
@@ -117,10 +129,11 @@
 							{/if}
 						</li>
 					{/each}
+					{#each own as { label, path } (path)}<li><a href={path}>{label}</a></li>{/each}
 				</ul>
 			{/if}
 		{/each}
-		{#if view.home.can_configure || view.home.can_notify || view.home.teams_program !== null}
+		{#if view.home.can_configure || view.home.can_notify || view.home.can_manage_cars || view.home.teams_program !== null}
 			<h2>No aplicativo novo</h2>
 			<ul>
 				{#if view.home.can_configure}
@@ -130,12 +143,15 @@
 					<li><a href="/notificacoes/enviar?evt={encodeURIComponent(event.id)}">Enviar notificação</a></li>
 					<li><a href="/notificacoes/enviadas?evt={encodeURIComponent(event.id)}">Notificações enviadas</a></li>
 				{/if}
+				{#if view.home.can_manage_cars}
+					<li><a href={carsAddress(event.id)}>Carros do evento</a></li>
+				{/if}
 				{#if view.home.teams_program !== null}
 					<li><a href={registryAddress(view.home.teams_program)}>Equipes permanentes e escolas</a></li>
 				{/if}
 			</ul>
 		{/if}
-		{#if items.length === 0 && !view.home.can_configure && !view.home.can_notify && view.home.teams_program === null}
+		{#if items.length === 0 && !view.home.can_configure && !view.home.can_notify && !view.home.can_manage_cars && view.home.teams_program === null && ofVolunteers.length === 0}
 			<p class="nothing">Neste evento, suas funções não têm páginas nesta lista.</p>
 		{/if}
 	{/if}

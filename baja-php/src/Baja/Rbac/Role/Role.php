@@ -38,9 +38,10 @@ final class Role
     ) {
     }
 
+    /** Also a permission that comes with another one: voluntario.manage includes voluntario.read. */
     public function has(Permission $permission): bool
     {
-        return in_array($permission, $this->permissions, true);
+        return in_array($permission, $this->permissions, true) || in_array($permission->includedIn() ?? $permission, $this->permissions, true);
     }
 
     public function isAllowedAt(ScopeType $type): bool

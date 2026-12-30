@@ -432,6 +432,7 @@ notificações mudaram".
 |---|---|
 | Who receives; the queue: order, late, crash, two workers, a push service slow, refusing or down; staging's protections; cleaning; replaced addresses; the API; the migration there and back | `baja-php/tests/Push/Db/`, `--testsuite push-db` |
 | Known and strange addresses, and none in the log | `baja-php/tests/Unit/Push/AddressTest.php` |
+| The tests' own push service starts with its port taken, or says why it can't | `baja-php/tests/Unit/Push/PushWorldTest.php` |
 | Queue calls and scores are no slower with the push service in trouble | `NoticesTest` in `tests/Fila/Db`, `RecalculationNoticesTest` in `tests/Prova/Db` |
 | Each situation a device can be in | `baja-web/src/lib/screens/notificacoes/*.spec.ts` |
 | On a phone and a computer: turn on, follow, receive, tap, turn off, replaced address, blocked, iPhone, the organisers' pages | `baja-web/tests/browser/notificacoes.spec.ts` |

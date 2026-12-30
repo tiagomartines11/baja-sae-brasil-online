@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+
+namespace Baja\Tests\Api\App\Hr;
+
+use Baja\Api\App\Endpoints;
+use Baja\Api\App\Hr\RegistrationEndpoints;
+use Baja\Rbac\Permission\Permission;
+use PHPUnit\Framework\Attributes\Group;
+
+/**
+ * Who may call each of HR's endpoints. This is what keeps the personal data
+ * of the volunteers away from everybody else.
+ *
+ * The first test goes through EVERY endpoint there is, by itself: a new one
+ * is tested the day it is written, or the test says that its request is
+ * missing (HrRequests). Who only reads has a test of its own: ReaderTest.
+ */
+#[Group('voluntarios')]
+final class WhoMayTest extends HrApiTestCase
+{
+    use HrRequests;
+
+    /** These answer with a list, a number or what there is to choose from, in which a person of another program is not. */
+    private const LISTS = ['/registrations', '/relations/activities', '/history-options', '/events', '/setup/events', '/duplicates', '/rounds'];
+
+    /**
+     * For anybody logged in: the first two are about themselves. The kitchen has
+     * permissions of its own, also on one event only, which ?prog= cannot say.
+     * KitchenTest goes through who may do what there.
+     */
+    private const OWN = ['/programs', '/demand/mine', '/kitchen', '/kitchen/list', '/kitchen/people', '/kitchen/name', '/attendance', '/attendance/day', '/attendance/mark'];
+
+    /**
+     * Ana registered in the program ZZEXEMPLO and signed up for its event.
+     * Another Ana did too, so the two are a pair to look at. Nobody reaches them:
+     *
+     *   - a visitor (401), and a volunteer with an account and no role (403)
+     *   - somebody with every volunteer role, but in AERO, who names AERO in
+     *     the address: she has nothing to do with AERO
+     *   - the same person naming her program: they have no role there
+     *
+     * And the last two hear exactly what they would hear about a
+     * registration, an event or a pair that does not exist.
+     */
+    public function testNobodyReachesAPersonOfAnotherProgram(): void
+    {
+        $ana = $this->waiting('Ana Teste');
+        $this->signedUp('Ana Teste');
+        $pair = (int) $this->banco->valor('SELECT duplicata_id FROM pessoa_duplicata');
+        $volunteer = $this->account('curiosa');
+        $elsewhere = $this->with('volunteer_hr', 'AERO', 'fora');
+        foreach (['volunteer_cpf_reader', 'volunteer_sensitive_reader', 'volunteer_late_includer'] as $role) {
+            $this->with($role, 'AERO', 'fora');
+        }
+        [$requests, $noOne] = [$this->requests($ana, $this->campanha, $pair, $this->rodada), $this->requests(999999999, 999999999, 999999999, 999999999)];
+        $checked = 0;
+        foreach (Endpoints::all() as $endpoint) {
+            $path = substr($endpoint->path, strlen(RegistrationEndpoints::PATH));
+            if (!str_starts_with($endpoint->path, RegistrationEndpoints::PATH . '/') || in_array($path, self::OWN, true)) {
+                continue;
+            }
+            $key = isset($requests["$endpoint->method $path"]) ? "$endpoint->method $path" : $path;
+            $this->assertArrayHasKey($key, $requests, "$path is new: add a request for it above");
+            $call = fn(?\Baja\Api\App\Caller $who, string $program, array|string $request) => $this->ask($endpoint->method, $who, "manage/volunteers$path?prog=$program" . (is_string($request) ? $request : ''), is_string($request) ? null : $request);
+
+            $this->assertRefused(401, 'not_logged_in', $call(null, self::PROGRAM, $requests[$key]));
+            $this->assertRefused(403, 'forbidden', $call($volunteer, self::PROGRAM, $requests[$key]));
+            $this->assertRefused(403, 'forbidden', $call($elsewhere, self::PROGRAM, $requests[$key]));
+            $theirs = $call($elsewhere, 'AERO', $requests[$key]);
+            if (in_array($path, self::LISTS, true)) {
+                $this->assertSame(200, $theirs->status);
+                $this->assertStringNotContainsString('Ana', (string) json_encode($theirs->body), "$path of AERO does not have her");
+            } else {
+                $this->assertRefused(403, 'forbidden', $theirs);
+                $this->assertSame($call($elsewhere, 'AERO', $noOne[$key])->body, $theirs->body, $path);
+            }
+            $checked++;
+        }
+        $this->assertSame(count($requests), $checked);
+        $this->assertSame('em_analise', $this->state($ana));
+        $this->assertSame(0, $this->quantas('pessoa_acesso_restrito'), 'nothing was read');
+        $this->assertNull($this->banco->valor('SELECT decisao FROM pessoa_duplicata'), 'nothing was decided');
+        $this->assertSame(0, $this->quantas('pessoa_relacao_avaliacao'));
+        $this->assertSame([0, 0, 0], [$this->quantas('voluntario_rodada_mudanca'), $this->quantas('voluntario_pedido_chefe'), $this->quantas('voluntario_regra_versao')], 'nothing about the round changed');
+        $this->assertSame([0, 0], [$this->quantas('voluntario_demanda'), $this->quantas('voluntario_atividade_lider')], 'nor its demand');
+    }
+
+    /** Somebody with the role in both programs still cannot open Ana as if she were AERO's: her address would say something false. */
+    public function testTheAddressMustNameTheRightProgram(): void
+    {
+        $ana = $this->waiting('Ana Teste');
+        $this->with('volunteer_hr', 'AERO', 'rh');
+        $both = $this->hr();
+        $this->assertSame(200, $this->record($both, $ana)->status);
+        $this->assertRefused(403, 'forbidden', $this->record($both, $ana, 'AERO'));
+    }
+
+    /**
+     * The manager prepares, and only HR decides. The manager opens Ana's
+     * record and may ask nothing of her, approve nothing, refuse nothing.
+     *
+     * Her forum account is HR's too. Whoever is connected to Ana's record
+     * reads Ana's "Meu perfil": a manager must not be able to connect an
+     * account of their own.
+     * Even looking for an account is refused: only connecting needs it.
+     */
+    public function testAManagerSeesButDoesNotDecide(): void
+    {
+        $ana = $this->waiting('Ana Teste');
+        $manager = $this->with('volunteer_manager');
+        $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
+        $this->assertSame(200, $this->record($manager, $ana)->status);
+        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation', '/registration/remove-photo'] as $path) {
+            $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
+        }
+        // They prepare the selection. How many must approve it, and publishing its rules, is HR's.
+        foreach (['/setup/open', '/setup/close', '/setup/text', '/round/approvals', '/round/rules/publish', '/round/leaders/find', '/round/leaders/appoint', '/round/leaders/remove'] as $path) {
+            $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0, $this->rodada)[$path]));
+        }
+        $this->assertSame(200, $this->manage($manager, 'round/limit', $this->requests($ana, 0, 0, $this->rodada)['/round/limit'])->status);
+        $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing was disconnected');
+        // Checking the identity gives nobody anything, so the manager may. (This CPF is hers.)
+        $this->assertSame(200, $this->manage($manager, 'registration/check-identity', $this->requests($ana, 0, 0)['/registration/check-identity'])->status);
+        // Reading a CPF and reading a sensitive text are roles of their own.
+        foreach (['read-cpf', 'read-answers', 'read-standing-reason'] as $path) {
+            $this->assertRefused(403, 'forbidden', $this->manage($this->hr(), "registration/$path", $this->requests($ana, 0, 0)["/registration/$path"]));
+        }
+        $this->assertSame('em_analise', $this->state($ana));
+    }
+
+    /** The old form left some registrations half filled in. They are not HR's to see: they answer like one that does not exist. */
+    public function testADraftIsNobodysBusiness(): void
+    {
+        $ana = $this->newcomer('Ana Teste');
+        $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $this->s->pessoas->porConta($ana->forumUserId), 'programa_id' => self::PROGRAM, 'estado' => 'rascunho', 'origem' => 'inscricao', 'criado_em' => self::ABERTA]);
+        $this->assertRefused(403, 'forbidden', $this->record($this->hr(), $this->registrationOf($ana)));
+        $this->assertSame([], $this->listed($this->hr()));
+    }
+
+    /** The page's buttons follow these. Somebody with no role gets an empty list, and it is not an error. */
+    public function testWhichProgramsAndWhatInEach(): void
+    {
+        $this->assertSame([], $this->get($this->account('curiosa'), 'manage/volunteers/programs')->body['programs']);
+        $this->assertSame([], $this->get($this->with('head_judge', name: 'juiza'), 'manage/volunteers/programs')->body['programs']);
+        [$program] = $this->get($this->with('volunteer_manager'), 'manage/volunteers/programs')->body['programs'];
+        $this->assertSame([self::PROGRAM, false, false, false], [$program['id'], $program['may_approve'], $program['may_read_cpf'], $program['may_read_sensitive']]);
+        $this->assertSame(['comissario', 'assessor', 'juiz'], array_column($program['ranks'], 'code'));
+        $this->with('volunteer_cpf_reader', name: 'rh');
+        [$program] = $this->get($this->hr(), 'manage/volunteers/programs')->body['programs'];
+        $this->assertSame([true, true, false], [$program['may_approve'], $program['may_read_cpf'], $program['may_read_sensitive']]);
+    }
+
+    /** voluntario.manage exists on events too, but registrations are of a program: each endpoint must ask there. */
+    public function testEveryEndpointAsksForAVolunteerPermission(): void
+    {
+        $permissions = array_map(static fn(Permission $p): string => "permission:{$p->value}", [Permission::VOLUNTARIO_READ, Permission::VOLUNTARIO_MANAGE, Permission::VOLUNTARIO_APPROVE, Permission::VOLUNTARIO_READ_CPF, Permission::VOLUNTARIO_READ_SENSITIVE, Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_INCLUDE_LATE]);
+        foreach (Endpoints::all() as $endpoint) {
+            if (str_starts_with($endpoint->path, RegistrationEndpoints::PATH) && !in_array(substr($endpoint->path, strlen(RegistrationEndpoints::PATH)), self::OWN, true)) {
+                // With two permissions, "permission:a|b", one of them is enough: both must be the volunteers'.
+                foreach (explode('|', substr($endpoint->access->name, strlen('permission:'))) as $permission) {
+                    $this->assertContains("permission:$permission", $permissions, $endpoint->path);
+                }
+                $this->assertArrayHasKey('prog', $endpoint->parameters(), $endpoint->path);
+            }
+        }
+    }
+}

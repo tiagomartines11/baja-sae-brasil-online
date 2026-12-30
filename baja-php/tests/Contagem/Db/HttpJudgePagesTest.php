@@ -137,6 +137,17 @@ final class HttpJudgePagesTest extends DbTestCase
         $this->assertSame([302, 'http://app.baja.local/filas/configurar?evt=00NE'], [$answer['status'], $answer['location']]);
     }
 
+    /** The cars of an event are in the app too: an old address leads to the same car there. */
+    public function testTheCarPagesLeadToTheApp(): void
+    {
+        $this->grant(self::CONTROLLER, 'admin');
+        $cookies = $this->loginAndGetCookies(self::CONTROLLER);
+        foreach (['admin_equipes.php' => '', 'equipe.php?id=12' => '&carro=12', 'equipe.php?nova=true' => '&carro=novo', 'equipe.php' => '', 'equipe.php?id=x%0A' => ''] as $page => $car) {
+            $answer = $this->request('GET', "/00NE/$page", $cookies);
+            $this->assertSame([302, "http://app.baja.local/gestao/carros?evt=00NE$car"], [$answer['status'], $answer['location']], $page);
+        }
+    }
+
     /**
      * Timers: an operator (legacy 00NE_TIMER_1) opens the timer but not the
      * timers' admin page; a timer manager (00NE_TIMER_ADMIN) opens both;

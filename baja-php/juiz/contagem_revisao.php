@@ -3,6 +3,7 @@ namespace Baja\Juiz;
 
 use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Review\Pagina;
+use Baja\Contagem\Review\TrackChange;
 
 // Review screen. This file is only the shell: everything on it is drawn by
 // the modules in /js/contagem/revisao*.js from what contagem_estado.php answers.
@@ -42,6 +43,15 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
       data-csrf="<?= $h(Pagina::csrfToken($prova)) ?>"
       data-usuario="<?= $h(Pagina::username()) ?>">
 
+<?php // Phone only. One line of fixed height; a tap opens #situacao, which has everything that does not fit in it. ?>
+<button type="button" class="revisao-tira" id="tira" aria-expanded="false" aria-controls="situacao">
+    <span class="tira-texto" id="tira-texto"></span>
+    <span class="tira-info" id="tira-info" aria-hidden="true">ⓘ</span>
+    <span class="so-leitor">Situação da corrida, avisos e outras páginas</span>
+</button>
+
+<?php // On a computer this wrapper has no box of its own (display: contents): the page is laid out as if it were not here. ?>
+<div class="revisao-situacao" id="situacao">
 <?= Pagina::navigation($prova, 'Revisão') ?>
 
 <?php // Permanent while the prova accepts simulated entries; the script keeps it in step with the setting. ?>
@@ -60,13 +70,27 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
 <div class="revisao-aviso oculto" id="aviso-reconciliacao" role="alert"></div>
 <?php // Filled by the script when an ended event's published values differ from the count. ?>
 <div class="revisao-aviso oculto" id="aviso-diferencas" role="alert"></div>
+<?php // Shown by the script when nearly all the cars became late together. The answers are plain forms to race control,
+      // which shows the best laps that would change before a track change is stored, and comes back here. ?>
+<div class="revisao-aviso aviso-pista oculto" id="aviso-pista" role="alert">
+    <strong id="aviso-pista-texto"></strong>
+    <span class="respostas-pista" id="aviso-pista-respostas"><?= TrackChange::answerForms(
+        'contagem_controle.php?p=' . rawurlencode($prova->getProvaId()), Pagina::csrfField($prova), TrackChange::PAGINA_REVISAO, null
+    ) ?></span>
+</div>
 <div class="revisao-aviso oculto" id="aviso-conexao" role="alert"></div>
 <div class="revisao-aviso oculto" id="aviso-mensagem" role="status"></div>
+</div>
+
+<?php // Phone only: the most important of the notices above, in a line that is always there, so that none of them pushes the page down. ?>
+<div class="revisao-recado" id="recado" role="status"></div>
 
 <nav class="revisao-abas" id="abas">
-    <button type="button" data-aba="fila" class="ativa">Alertas</button>
+    <button type="button" data-aba="fila" class="ativa">Alertas <span id="contagem-aba"></span></button>
     <button type="button" data-aba="alerta">Detalhe</button>
     <button type="button" data-aba="tabela">Carros</button>
+    <?php // Race control is a page of its own; it is not repeated here. ?>
+    <a href="contagem_controle.php?p=<?= $h(rawurlencode($prova->getProvaId())) ?>">Corrida</a>
 </nav>
 
 <main class="revisao-zonas" data-aba-ativa="fila">
@@ -93,6 +117,8 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
 
     <section class="revisao-zona zona-fila" data-zona="fila">
         <h2>Alertas <span id="contagem-alertas"></span></h2>
+        <?php // Phone only, as every .linha-parada: the list waits for a tap here before it changes (revisao-parada.js). ?>
+        <div class="linha-parada" id="fila-parada"></div>
         <ul class="fila" id="fila-abertos"></ul>
         <details id="resolvidos">
             <summary>Resolvidos automaticamente <span id="contagem-resolvidos"></span></summary>
@@ -108,6 +134,7 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
 
     <section class="revisao-zona zona-tabela" data-zona="tabela">
         <h2>Carros</h2>
+        <div class="linha-parada" id="carros-parados"></div>
         <div class="rolagem"><table class="carros" id="tabela-carros"></table></div>
 
         <h2>Fontes</h2>
@@ -123,10 +150,19 @@ $entryModule = $importMap['/js/contagem/revisao.js'] ?? '/js/contagem/revisao.js
             <label class="so-em-vigor"><input type="checkbox" name="soEmVigor"> Só em vigor</label>
             <button type="button" name="limpar" disabled>Limpar filtros</button>
         </form>
+        <div class="linha-parada" id="historico-parado"></div>
         <div class="rolagem historico-rolagem"><table class="historico" id="tabela-historico"></table></div>
         <div id="historico-aviso"></div>
     </section>
 </main>
+
+<?php // Phone only: the decision buttons of the open flag, always in the same place, and a line that says what they are about. ?>
+<footer class="revisao-rodape" id="rodape-detalhe">
+    <div class="rodape-linha" id="rodape-linha" role="status"></div>
+    <div id="barra-decisao"></div>
+</footer>
+<?php // Phone only: what the mouse reads in a tooltip, after a tap (revisao-dica.js). ?>
+<div class="dica-toque" id="dica" role="status" hidden></div>
 
 <noscript><p class="contagem-erro">A tela de revisão precisa de JavaScript.</p></noscript>
 <script type="module" src="<?= $h($entryModule) ?>"></script>

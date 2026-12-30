@@ -93,6 +93,16 @@ final class HomeTest extends RbacPageTestCase
             'timer operator' => ['timer_operator', $event, ['timer.php']],
             'awards viewer' => ['awards_viewer', $event, ['premiacoes.php']],
             'certificate manager' => ['certificate_manager', $program, ['certificados.php']],
+            // The volunteers' pages for HR are in the app, not in this list.
+            'volunteer manager' => ['volunteer_manager', $program, []],
+            // They appoint the leaders of activities, so they reach "Papéis" (BAJAAPP-119).
+            'volunteer HR' => ['volunteer_hr', $program, ['admin_usuarios.php']],
+            // SAE's staff: they only read HR's pages, which are in the app too (BAJAAPP-155).
+            'reader of HR pages' => ['volunteer_reader', $program, []],
+            'reader of CPFs' => ['volunteer_cpf_reader', $program, []],
+            'reader of diets' => ['volunteer_sensitive_reader', $program, []],
+            'reader of the list for the kitchen' => ['volunteer_kitchen_reader', $program, []],
+            'includer of people who never signed up' => ['volunteer_late_includer', $program, []],
         ];
     }
 
@@ -119,15 +129,26 @@ final class HomeTest extends RbacPageTestCase
         // The app's config editor: for whoever has the old configuration pages.
         $this->assertSame(in_array('admin.php', $expected, true), $answer->body['can_configure']);
         $this->assertSame(in_array('admin.php', $expected, true), $answer->body['can_notify']);
+        $this->assertSame(in_array('admin.php', $expected, true), $answer->body['can_manage_cars']);
     }
 
     /** A role created tomorrow has to get its line in roles() above, or nobody checked what it shows. */
     public function testEveryRoleIsInTheListAbove(): void
     {
         $existing = $this->con->query("SELECT code FROM role WHERE code NOT LIKE 'zz\\_%' ORDER BY code")->fetchAll(\PDO::FETCH_COLUMN);
-        $tested = array_values(array_unique(array_column(self::roles(), 0)));
+        // The one role that is never given in an event: the test below.
+        $tested = array_values(array_unique([...array_column(self::roles(), 0), 'activity_leader']));
         sort($tested);
         $this->assertSame($existing, $tested);
+    }
+
+    /** Leo leads an activity of the volunteers. That opens nothing in the judge area, at any event: his page is in the app. */
+    public function testALeaderOfAnActivityHasNothingInTheJudgeArea(): void
+    {
+        $this->giveDirectly($this->user('leo'), 'activity_leader', ScopeNode::atividade(1));
+        $answer = $this->home('leo');
+        $this->assertSame([200, [], []], [$answer->status, $answer->body['events'], $answer->body['items']]);
+        $this->assertSame(403, $this->home('leo', '96BR')->status);
     }
 
     /** Ana is a judge at 96BR only: that is the only event offered, and the one that opens. */
@@ -190,7 +211,7 @@ final class HomeTest extends RbacPageTestCase
     public function testARevokedRoleShowsNothing(): void
     {
         $this->giveDirectly($this->user('ana'), 'judge', ScopeNode::prova('96BR', 'ZZN'), revokedAt: '2099-01-02 00:00:00');
-        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'teams_program' => null], $this->home('ana')->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'can_manage_cars' => false, 'teams_program' => null], $this->home('ana')->body);
     }
 
     /** A volunteer: a forum account and no row in `user`. Empty, and not an error. */
@@ -198,7 +219,7 @@ final class HomeTest extends RbacPageTestCase
     {
         $answer = $this->ask(new Caller(9002, 'voluntaria', null), null);
         $this->assertSame(200, $answer->status);
-        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'teams_program' => null], $answer->body);
+        $this->assertSame(['event' => null, 'events' => [], 'items' => [], 'can_configure' => false, 'can_notify' => false, 'can_manage_cars' => false, 'teams_program' => null], $answer->body);
         $this->assertSame(403, $this->ask(new Caller(9002, 'voluntaria', null), '96BR')->status);
     }
 

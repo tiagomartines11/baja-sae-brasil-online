@@ -32,8 +32,10 @@ final class SnapshotBuilder
      *
      * 2: after the finish, `tempo_real.carros` keeps each car's expected
      *    lap; `publicaveis` instead of `melhores` (which nothing read).
+     * 3: `tempo_real` carries the track changes, the mass slowdowns and what
+     *    was expected of each car before each change.
      */
-    public const FORMATO = 2;
+    public const FORMATO = 3;
 
     /**
      * @return array<string, mixed>
@@ -47,6 +49,7 @@ final class SnapshotBuilder
             $liveCars[$carro] = [
                 'ultima_passagem_ms' => $state->ultimaPassagemMs,
                 'volta_esperada_ms' => $state->voltaEsperadaMs,
+                'voltas_esperadas_antes_ms' => $state->voltasEsperadasAntesMs,
             ];
         }
 

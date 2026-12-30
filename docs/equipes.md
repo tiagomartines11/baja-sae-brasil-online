@@ -7,6 +7,8 @@ team coming back. The rules are in
 
 - [The words](#the-words)
 - [The rules](#the-rules)
+- [The cars of an event](#the-cars-of-an-event)
+- [The public pages](#the-public-pages)
 - [Who may change what](#who-may-change-what)
 - [The screens](#the-screens)
 - [The tables](#the-tables)
@@ -49,6 +51,60 @@ belongs to the program above it, and so do its teams.
 - **History**: every change writes who, when, before and after in
   `equipe_historico`, in the same transaction.
 
+## The cars of an event
+
+The rules are in [`Cars.php`](../baja-php/src/Baja/Equipes/Cars.php), and what a
+new car starts with in [`EventCars.php`](../baja-php/src/Baja/Equipes/EventCars.php).
+
+- **Choosing the team fills in the rest** from its last event: names, school,
+  city, state and number. Everything can be changed, and what the person already
+  typed stays. If the team had two cars, the first whose number is free is taken.
+- **The state** comes from the team's campus: `EX` for one abroad. Many old cars
+  have a region there ("S", "SE"), which is not repeated.
+- **The number** goes from 1 to 999, is of one car only, and never changes: the
+  scores are kept by it.
+- **Many at once** (up to 200) come from another event. Every number and conflict
+  is shown first. All are added, or none.
+- **A car that has something in the event can't be deleted**, by anybody: scores,
+  matches of a tournament, a number in a queue, or laps. The screen lists them and
+  offers "Marcar ausente". The empty entries that a calculated prova makes for
+  every car are not scores: they go with the car, and that prova is recalculated.
+- **Disqualifying** recalculates nothing by itself.
+- **A finished event asks why**, and the reason goes to the history. Linking a car
+  to a team doesn't ask.
+- **An event the public doesn't see** is offered as a start only to who manages
+  its cars.
+- **An old value that would be refused today** may stay, until somebody changes
+  that field.
+
+## The public pages
+
+Anybody can open them, on `app.<domain>` and on Fórmula's site:
+
+| Address | What |
+|---|---|
+| `/equipes` | the teams of this site's program, with a search and filters by state and school |
+| `/equipe?id=12` | one team, and every event it was in, the latest first, with a link from each car to its results |
+
+On Baja's app, "Equipes" is the last link of the menu button's panel. Fórmula's
+site gets it (`menuLinks` in `baja-web/src/lib/sites/formula.ts`) when its teams
+are registered. In the results, the page of a car has "Todos os eventos desta
+equipe". The rules are in [`PublicTeams.php`](../baja-php/src/Baja/Equipes/PublicTeams.php):
+
+- **Only the site's own teams.** Another program's team doesn't exist there.
+- **Only events everybody sees**: those of the results' menu. A hidden event, or
+  one of the type "Outro", is not shown nor counted.
+- **A car marked as absent was not there**: not shown nor counted.
+- **A team without any such car has no page**, so a team registered for an event
+  that is still hidden doesn't give it away. An inactive team keeps its page.
+- **A car has the name it had in the event**, never the registry's.
+- **No placings.** They will come with the official results (BAJAAPP-160).
+
+The pages ask once, and don't ask again by themselves. Cloudflare keeps the
+answers for five minutes ([results-api.md](results-api.md#the-permanent-teams)),
+so a change in the registry takes up to that long to show, and as long again in a
+browser that has just asked.
+
 ## Who may change what
 
 The permission is `equipe_permanente.manage`, asked at the program. The roles
@@ -61,8 +117,10 @@ The permission is `equipe_permanente.manage`, asked at the program. The roles
 | change, make inactive or delete a school | every program with a team in it |
 | change, make inactive or delete a campus | every program with a team in it |
 
-A car's data inside an event (number, name, presence) still takes
-`equipe.manage` on that event, and has nothing to do with the registry.
+A car's data inside an event, and the team it is linked to from there, take
+`equipe.manage` on that event (`event_manager` has it). Who has only that chooses
+among the teams that exist. For a new one, they add the car without a team, and
+who manages the program links it later. The screen says so.
 
 ## The screens
 
@@ -73,8 +131,13 @@ A car's data inside an event (number, name, presence) still takes
 | `/gestao/equipes?prog=BAJA&ver=carros` | the cars without a team, to give them one |
 | `/gestao/equipes?prog=BAJA&escola=12` | a school and its campuses |
 | `/gestao/equipe?prog=BAJA&id=12` | a team: its cars, its data, its history |
+| `/gestao/carros?evt=26BR` | the cars of an event, and who is present |
+| `/gestao/carros?evt=26BR&carro=12` | one car: its data, deleting it, its history |
+| `/gestao/carros?evt=26BR&carro=novo` | one more car |
+| `/gestao/carros?evt=26BR&ver=varios` | many more, from another event |
 
-"Equipes permanentes e escolas", in Início, opens the first one for who may.
+Início opens them for who may: "Equipes permanentes e escolas", and "Carros do
+evento". The old `admin_equipes.php` and `equipe.php` lead to the last four.
 
 A car that gets another team keeps its row, saying where it went, until the page
 is opened again: nothing moves under a finger. The lists show the first 100 rows
@@ -133,10 +196,48 @@ and never goes into the repository.** The tests use invented schools.
 |---|---|
 | Fields, names that are the same, what an import would do; no database | `baja-php/tests/Unit/Equipes/` |
 | The rules, who may do what, the API, the import twice, every result before and after, the migrations there and back | `baja-php/tests/Equipes/Db/`, `--testsuite equipes-db` |
-| What the screens decide | `baja-web/src/lib/screens/equipes/registry.spec.ts` |
-| The screens, on a phone and a computer | `baja-web/tests/browser/equipes.spec.ts` |
+| What the screens decide | `registry.spec.ts`, `cars.spec.ts` and `publicTeams.spec.ts`, in `baja-web/src/lib/screens/equipes/`, `carros/` and `equipes-publicas/` |
+| The screens, on a phone and a computer | `equipes.spec.ts`, `carros.spec.ts` and, on both sites, `equipes-publicas.spec.ts`, in `baja-web/tests/browser/` |
 
 ## Runbook
+
+### The public pages
+
+No migration, and nothing to change at Cloudflare: only new code, after the one
+[below](#the-registry-and-the-import). Note the version to go back to, and keep
+the image, as in its step 1. Then do its step 3 without the `rm`. Check, without
+a login:
+
+1. This prints how many teams there are, and with `FORMULA_RESULTS_DOMAIN` in
+   place of `app.<domain>`, Fórmula's:
+   ```
+   curl -s https://app.<domain>/api/resultados/equipespermanentes.php | grep -o '"last_year"' | wc -l
+   ```
+   Expected: the program's teams with a car in a public event. `0` before the
+   list is imported.
+2. `https://app.<domain>/equipes` lists them. One opens, and a car of it leads to
+   its results.
+3. From there, "Todos os eventos desta equipe" leads back.
+4. The results of the last event are as before.
+
+Going back is the code only, as in [Going back](#going-back). It loses nothing:
+these pages write nothing.
+
+### The cars of an event
+
+No migration: only new code, after the one [below](#the-registry-and-the-import).
+Note the version to go back to, and keep the image, as in its step 1. Then do its
+step 3 without the `rm`. Check, as who manages an event:
+
+1. Início has "Carros do evento", with the event's cars.
+2. `juiz/admin_equipes.php?EVT=26BR`, with that event's code, leads to the same page.
+3. A car with scores shows "Este carro não pode ser apagado".
+4. The results of the last event are as before.
+
+Going back is the code only, as in [Going back](#going-back). It loses nothing:
+the old pages read and write the same cars.
+
+### The registry and the import
 
 All commands from `baja-infra/`. In **production**:
 

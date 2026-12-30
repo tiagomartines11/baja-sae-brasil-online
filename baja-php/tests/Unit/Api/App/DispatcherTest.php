@@ -8,10 +8,13 @@ use Baja\Api\App\Endpoint;
 use Baja\Auth\SessionStoreException;
 use Baja\Api\App\Caller;
 use Baja\Api\App\Dispatcher;
+use Baja\Api\App\Place;
+use Baja\Api\App\ReadingPosts;
 use Baja\Api\App\SessionToken;
 use Baja\Model\User;
 use Baja\Rbac\Permission\Permission;
 use Baja\Tests\Support\AppTestEndpoints;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * What every endpoint of the app's API gets without writing it: login,
@@ -78,6 +81,42 @@ final class DispatcherTest extends AppApiTestCase
     {
         $this->expectException(\LogicException::class);
         new Endpoint('GET', '/api/app/test/x', Access::permission(Permission::EVENTO_MANAGE), static fn(): array => []);
+    }
+
+    /**
+     * THE SAFE DEFAULT (BAJAAPP-155). Somebody writes a new endpoint that saves,
+     * and opens it to voluntario.read by mistake: it cannot even be created. So
+     * whoever only reads never changes anything because of a slip.
+     */
+    #[DataProvider('methodsThatSave')]
+    public function testAnEndpointThatSavesIsNeverForWhoOnlyReads(string $method): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('ReadingPosts');
+        // Also when another permission is enough too.
+        new Endpoint($method, '/api/app/test/x', Access::permission(Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_READ), static fn(): array => [], Place::programa());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function methodsThatSave(): array
+    {
+        return array_combine(Endpoint::SAVING_METHODS, array_map(static fn(string $m): array => [$m], Endpoint::SAVING_METHODS));
+    }
+
+    /** Loading is always possible, and so are the few POSTs that only search and are on the short list. */
+    public function testWhoOnlyReadsMayLoadAndSearch(): void
+    {
+        $read = static fn(string $method, string $path): Endpoint => new Endpoint($method, $path, Access::permission(Permission::VOLUNTARIO_READ), static fn(): array => [], Place::programa());
+        $this->assertFalse($read('GET', '/api/app/test/x')->saves());
+        foreach (ReadingPosts::LIST as $path) {
+            $this->assertSame('permission:voluntario.read', $read('POST', $path)->access->name);
+        }
+    }
+
+    /** Two permissions: either one is enough, and the contract names both. */
+    public function testOneOfTwoPermissions(): void
+    {
+        $this->assertSame('permission:voluntario.demand|voluntario.read', Access::permission(Permission::VOLUNTARIO_DEMAND, Permission::VOLUNTARIO_READ)->name);
     }
 
     /**
@@ -212,5 +251,32 @@ final class DispatcherTest extends AppApiTestCase
             $work();
         }
         $this->assertSame(1, AppTestEndpoints::$saved);
+    }
+
+    /**
+     * An answer is JSON or a file (a person's photo), and either may leave
+     * work for later. The four together, because the two came from different
+     * people: a file whose work was forgotten would look right on the screen,
+     * and the work would silently never happen.
+     */
+    #[DataProvider('kindsOfAnswer')]
+    public function testAFileOrABodyWithOrWithoutWorkForLater(string $method, string $address, bool $isFile, int $worksLeft): void
+    {
+        $answer = $method === 'POST' ? $this->save(address: $address) : $this->call($method, $address, self::volunteer());
+        $this->assertSame(200, $answer->status);
+        $this->assertSame($isFile ? 'the bytes' : null, $answer->content?->bytes);
+        $this->assertSame($isFile, $answer->body === [], 'a file has no body beside it');
+        $this->assertCount($worksLeft, $answer->afterwards);
+    }
+
+    /** @return array<string, array{string, string, bool, int}> method, address, is it a file, pieces of work left */
+    public static function kindsOfAnswer(): array
+    {
+        return [
+            'a body' => ['GET', '/api/app/test/me', false, 0],
+            'a body, and work for later' => ['POST', '/api/app/test/later', false, 1],
+            'a file' => ['GET', '/api/app/test/file', true, 0],
+            'a file, and work for later' => ['GET', '/api/app/test/file-later', true, 1],
+        ];
     }
 }

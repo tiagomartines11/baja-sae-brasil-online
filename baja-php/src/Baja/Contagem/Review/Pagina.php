@@ -245,7 +245,7 @@ final class Pagina
      *
      * @param array<string, mixed> $post the form as it was sent
      */
-    public static function confirmationForm(Prova $prova, string $action, array $post, ConfirmationNeeded $question): string
+    public static function confirmationForm(Prova $prova, string $action, array $post, ConfirmationNeeded $question, ?string $backUrl = null): string
     {
         $fields = '';
         foreach ($post as $name => $value) {
@@ -263,7 +263,7 @@ final class Pagina
             . self::csrfField($prova) . $fields
             . '<input type="hidden" name="' . self::h($question->campo) . '" value="1">'
             . '<button type="submit" class="botao-vermelho">' . self::h($question->rotulo) . '</button>'
-            . '<a href="' . self::h($action) . '">Não, voltar</a></form>';
+            . '<a href="' . self::h($backUrl ?? $action) . '">Não, voltar</a></form>';
     }
 
     public static function printFooter(): void

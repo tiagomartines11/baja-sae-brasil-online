@@ -43,7 +43,15 @@ final class AppContract
             self::assertError($json);
             return;
         }
-        self::assertMatches('/paths/' . str_replace('/', '~1', $path) . "/$method/responses/$status/content/application~1json/schema", $json);
+        // One that several addresses share is written once, in components.
+        $response = substr($responses[(string) $status]['$ref'] ?? '#/paths/' . str_replace('/', '~1', $path) . "/$method/responses/$status", 1);
+        self::assertMatches("$response/content/application~1json/schema", $json);
+    }
+
+    /** Fails unless the contract says that $method $path answers with a file of this type. */
+    public static function assertFile(string $method, string $path, string $type): void
+    {
+        Assert::assertSame([$type], array_keys(self::document()['paths'][$path][strtolower($method)]['responses']['200']['content'] ?? []), "$method $path");
     }
 
     /** Fails unless $json is an error in the shape all endpoints share. */

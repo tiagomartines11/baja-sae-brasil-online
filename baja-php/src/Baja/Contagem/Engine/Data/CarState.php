@@ -41,6 +41,14 @@ final class CarState
      */
     public ?int $voltaEsperadaMs = null;
 
+    /**
+     * What was expected of it just before each track change of the race, in
+     * order. Empty when the track never changed. See LatenessRule.
+     *
+     * @var array<int, ?int>
+     */
+    public array $voltasEsperadasAntesMs = [];
+
     public string $status = self::FORA;
 
     /** Since when the car is atrasado / parado / no_box / abastecendo / finalizou. Null for the other statuses. */

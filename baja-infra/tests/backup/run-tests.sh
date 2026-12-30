@@ -271,7 +271,7 @@ test_optional_file_set_may_be_empty() {
 
 # Builds a complete fake run folder, as backup-db.sh leaves it just before
 # upload: three dump artifacts (random bytes standing in for encrypted
-# SQL), the three file sets, the erasure log, all sidecars, the manifest.
+# SQL), the four file sets, the erasure log, all sidecars, the manifest.
 # Prints the folder.
 make_run_dir() {
     local base="$1" run="${1}/run"
@@ -280,6 +280,8 @@ make_run_dir() {
     make_forum_files "${BACKUP_STATE_DIR}/phpbb-formula"
     mkdir -p "${BACKUP_STATE_DIR}/baja-app-sons/gerados" "$run"
     printf 'RIFF....WAVE' > "${BACKUP_STATE_DIR}/baja-app-sons/gerados/troca-de-carros.wav"
+    mkdir -p "${BACKUP_STATE_DIR}/baja-arquivos/fotos/0a"
+    printf 'JFIF' > "${BACKUP_STATE_DIR}/baja-arquivos/fotos/0a/0a00-grande.jpg"
 
     local db set
     for db in "${BACKUP_DATABASES[@]}"; do
@@ -419,8 +421,12 @@ test_manifest_is_uploaded_last_in_every_tier() {
         same "$last" "fake:${tier}/${RUN_ID}/manifest.json" "last upload to ${tier}/"
     done
 
-    # daily/ holds everything: 7 artifacts, 7 sidecars, 1 manifest.
-    same "$(find "${FAKE_DRIVE}/daily/${RUN_ID}" -type f | wc -l)" 15 "files in daily/"
+    # daily/ holds everything: 8 artifacts, 8 sidecars, 1 manifest.
+    same "$(find "${FAKE_DRIVE}/daily/${RUN_ID}" -type f | wc -l)" 17 "files in daily/"
+    # monthly/ is kept for two years, and a photo that somebody deleted must
+    # not be: everything but the photos.
+    same "$(cd "${FAKE_DRIVE}" && diff <(ls "daily/${RUN_ID}") <(ls "monthly/${RUN_ID}") | grep '^[<>]' | tr '\n' ' ')" \
+         "< baja-arquivos.tar.gz.age < baja-arquivos.tar.gz.age.sha256 " "in daily/ and not in monthly/"
     # yearly/ holds baja_resultados alone (and the manifest).
     same "$(find "${FAKE_DRIVE}/yearly/${RUN_ID}" -type f -printf '%f\n' | sort | tr '\n' ' ')" \
          "baja_resultados.sql.gz.age baja_resultados.sql.gz.age.sha256 manifest.json " "files in yearly/"

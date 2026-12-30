@@ -29,14 +29,14 @@ enum Kind: string
     case TEAM = 'equipe';
     case CAR = 'carro';
 
-    /** Where the records of this kind are. A car's own data is not the registry's. */
+    /** Where the records of this kind are. A car has no id of its own, only its event and number: Cars reads and writes it. */
     public function table(): string
     {
         return match ($this) {
             self::SCHOOL => 'instituicao',
             self::CAMPUS => 'campus',
             self::TEAM => 'equipe_permanente',
-            self::CAR => throw new \LogicException('A car is not a record of the registry.'),
+            self::CAR => throw new \LogicException('A car is not found by an id. See Cars.'),
         };
     }
 
@@ -52,7 +52,8 @@ enum Kind: string
             self::SCHOOL => ['name' => 'nome', 'short_name' => 'nome_curto', 'initials' => 'sigla', 'site' => 'site', 'active' => 'ativo'],
             self::CAMPUS => ['school_id' => 'instituicao_id', 'name' => 'nome', 'short_name' => 'nome_curto', 'city' => 'cidade', 'state' => 'estado', 'country' => 'pais', 'active' => 'ativo'],
             self::TEAM => ['program' => 'programa_id', 'campus_id' => 'campus_id', 'name' => 'nome', 'short_name' => 'nome_curto', 'founded' => 'ano_fundacao', 'text' => 'texto', 'site' => 'site', 'social' => 'redes', 'active' => 'ativo'],
-            self::CAR => throw new \LogicException('A car is not a record of the registry.'),
+            // As they are in that event: the registry's names never replace them.
+            self::CAR => ['name' => 'equipe', 'short_name' => 'equipe_curto', 'school' => 'escola', 'short_school' => 'escola_curto', 'city' => 'cidade', 'state' => 'estado', 'team_id' => 'equipe_permanente_id', 'present' => 'presente', 'disqualified' => 'desclassificado'],
         };
     }
 }

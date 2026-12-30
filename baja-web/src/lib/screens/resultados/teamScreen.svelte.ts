@@ -9,7 +9,7 @@
  * For the same reason the team page does not refresh itself during a live
  * event.
  */
-import { fetchResultTable, fetchTournament } from '#lib/api/client.ts';
+import { fetchEventTeams, fetchResultTable, fetchTournament } from '#lib/api/client.ts';
 import { runLimited } from '#lib/api/runLimited.ts';
 import type { EventAnswer } from '#lib/api/types.ts';
 import { teamInTournament, type TeamTournament } from './bracket';
@@ -39,6 +39,8 @@ export class TeamScreen {
 	tablesTotal = $state(0);
 	/** The team's name and school, from the first table that has the team. */
 	identity = $state<TeamIdentity | null>(null);
+	/** The permanent team that brought this car, when it has a page. */
+	permanentTeamId = $state<number | null>(null);
 	/** Outcome per resultado id. */
 	outcomes = $state<Record<string, TeamOutcome>>({});
 
@@ -46,6 +48,7 @@ export class TeamScreen {
 		this.isLoaded = false;
 		this.tablesDone = 0;
 		this.identity = null;
+		this.permanentTeamId = null;
 		this.outcomes = {};
 
 		const tables = event.resultados.filter((resultado) => resultado.type === 'table');
@@ -87,10 +90,21 @@ export class TeamScreen {
 			this.tablesDone += 1;
 		});
 
-		await runLimited([...jobs, ...tournamentJobs], REQUESTS_AT_ONCE);
+		let permanentTeamId: number | null = null;
+		const teamJob = async () => {
+			try {
+				const { teams } = await fetchEventTeams(event.event.id, abortSignal);
+				permanentTeamId = teams.find(({ number }) => number === carNumber)?.permanent_team_id ?? null;
+			} catch {
+				// The results matter here. Without this, only a link is missing.
+			}
+		};
+
+		await runLimited([teamJob, ...jobs, ...tournamentJobs], REQUESTS_AT_ONCE);
 		if (abortSignal.aborted) return;
 
 		this.outcomes = collected;
+		this.permanentTeamId = permanentTeamId;
 		this.identity = foundIdentity ?? shortIdentity;
 		this.isLoaded = true;
 	}

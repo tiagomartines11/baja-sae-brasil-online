@@ -16,14 +16,15 @@ use Baja\Rbac\Permission\Permission;
  *                     (Caller), and Caller::$user may be null.
  *   permission(...)   whoever holds this permission at the place the address
  *                     names (Endpoint's $place), as Baja\Rbac\Authorization
- *                     decides
+ *                     decides. With two permissions, either one is enough
  */
 final class Access
 {
     private function __construct(
         /** The same word the contract has in x-access (docs/app-api.yaml). */
         public readonly string $name,
-        public readonly ?Permission $permission = null,
+        /** @var Permission[] one of them is enough; empty: no permission is asked for */
+        public readonly array $permissions = [],
     ) {
     }
 
@@ -37,9 +38,9 @@ final class Access
         return new self('forum_account');
     }
 
-    public static function permission(Permission $permission): self
+    public static function permission(Permission ...$oneOf): self
     {
-        return new self('permission:' . $permission->value, $permission);
+        return new self('permission:' . implode('|', array_map(static fn(Permission $p): string => $p->value, $oneOf)), $oneOf);
     }
 
     public function needsLogin(): bool

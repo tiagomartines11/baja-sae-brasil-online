@@ -15,6 +15,7 @@ listed at the end.
   [evento](#get-resultadoseventophp) ·
   [equipes](#get-resultadosequipesphp) · [resultado](#get-resultadosresultadophp) ·
   [corrida](#get-resultadoscorridaphp) · [torneio](#get-resultadostorneiophp)
+- [The permanent teams](#the-permanent-teams)
 - [Spoilers](#spoilers)
 - [Caching](#caching)
 - [Rate limits](#rate-limits)
@@ -61,7 +62,7 @@ name (`/resultados/evento.php/x`) is a `404`.
 | Parameter | Pattern | Example |
 |---|---|---|
 | `evt` | 4 letters or digits | `26BR` |
-| `id` | `evt`, `_`, 1 to 3 letters or digits; in `fila.php`, the queue's number | `26BR_GER`, `2` |
+| `id` | `evt`, `_`, 1 to 3 letters or digits; in `fila.php`, the queue's number; in `equipepermanente.php`, the team's | `26BR_GER`, `2`, `12` |
 | `p` | 1 to 3 letters or digits | `END` |
 | `display` | exactly `1` | `1` |
 
@@ -95,6 +96,7 @@ name (`/resultados/evento.php/x`) is a `404`.
 | A tournament bracket | `/resultados/torneio.php?evt=26BR&id=26BR_SPR` |
 | The queues that are open or will open; all of an event's | `/resultados/filas.php`, `/resultados/filas.php?evt=26BR` |
 | A queue | `/resultados/fila.php?evt=26BR&id=2` |
+| The permanent teams; one of them | `/resultados/equipespermanentes.php`, `/resultados/equipepermanente.php?id=12` |
 
 The examples below are real answers from the dev seed, with long lists cut
 (marked).
@@ -210,16 +212,20 @@ about the people in them.
   "teams": [
     {"number": 1, "name": "BAJA UFMG", "short_name": "Baja UFMG",
      "school": "Universidade Federal de Minas Gerais - UFMG", "school_short": "UFMG",
-     "city": "Belo Horizonte", "state": "MG", "disqualified": false},
+     "city": "Belo Horizonte", "state": "MG", "disqualified": false,
+     "permanent_team_id": 12},
     {"number": 2, "name": "Equipe FEI Baja", "short_name": "FEI",
      "school": "Fundação Educacional Inaciana - FEI", "school_short": "FEI",
-     "city": "São Bernardo do Campo", "state": "SP", "disqualified": false}
+     "city": "São Bernardo do Campo", "state": "SP", "disqualified": false,
+     "permanent_team_id": null}
   ]
 }
 ```
 
 (53 teams in all.) The other endpoints identify a team by `number`; this
-is where to look up its names.
+is where to look up its names. `permanent_team_id` is the team's page in
+[the permanent teams](#the-permanent-teams), or null when it has none on this
+address.
 
 ### GET /resultados/resultado.php
 
@@ -378,10 +384,10 @@ never counted:
 | `clock.planned_duration_ms` | how long the race is meant to last. **Always null today**: no prova records it yet. Will be filled in, without a new field, once one does |
 | `clock.scoring_start_ms` | the start the results tables use (`prova.tempo`, what `overlaydata.php?time` gives, in ms). Written by the lap counting when it publishes, by the spreadsheet when it does not, so it can be set while `start_ms` is null (as above) |
 | `clock.prova_status` | `partial` / `final`, as in `evento.php` |
-| `pace` | the field's median lap over the last `window_s` seconds; `median_lap_ms` is null under eight laps |
+| `pace` | the field's median lap over the last `window_s` seconds of racing (red flags left out); `median_lap_ms` is null under eight laps, and after race control records a change of the track, until eight laps were done on it |
 | `cars` | in standings order. `position` is null for a car with no lap yet |
 | `cars[].last_pass_ms`, `last_lap_ms`, `best_lap_ms` | the last official pass, the duration of the last lap, the best lap that counts for best lap |
-| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown, before the start, and once the car is `finished`. After the finish it stays as it was at the finish |
+| `cars[].expected_lap_ms` | what the pace model expects of the car; null while the pace is unknown (also right after a change of the track), before the start, and once the car is `finished`. After the finish it stays as it was at the finish |
 | `cars[].status` | `running`, `late`, `stopped`, `in_pit`, `fueling`, `finished`, `out`; see [below](#car-status-through-a-race). `status_since_ms` for all but `running` and `out`, which have none |
 | `cars[].pit`, `fueling` | `inside` now and `since_ms`; `stops` completed, `total_ms` inside (a stay under way included), `last_ms` the last completed stay. `fueling` is null when the prova does not log the fueling station |
 | `best_lap`, `best_lap_history` | the race's best lap, and the last ten times it was beaten, oldest first |
@@ -571,6 +577,35 @@ Only in `fila.php`:
 | `at_door` | the numbers awaited at the door, with `until_ms`, null when there is no limit |
 | `waiting` | the line, first to last: `number`, `car`, `team`. `team` is null when the car is no longer in the event |
 
+## The permanent teams
+
+The teams that come back year after year, of the program the address is for.
+Which teams and cars are there: [`equipes.md`](equipes.md#the-public-pages).
+
+`equipespermanentes.php` gives `{"teams": [...]}`, by name. Each has:
+
+| Field | Meaning |
+|---|---|
+| `id` | the team; it never changes |
+| `name`, `short_name` | as the team is called today. `short_name` may be null |
+| `active` | false when it stopped |
+| `school`, `school_short`, `school_initials` | the last two may be null |
+| `campus` | null when the school has only one |
+| `city`, `state`, `country` | `state` is null outside Brazil. `country` has two letters: `BR` |
+| `events`, `last_year` | how many it was in, and the year of the last one |
+
+`equipepermanente.php?id=12` gives `{"team": {...}, "events": [...]}`. `team` has
+the same fields except the last two, and:
+
+| Field | Meaning |
+|---|---|
+| `founded`, `text` | the year, and what the team says of itself: plain text, never HTML. Null when nobody said |
+| `links` | its own pages: `kind` (`site`, `instagram`, `facebook`, `youtube`, `linkedin`, `tiktok`) and `address`, `http` or `https` |
+
+`events` has the latest first, each with `event` (`id`, `title`, `year`, `type`,
+`location`, `dates`, as in `evento.php`) and `cars` (`number`, and the `name` it
+had there). A team that isn't on this address is a `404 not_found`.
+
 ## Caching
 
 Every successful answer is `Cache-Control: public, max-age=N, s-maxage=N`:
@@ -583,6 +618,7 @@ watching. The numbers are in `Baja\Api\Resultados\CachePolicy`:
 | `corrida.php`, `fila.php` while the event is not finished | 2 |
 | everything else while the event is not finished | 5 |
 | everything once the event is finished | 300 |
+| `equipespermanentes.php`, `equipepermanente.php` | 300 |
 
 "Finished" is `status.finished` of `evento.php` (the event's `finalizado`
 flag) and nothing else; `default_event` plays no part.
