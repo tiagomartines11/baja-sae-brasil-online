@@ -519,7 +519,8 @@ the prova to be in the request's event, as before.
   request for team "ADMIN" never matches the old `_ADMIN` code;
 - `resultado.authorized_users`, who sees a resultado past its spoilers
   (`Results\ViewerContext`). It's a list of usernames per resultado, a
-  separate concept.
+  separate concept. The name compared is that of the viewer's row, never the
+  forum's, so somebody who only registers a listed name sees nothing early.
 
 ### From the legacy codes
 
@@ -689,7 +690,8 @@ and to the start page for everyone else (BAJAAPP-116). `admin_users.php` and
 Names: `UserQuery::findOneByUsername()` finds the exact name only (capital
 letters aside), as in the forum. The table cannot hold two names that differ
 only by an accent, so adding the second one is refused with a message
-(`UsernameTaken`).
+(`UsernameTaken`). A name never decides who somebody is: see
+[Whose row is it](#whose-row-is-it).
 
 ### Rolling back
 
@@ -712,6 +714,221 @@ migration completely, never to roll the code back.
 After the release that proves the switch-over, drop the column's staff codes
 (everything but the teams' queue codes), or the column itself once the teams
 package has moved those.
+
+## Whose row is it
+
+People log in on the forum, and their roles are on a row of our `user` table.
+`user.forum_user_id` says whose row it is: the **number** of the forum account
+(`phpbb_users.user_id`). The name can't say it. On the forum an account can
+change its name, and then somebody else can register the old one. The number
+stays with the account.
+
+The rules:
+
+- **Access goes by the number.** `Session` and the API's `Caller` look for the row
+  with `UserQuery::findOneByForumAccount()`.
+- **A row with no number gives no access to anybody**, and no login fills the
+  number in. `Authorization` and the queues' codes (`Fila`) refuse such a row too,
+  and nobody can give it a role.
+- **A renamed account keeps its roles, and our row keeps the old name.** The score
+  log and the lap counting look people up by that name. So whatever is saved or
+  looked up by name uses the name of the row, not the forum's. The users' pages
+  show the forum's current name beside ours.
+- **Whoever takes the old name gets nothing**, and can't be added as a user while
+  our row has that name. The page says why.
+- **Only `Baja\Auth\UserAccounts` creates rows.** It asks the forum for the account
+  first. No account, or no answer from the forum: no row. A test
+  (`OnlyUserAccountsCreatesUsersTest`) fails if other code creates one.
+- A row without a number that holds a role or a team's queue code is never handed
+  over by adding its name on a page. A person confirms it with the command below.
+
+`Session::setForcedSession()` is for tests only.
+
+### The command
+
+`scripts/vincular-contas.php` ties the rows that have no number. It ties a row to
+the account with the same name (capital letters aside), and lists apart, each with
+the reason, the rows it can't be sure about:
+
+- no account has the name, or more than one does;
+- the account is a robot, "Anonymous", switched off, or already another row's;
+- the account was registered **after** the row was first used, so the name may have
+  changed hands. "First used" is the first score or the first role, whichever came
+  first. For roles that came from the old codes, that day is the day of the
+  switch-over, not the day the person got them: there, the first score is what
+  helps;
+- the volunteer's record of the row points to another account.
+
+```
+php scripts/vincular-contas.php                         # shows, writes nothing
+php scripts/vincular-contas.php --apply                 # ties the first list, all or nothing
+php scripts/vincular-contas.php --tie 40=812            # shows one row and one account
+php scripts/vincular-contas.php --tie 40=812 --apply    # ties them
+```
+
+It may run at any time. It also lists the tied rows whose account is gone, or has
+another name now.
+
+### Putting it on a server
+
+**Staging first, then production.** The number has to be there before the code that
+asks for it, or nobody has access. So the command runs while the old code is still
+serving: it is one file, and needs nothing from the new release.
+
+All commands from `baja-infra/`, with `dc`, `sql` and `BRANCH` as in
+[`equipes.md`](equipes.md#the-registry-and-the-import). The names below are invented.
+
+**1. Back up**, and note the version to go back to, as in step 1 there.
+
+**2. Migrate, with the old code still running.** It adds an empty column, which the
+old code ignores.
+
+```
+M=baja-php/generated-migrations
+C=baja-php/scripts/vincular-contas.php
+git fetch origin
+git show "origin/$BRANCH:$M/PropelMigration_1799650000.php" > "../$M/PropelMigration_1799650000.php"
+git show "origin/$BRANCH:$C" > "../$C"
+dc exec baja-app sh -c './propel migration:status --connection="resultados=mysql:host=$PHPBB_DB_HOST;dbname=baja_resultados;user=$PHPBB_DB_USER;password=$PHPBB_DB_PASS"'
+```
+
+Expected:
+
+```
+1 migration needs to be executed:
+   PropelMigration_1799650000 
+```
+
+**If the list has others, stop** and find out why they were never applied. Then:
+
+```
+dc exec baja-app sh -c './propel migration:migrate --connection="resultados=mysql:host=$PHPBB_DB_HOST;dbname=baja_resultados;user=$PHPBB_DB_USER;password=$PHPBB_DB_PASS"'
+```
+
+Expected:
+
+```
+1 migration to execute
+Executing migration PropelMigration_1799650000 up
+user.forum_user_id, the forum account of each user (BAJAAPP-161)
+1 of 1 SQL statements executed successfully on datasource "resultados"
+Migration complete. No further migration to execute.
+```
+
+**3. See what the command would do.** It writes nothing:
+
+```
+dc exec baja-app php scripts/vincular-contas.php
+```
+
+Expected, with the server's own names and numbers:
+
+```
+Trial: nothing is written. Use --apply to write.
+
+To tie: 4
+  row 901, "ana.exemplo" -> account 812, registered on 2011-05-10: PLATFORM ADMINISTRATOR, 1 active role
+  row 902, "bruno.exemplo" -> account 815, registered on 2014-02-03: 1 active role
+  row 903, "Carla Exemplo" -> account 819, registered on 2016-08-21: 0 active roles
+  row 904, "davi.exemplo" -> account 821, registered on 2018-01-30: 0 active roles
+
+Listed apart, not tied: 2
+  row 906, "fabio.exemplo": 1 active role
+      the account 823 was registered on 2023-11-05, after the row was first used, on 2019-03-22 (a score): the name may have changed hands
+      if it is the same person: --tie 906=823 --apply
+  row 905, "elisa.antiga": 0 active roles
+      there is no forum account with this name
+
+Tied before: 0
+
+ATTENTION: rows listed apart that have an active role or a queue code: 1. They give no access until they are confirmed with --tie.
+```
+
+**Stop if your own row is not under "To tie".** Without it, you would be locked out
+by the new code. If it is listed apart, step 4 ties it.
+
+**4. The rows listed apart.** Each one loses its access with the new code, until it
+is confirmed. The last line says how many of them have any. For each, ask yourself
+whether the account is the same person as the row. First look:
+
+```
+dc exec baja-app php scripts/vincular-contas.php --tie 906=823
+```
+
+Expected:
+
+```
+Row 906, "fabio.exemplo": 1 active role.
+To tie to the account 823, "fabio.exemplo", registered on 2023-11-05.
+ATTENTION: the account 823 was registered on 2023-11-05, after the row was first used, on 2019-03-22 (a score): the name may have changed hands.
+Trial: nothing was written. If this is the same person, run it again with --apply.
+```
+
+Then, if it is the same person, the same line with `--apply`. Expected: the same,
+ending with `Tied.`. Leave the ones that nobody recognises.
+
+**5. Tie the others**, and look once more:
+
+```
+dc exec baja-app php scripts/vincular-contas.php --apply
+dc exec baja-app php scripts/vincular-contas.php
+```
+
+Expected, the first time: the list of step 3 again, with `Tied now:` and the number
+of rows near the end. The second time:
+
+```
+Trial: nothing is written. Use --apply to write.
+
+To tie: 0
+
+Listed apart, not tied: 1
+  row 905, "elisa.antiga": 0 active roles
+      there is no forum account with this name
+
+Tied before: 5
+
+Nobody listed apart has an active role or a queue code.
+```
+
+**6. The new code.** Remove the two files, so that `git pull` can bring them, and go
+on with the rest of the release:
+
+```
+rm "../$M/PropelMigration_1799650000.php" "../$C"
+git pull
+```
+
+**7. Once more.** The old code may have created rows meanwhile, without a number:
+
+```
+dc exec baja-app php scripts/vincular-contas.php --apply
+```
+
+Expected: `Tied now: 0`, or the rows created since step 5.
+
+**8. Check.** Log in to the app and to the judge area. Expected: the same menus as
+before.
+
+### Going back
+
+**The code only** is enough: put back the version of step 1. It goes by the name
+again and ignores the column. **Before going forward again, do step 5 again.**
+
+`migration:down` deletes every number. It is only for undoing the whole change, and
+never while the new code is running: nobody would have access.
+
+**Locked out** with the new code? On the server's terminal, find your account's
+number on the forum (the `u=` in your profile's address) and your row's, and tie them:
+
+```
+sql "SELECT user_id, username, forum_user_id FROM user WHERE username = 'ana.exemplo'"
+dc exec baja-app php scripts/vincular-contas.php --tie 901=812 --apply
+```
+
+**The forum's database was restored from an older backup?** New accounts could get
+numbers that our rows already have. Do step 6 of
+[`backup-restore.md`](backup-restore.md#restore-a-database) before the forum opens.
 
 ## Caching
 

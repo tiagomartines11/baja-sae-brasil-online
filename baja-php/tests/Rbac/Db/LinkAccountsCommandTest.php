@@ -157,7 +157,7 @@ final class LinkAccountsCommandTest extends RbacDbTestCase
             $this->assertNull($this->number($row), $case);
         }
         $this->assertStringContainsString("--tie $score=515 --apply", self::about($score, $printed), 'how to confirm');
-        $this->assertStringContainsString('ATTENTION: 2 of the rows listed apart have an active role or a queue code', $printed);
+        $this->assertStringContainsString('ATTENTION: rows listed apart that have an active role or a queue code: 2.', $printed);
         $this->assertStringNotContainsString("--tie {$rows['robot'][0]}=", $printed);
     }
 
@@ -180,7 +180,7 @@ final class LinkAccountsCommandTest extends RbacDbTestCase
         $this->con->prepare("UPDATE user SET permissions = '| index | 96BR_FILA_1_42 | 96BR_FILA_1_ADMIN | 00XX_FILA_1_42 |' WHERE user_id = ?")->execute([$row]);
         $printed = $this->command()[1];
         $this->assertStringContainsString('0 active roles, 1 queue code', self::about($row, $printed), 'only of an event that goes on, and not the old code of a manager');
-        $this->assertStringContainsString('ATTENTION: 1 of the rows listed apart', $printed);
+        $this->assertStringContainsString('ATTENTION: rows listed apart that have an active role or a queue code: 1.', $printed);
     }
 
     /** With no administrator tied, nobody could put anything right on the site. */

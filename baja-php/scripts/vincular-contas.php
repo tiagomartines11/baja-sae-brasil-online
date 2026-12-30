@@ -275,4 +275,4 @@ echo $apply ? "\nTied now: " . count($ties) . "\n" : "\n";
 $waiting = count(array_filter(array_intersect_key($rows, $apart), static fn(array $row): bool => $row['roles'] > 0 || $row['codes'] > 0));
 echo $waiting === 0
     ? "Nobody listed apart has an active role or a queue code.\n"
-    : "ATTENTION: $waiting of the rows listed apart have an active role or a queue code, and give no access until they are confirmed with --tie.\n";
+    : "ATTENTION: rows listed apart that have an active role or a queue code: $waiting. They give no access until they are confirmed with --tie.\n";

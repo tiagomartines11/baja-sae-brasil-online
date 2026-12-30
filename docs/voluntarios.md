@@ -2041,10 +2041,10 @@ restored. The log gets a random code, not the person's name.
 `--pendentes` lists what was erased and is not in the log yet.
 
 Not erased, so check them by hand: certificates, the forum account, and the
-person's login in the judge area. Nothing connects people to logins yet, so
-the command can only warn when a login has the same name as the person's forum
-username. Once they are connected, it refuses while the login has roles, unless
-you use `--manter-papeis`.
+person's login in the judge area. When the person connected their forum account,
+the login is known by the account's number, and the command refuses while it has
+roles, unless you use `--manter-papeis`. For the others it can only warn when a
+login has the same name as the forum username they wrote.
 
 Importing an old spreadsheet again brings the person back. Take their row out
 first.

@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario;
 
+use Baja\Auth\AccountRefused;
+use Baja\Auth\ForumAccount;
+use Baja\Auth\UserAccounts;
+use Baja\Model\UsernameTaken;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\ContasForum;
 use Baja\Pessoa\Pessoas;
@@ -30,29 +34,36 @@ final class LoginsJuizes
     /**
      * Theirs, or the login of the forum account they are connected to, created if there is none.
      *
+     * The login is the account's by its number, never by its name
+     * (docs/rbac.md, "Whose row is it"). Call it inside a transaction: when it
+     * refuses, what it wrote before that has to be undone.
+     *
      * @param int[] $registros
      * @return int|null null: no account connected
+     * @throws Recusado CONTA_EM_USO the login of that name, or of that account, is somebody else's or has to be checked first
      */
     public function garantir(array $registros): ?int
     {
         $userId = $this->de($registros);
-        if ($userId !== null) {
+        if ($userId !== null && $this->banco->valor('SELECT forum_user_id FROM user WHERE user_id = ?', [$userId]) !== null) {
             return $userId;
         }
+        // No login, or one of no forum account, which could not use any role.
         $contaId = $this->pessoas->contaForum($registros[0]);
         $conta = $contaId === null ? null : $this->forum->buscar($contaId);
         if ($conta === null) {
             return null;
         }
-        // Compared again in PHP: for MySQL, "jose" and "josé" are the same username.
-        $iguais = array_values(array_filter(
-            $this->banco->linhas('SELECT u.user_id, u.username, p.pessoa_id FROM user u LEFT JOIN pessoa p ON p.user_id = u.user_id WHERE u.username = ?', [$conta->usuario]),
-            static fn(array $u) => mb_strtolower((string) $u['username']) === mb_strtolower($conta->usuario)
-        ));
-        if (($iguais[0]['pessoa_id'] ?? null) !== null) {
+        try {
+            $login = UserAccounts::forRequest()->rowOf(new ForumAccount($conta->id, $conta->usuario), $this->banco->con);
+        } catch (AccountRefused|UsernameTaken $recusa) {
+            throw new Recusado(Recusado::CONTA_EM_USO, $recusa->getMessage());
+        }
+        $userId = (int) $login->getUserId();
+        $deOutra = $this->banco->valor('SELECT 1 FROM pessoa WHERE user_id = ? AND pessoa_id NOT IN (' . Banco::marcas($registros) . ') LIMIT 1', [$userId, ...$registros]);
+        if ($deOutra !== null) {
             throw new Recusado(Recusado::CONTA_EM_USO, 'O login desta conta do fórum está ligado ao cadastro de outra pessoa. Resolva isso antes.');
         }
-        $userId = $iguais === [] ? $this->banco->inserir('user', ['username' => $conta->usuario]) : (int) $iguais[0]['user_id'];
         $this->banco->executar('UPDATE pessoa SET user_id = ? WHERE forum_user_id = ?', [$userId, $contaId]);
         return $userId;
     }
