@@ -35,8 +35,8 @@ pass `-f` to `docker compose` there.**
   `volunteer_hr` for the program BAJA. The HR robots get it in your name, for
   12 hours at most, and lose it when the run ends.
 - 300 photos take about 80 MB of the server's disk until you clean.
-- Mailpit keeps 500 messages and 300 robots receive about 650, so older
-  messages in it will disappear.
+- Mailpit keeps 500 messages. 300 robots receive about 650 when they sign up, and
+  about 1100 in a whole season, so older messages in it will disappear.
 
 ## 1. Let the robots receive e-mail
 
@@ -198,7 +198,7 @@ Then clean, as in step 6.
 baja-infra/tests/robos/robos.sh staging popular --ate=inscritos --quantos=300 --autor=<your username>
 ```
 
-About 4 minutes here. Expected, besides the ✅:
+3 to 4 minutes here. Expected, besides the ✅:
 
 ```
 - cadastros enviados: 165
@@ -214,11 +214,15 @@ and this, about what `popular` does not do on staging:
 ## Regras que ninguém chegou a testar
 
 - Quem criou a conta na página do fórum recebeu o e-mail de confirmação e conseguiu usá-la
+- Duas fichas da mesma pessoa só foram juntadas depois de ela abrir o link mandado à ficha antiga e dizer "Sou eu"
 - Quem teve o cadastro devolvido ou recusado viu o recado do RH
 - Quem teve a foto retirada pelo RH leu o motivo e conseguiu mandar outra
+- Duas fichas só viraram uma depois de a pessoa abrir o link mandado à ficha antiga
+- Cada e-mail que o RH corrigiu tem autor e motivo, e um aviso só para o endereço antigo
+- As 59 sobre a seleção e a alocação, a que o modo "popular" não chega
 ```
 
-With 20 robots there may be one or two more. **If a rule about the photo, the
+With 20 robots there are three more, about two people with the same CPF. **If a rule about the photo, the
 rules or food is there, HR has not turned it on on staging.** That is worth
 finding out before 8 January.
 
@@ -381,8 +385,8 @@ the activities of HR's event.
 - mudaram de lugar no meio do dia: 1
 - tirados de um lugar: 2
 - incluídos que nunca se inscreveram: 1
+- e-mails de cadastro corrigidos pelo RH: 3
 - cadastros completados por quem o RH incluiu: 1
-- avisados no último envio: 1
 - vezes em que a lista da cozinha foi conferida: 4
 - listas da cozinha com uma restrição de uma pessoa só: 4
 ```
@@ -412,10 +416,10 @@ Clean (step 6), and then the big one:
 baja-infra/tests/robos/robos.sh staging temporada --quantos=300 --autor=<your username>
 ```
 
-We have not measured how long this one takes. HR's two robots do the work of many
-people, so they often reach the limit of requests per minute and wait: that is
-normal, and the report says how many times. Leave it running, and don't close the
-connection.
+It took 10 minutes on our computer, and may take longer on staging. HR's two robots
+do the work of many people, so they reach the limit of requests per minute and wait
+(4 times here): that is normal, and the report says how many times. Leave it running,
+and don't close the connection.
 
 With 300, Mailpit does not hold every message of the season (it keeps the
 newest 500). So "Ninguém recebeu dados de outra pessoa" and the rule about
@@ -534,7 +538,7 @@ Send the report on. What to look at first:
 | `entrar pelo fórum` is the slowest | The forum's PHP answers 5 requests at a time, and each login takes a while. See `docker compose logs phpbb-baja \| grep max_children` |
 | `PHP do site: … na fila` | The same, for the site: it answers 8 at a time, and a photo keeps one of them busy for about 0.4 s |
 | `mandar a foto`, in "Tempos" | How long one photo takes. Most of it is the processor, making the two sizes |
-| `esperando o disco` rises | Every write in the database waits for the disk, and one login writes about seven times. On our computer each write took about 0.1 s, and that was most of the database's time. With few processors a small number here already matters: with 4 of them, 25% is one that does nothing but wait |
+| `esperando o disco` rises | Every write in the database waits for the disk, and one login writes about seven times. On our computer each write took 0.02 to 0.1 s, and that was most of the database's time. With few processors a small number here already matters: with 4 of them, 25% is one that does nothing but wait |
 | `banco: até … de 151 conexões` | Near 151, new requests would start to fail |
 | `memória livre` | Near zero, the server starts to stop programs |
 | `os próprios robôs` | What the robots themselves used. With real people this is not there |
