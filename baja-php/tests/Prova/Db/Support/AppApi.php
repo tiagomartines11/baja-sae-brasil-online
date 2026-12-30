@@ -24,6 +24,9 @@ trait AppApi
     /** @var array<string, string|false> */
     private array $environment = [];
 
+    /** Another token than the session's, for a request that is not our page's. */
+    protected ?string $otherToken = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -32,13 +35,11 @@ trait AppApi
             putenv("$name=$value");
         }
         $_COOKIE['fake_sid'] = 'made-up-session-id';
-        // As the app's own page sends it, with every request.
-        $_SERVER['HTTP_X_CSRF_TOKEN'] = SessionToken::current();
     }
 
     protected function tearDown(): void
     {
-        unset($_COOKIE['fake_sid'], $_SERVER['HTTP_X_CSRF_TOKEN']);
+        unset($_COOKIE['fake_sid']);
         foreach ($this->environment as $name => $value) {
             putenv($value === false ? $name : "$name=$value");
         }
@@ -53,6 +54,7 @@ trait AppApi
             static fn(): Caller => new Caller(9001, (string)$user->getUsername(), $user),
             new Limits(static fn(): array => ['allowed' => true, 'reset' => 0]),
         );
+        $_SERVER['HTTP_X_CSRF_TOKEN'] = $this->otherToken ?? SessionToken::current();
         $answer = JudgeWorld::asInARequest(fn(): Answer => $dispatcher->respond([
             'REQUEST_METHOD' => $method,
             'REQUEST_URI' => $address,
@@ -62,6 +64,7 @@ trait AppApi
             'HTTP_X_CSRF_TOKEN' => SessionToken::current(),
             'CONTENT_TYPE' => 'application/json',
         ], $body === null ? '' : (string)json_encode($body)));
+        unset($_SERVER['HTTP_X_CSRF_TOKEN']);
         AppContract::assertAnswer($method, explode('?', $address)[0], $answer->status, (string)json_encode($answer->body));
         // In production this runs when the judge already has the answer.
         foreach ($answer->afterwards as $work) {

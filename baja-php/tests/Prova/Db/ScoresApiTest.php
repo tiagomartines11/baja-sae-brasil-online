@@ -342,11 +342,10 @@ final class ScoresApiTest extends JudgeWorldTestCase
     public function testAPhoneIsNotedOnlyForOurOwnPage(): void
     {
         RedisClient::get()?->del('notas:aparelhos:' . self::EVENT . ':ROL');
-        foreach ([null, 'another-token'] as $token) {
-            $_SERVER['HTTP_X_CSRF_TOKEN'] = $token;
+        foreach (['', 'another-token'] as $this->otherToken) {
             $this->assertSame([], $this->load('ROL', '&phone=00000000000000a1&waiting=9')['phones']);
         }
-        $_SERVER['HTTP_X_CSRF_TOKEN'] = \Baja\Api\App\SessionToken::current();
+        $this->otherToken = null;
         $this->assertCount(1, $this->load('ROL', '&phone=00000000000000a1&waiting=9')['phones']);
     }
 
