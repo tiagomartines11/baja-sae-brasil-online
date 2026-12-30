@@ -81,12 +81,12 @@ class Template
                                         $nome = $resultado ? $resultado->getNome() : $v;
                                         echo '<li><a id="' . Html::e($v) . '" href="prova.php?id=' . Html::e($v) . '">' . Html::e($nome) . '</a></li>';
                                     } else {
-                                        echo '<li><a id="' . Html::e($k) . '" href="' . Html::e($v) . '">' . Html::e($k) . '</a></li>';
+                                        echo '<li><a id="' . Html::e($k) . '" href="' . Html::e(MenuLink::href($v)) . '">' . Html::e($k) . '</a></li>';
                                     }
                                 }
                                 echo '</ul></li>';
                             } else {
-                                echo '<li class="first-level"><a id="'.Html::e($name).'" href="'.Html::e($subitem).'">'.Html::e($name).'</a></li>';
+                                echo '<li class="first-level"><a id="'.Html::e($name).'" href="'.Html::e(MenuLink::href((string)$subitem)).'">'.Html::e($name).'</a></li>';
                             }
                         }
                     } else {

@@ -263,7 +263,7 @@ account may call them; none needs a permission.
 | `POST registration/check-identity` | `manage` | a document was compared with the record |
 | `POST registration/check-name` | `approve` | the name changed after the identity check: does the check still hold? |
 | `POST registration/mistake-is-right` | `manage` | the person says a line of the history is wrong, and it is right |
-| `POST registration/find-account`, `connect-account`, `disconnect-account` | `approve` | the person's forum account: whoever has it reads their "Meu perfil" |
+| `POST registration/correct-email` | `approve` | the address on file is old: the new one gets the link that connects the person's forum account. HR itself connects no account |
 | `POST registration/read-cpf` | `read_cpf` | the full CPF |
 | `POST registration/read-answers`, `read-standing-reason` | `read_sensitive` | a diet; why a standing changed |
 | `POST relations/clear`, `registration/evaluate-relation`; `GET relations/activities` | `approve` | what HR decides about a relation with a team |
@@ -271,11 +271,17 @@ account may call them; none needs a permission.
 | `POST event/signups`, `event/signups/export` | `manage` | who signed up, and the same list as a spreadsheet |
 | `POST event/audience`; `GET event/exceptions?event=`, `POST event/exceptions/add`, `remove` | `manage` | who the event is for; who HR let in from another audience |
 | `GET duplicates`, `duplicate?pair=` | `manage` | records that may be one person, and two of them side by side |
-| `POST duplicate/decide` | `approve` | the same person, or two people |
+| `POST duplicate/decide` | `approve` | the same person, or two people. With `waits_for_person` in the answer, a link went to the person, and nothing is joined yet |
+| `POST duplicate/send-again`, `correct-email`, `give-up` | `approve` | a pair that waits: the link again, another address, or back to the list |
 
 - **The permission is not enough.** `HrArea::registration()` checks that the
-  registration is of that program, and `acesso->exigir()` that this user may see
-  the person. No, and "does not exist", are the same answer: 403 `forbidden`.
+  registration is of that program, or of the one above a regional, and
+  `acesso->exigir()` that this user may see the person. No, and "does not exist",
+  are the same answer: 403 `forbidden`.
+- **With a regional in the address** (`?prog=BAJA_SU`), a page is about the
+  people it reaches, whoever is asking: `HrArea::reach()`. `registrations_of`, in
+  `GET programs`, is the program above. What HR of a regional may decide is in
+  [voluntarios.md](voluntarios.md#hr-of-a-regional).
 - **A list is a `POST`,** because a name or an e-mail typed in the search would
   stay in the server's log if it were in the address.
 - **A decision sends what was on the screen** (`seen`). When a colleague, or the
@@ -284,7 +290,7 @@ account may call them; none needs a permission.
 - **What is missing or wrong in a profile** comes with each registration
   (`missing`, `wrong`), and `attention` in the list's filter finds them: `phone`,
   `email`, `name` (changed after the identity check), `history` (a mistake
-  pointed out). HR sees it; only the person corrects their profile.
+  pointed out), `rank` (a regional waits for it: `waits_for_rank`). HR sees it; only the person corrects their profile.
 - **Reading something restricted needs a `purpose`,** which is written down with
   who read it and when, and has a stricter limit.
 - **The spreadsheet has what the list shows,** and never a CPF or a diet. E-mail

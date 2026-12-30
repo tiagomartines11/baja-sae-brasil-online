@@ -31,7 +31,7 @@ final class PermissionTest extends RbacDbTestCase
     {
         parent::setUp();
         $this->cookies = $_COOKIE;
-        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = 'made-up-session-id';
+        $_COOKIE[getenv('PHPBB_COOKIE_PREFIX') . '_sid'] = md5('made-up-session-id');
         AppTestEndpoints::$saved = 0;
     }
 

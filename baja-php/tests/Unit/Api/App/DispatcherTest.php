@@ -159,7 +159,7 @@ final class DispatcherTest extends AppApiTestCase
     public function testAPageOfAnEarlierLoginReceivesNobodysData(): void
     {
         $tokenOfAna = SessionToken::current();
-        $_COOKIE['fake_sid'] = 'the-session-of-bia';
+        $_COOKIE['fake_sid'] = md5('the-session-of-bia');
         $answer = $this->call('GET', '/api/app/test/me', self::volunteer(9002), ['HTTP_X_CSRF_TOKEN' => $tokenOfAna]);
         $this->assertRefused(403, 'csrf', $answer);
         $this->assertStringNotContainsString('voluntario9002', (string) json_encode($answer->body));

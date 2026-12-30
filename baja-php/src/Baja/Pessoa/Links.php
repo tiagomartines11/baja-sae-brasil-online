@@ -93,6 +93,18 @@ final class Links
         );
     }
 
+    /** Did this account open it, and does that still count? See ConfirmacaoUniao. */
+    public function abertoPor(array $link, int $forumUserId): bool
+    {
+        return $link['usado_por_conta'] !== null && (int) $link['usado_por_conta'] === $forumUserId && $link['cancelado_em'] === null;
+    }
+
+    /** That somebody opened a link sent to these records proves nothing any more. @param int[] $registros */
+    public function esquecerProvas(array $registros): void
+    {
+        $this->banco->executar('UPDATE pessoa_link SET cancelado_em = ? WHERE usado_em IS NOT NULL AND cancelado_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$this->agora(), ...$registros]);
+    }
+
     /** 43 characters that nobody can guess. */
     public static function novoSegredo(): string
     {

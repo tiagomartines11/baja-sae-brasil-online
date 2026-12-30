@@ -84,9 +84,9 @@ fi
 #   SID_OUT  ZZCsrfOutro  another admin. Only its token is used: a valid
 #                         token, but of another session, must be refused
 #   SID_JUI  ZZCsrfJuiz   judge of prova ZZA only, for the judge's forms
-SID_ADM=zzcsrfadm000000000000000000000000
-SID_OUT=zzcsrfout000000000000000000000000
-SID_JUI=zzcsrfjui000000000000000000000000
+SID_ADM=0c5fad00000000000000000000000000
+SID_OUT=0c5f0e70000000000000000000000000
+SID_JUI=0c5f0b10000000000000000000000000
 
 php_in_app() { # code, run with the app's autoloader and database; prints what it echoes
     docker exec -i "$APP" php -r 'require "/var/www/html/vendor/autoload.php"; require "/var/www/html/src/config.php"; use Baja\Model\EventoQuery; use Baja\Model\ProvaQuery; use Baja\Model\ResultadoQuery; use Baja\Model\EquipeQuery; use Baja\Model\InputQuery; use Baja\Model\UserQuery;'"$1"

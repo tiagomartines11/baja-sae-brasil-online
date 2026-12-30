@@ -17,7 +17,7 @@ use Baja\Rbac\Clock;
  * in the queue make nobody else wait.
  *
  *     1  somebody is in front of the page, waiting for this link
- *     2  what cannot wait: where to work changed, a call from the waitlist, a late inclusion
+ *     2  what cannot wait: where to work changed, a call from the waitlist, a late inclusion, an address that was corrected
  *     3  results and confirmations
  *     4  invitations and reminders
  *
@@ -48,7 +48,7 @@ final class Fila
     /** Of each template; the others are NORMAL. A call from the waitlist uses the text of a result, so it says that it is urgent. */
     private const PRIORIDADES = [
         Modelos::LINK_CONTA => self::ESPERANDO_LINK, Modelos::CONFIRMAR_EMAIL => self::ESPERANDO_LINK,
-        Modelos::ALOCACAO => self::URGENTE, Modelos::INCLUSAO => self::URGENTE,
+        Modelos::ALOCACAO => self::URGENTE, Modelos::INCLUSAO => self::URGENTE, Modelos::EMAIL_CORRIGIDO => self::URGENTE,
         Modelos::CONVITE => self::SEM_PRESSA, Modelos::LEMBRETE => self::SEM_PRESSA,
     ];
     /** Seconds before it goes. HR often corrects a place right after telling somebody: then only the second message goes (Mensagens). */

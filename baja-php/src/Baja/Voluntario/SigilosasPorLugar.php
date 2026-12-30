@@ -103,6 +103,18 @@ final class SigilosasPorLugar
         ));
     }
 
+    /**
+     * All of one person's, whatever their place: they were written, or could be
+     * read, by somebody else (SoltarConta).
+     *
+     * @param int[] $registros every record of the person
+     * @return int how many answers
+     */
+    public function apagarDaPessoa(array $registros): int
+    {
+        return $this->apagar($this->respostas('i.pessoa_id IN (' . Banco::marcas($registros) . ')', $registros));
+    }
+
     /** For the daily command: everything nobody needs any more. It has no period to set. @return int how many answers */
     public function doDia(): int
     {

@@ -9,12 +9,9 @@ namespace Baja\Formula;
 require_once __DIR__ . '/list-functions.php';
 
 /**
- * Runs a formula as PHP code, with eval(): what the site has always done.
- *
- * Anything PHP can do, a formula can do (system('...'), file_get_contents()),
- * so anyone who can edit a config can run code on the server. SafeEngine
- * replaces it; this one stays, unchanged, until SafeEngine has been proven
- * on a copy of production (docs/formula-engine.md).
+ * Runs a formula as PHP code, with eval(). The site uses SafeEngine; this one
+ * is what it is compared with (docs/formula-engine.md), and runs only when
+ * .env asks for it (FormulaEngines): a formula here can do anything PHP can.
  *
  * The variables are made into PHP variables with extract(), so "$PONTOS"
  * in the formula reads $vars['PONTOS']. Then "$formula = <the formula>;"

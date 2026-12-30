@@ -53,7 +53,8 @@ final class ExportacaoPessoa
             p.origem AS "#Origem do cadastro", p.criado_em AS "Criado em", p.atualizado_em AS "Atualizado em", p.sem_convites_em AS "Pediu para não receber convites em", p.camiseta AS "Tamanho da camiseta",
             IF(p.cpf_situacao = "em_conflito", "informado", p.cpf_situacao) AS "#O que você disse do CPF", p.codigo AS "Código"
             FROM pessoa p LEFT JOIN user u USING (user_id) WHERE p.pessoa_id IN ({em}) ORDER BY p.unida_a_id IS NOT NULL, p.pessoa_id',
-        'E-mails' => 'SELECT email AS "E-mail", principal AS "?É para onde escrevemos", confirmado_em AS "Confirmado em", criado_em AS "Guardado em" FROM pessoa_email WHERE pessoa_id IN ({em}) ORDER BY email_id',
+        'E-mails' => 'SELECT email AS "E-mail", principal AS "?É para onde escrevemos", confirmado_em AS "Confirmado em", trazido_por_conta AS "Veio da conta do fórum de número", criado_em AS "Guardado em" FROM pessoa_email WHERE pessoa_id IN ({em}) ORDER BY email_id',
+        'E-mails que o RH corrigiu' => 'SELECT email_antigo AS "Antes", motivo AS "!Motivo", criado_em AS "Quando" FROM pessoa_email_correcao WHERE pessoa_id IN ({em}) ORDER BY correcao_id',
         'E-mails que esperam a sua confirmação' => 'SELECT email AS "E-mail", criado_em AS "Pedido em", expira_em AS "O link vale até" FROM pessoa_email_pendente WHERE pessoa_id IN ({em}) ORDER BY pendente_id',
         'Mudanças do seu nome' => 'SELECT nome_antes AS "Antes", nome_depois AS "Depois", criado_em AS "Quando", decidido_em AS "Conferida pelo RH em" FROM pessoa_nome_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
         'Conta do fórum: ligações' => 'SELECT criado_em AS "Quando", acao AS "#O quê", meio AS "#Como", forum_user_id AS "Número da conta", motivo AS "!Motivo" FROM pessoa_conta_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
@@ -162,7 +163,7 @@ final class ExportacaoPessoa
 
     /** Codes that are not just the word without its accents and spaces. */
     private const PALAVRAS = [
-        'alocado' => 'Alocação nos nossos registros, sem conferência', 'aceite' => 'Aceitou', 'anulacao' => 'Anulação', 'ciencia' => 'Viu', 'consentimento' => 'Consentiu', 'convite' => 'Convite', 'conta' => 'Ligar a conta',
+        'alocado' => 'Alocação nos nossos registros, sem conferência', 'aceite' => 'Aceitou', 'anulacao' => 'Anulação', 'ciencia' => 'Viu', 'consentimento' => 'Consentiu', 'convite' => 'Convite', 'conta' => 'Ligar a conta', 'separada' => 'Tirada de vez',
         'cpf' => 'CPF', 'declarado' => 'Você informou', 'e-cpf' => 'e-CPF', 'elegivel' => 'Elegível', 'email' => 'Pelo e-mail', 'especializacao' => 'Especialização', 'gov.br' => 'gov.br', 'graduacao' => 'Graduação',
         'importacao' => 'Planilha de anos anteriores', 'inscricao' => 'Inscrição', 'motivo_situacao' => 'Motivo de uma situação', 'nao_elegivel' => 'Não elegível', 'nao_entregue' => 'Não entregue', 'nao_selecionado' => 'Não selecionado',
         'pessoa' => 'Você', 'resposta_sigilosa' => 'Respostas sensíveis', 'rh' => 'Equipe de RH', 'em_analise' => 'Em análise', 'falta_informacao' => 'Falta informação', 'medio' => 'Ensino médio', 'nao_tem' => 'Não tem', 'nao_guardado' => 'Não guardado', 'contato' => 'E-mail e telefone', 'confirmacao' => 'Confirmação', 'uniao' => 'União de cadastros', 'selecao' => 'Seleção', 'confirmada' => 'Confirmou', 'nao_posso' => 'Disse que não pode', 'concorrer' => 'Concorrer com os outros', 'espera' => 'Fim da lista de espera', 'tecnico' => 'Técnico', 'probatorio' => 'Probatório', 'observacao' => 'Em observação', 'endereco_recusado' => 'Endereço recusado',

@@ -18,7 +18,7 @@ use Baja\ResultsCheck\Finding;
 use Baja\ResultsCheck\FormulaSlot;
 use Baja\ResultsCheck\ProvaCheck;
 use Baja\ResultsCheck\ResultadoCheck;
-use Throwable;
+use Baja\Site\MenuLink;
 
 /**
  * Says what is wrong with a config: the one validator of the new editors.
@@ -96,6 +96,9 @@ final class ConfigValidator
             ConfigKind::Resultado => $this->resultado(),
             ConfigKind::Menu => $this->menu(),
         };
+        foreach (FormulaRules::reservedNames($this->draft->kind, $json->value) as [$path, $message]) {
+            $this->error('name', $path, $message);
+        }
         return $this->found;
     }
 
@@ -117,6 +120,9 @@ final class ConfigValidator
         $namesAreFine = true;
         foreach (['vars', 'min_max', 'pontos'] as $group) {
             $namesAreFine = $this->formulas($params, $group) && $namesAreFine;
+        }
+        foreach (FormulaRules::formulas(ConfigKind::Prova, $params) as $slot) {
+            $this->formula($slot->formula, $slot->path);
         }
         foreach (InputGroups::errorsOfParams($params) as $message) {
             $this->error('repeated', ['inputs'], $message);
@@ -213,14 +219,10 @@ final class ConfigValidator
             return $formulas === [];
         }
         $fine = true;
-        foreach ((array) $formulas as $name => $formula) {
+        foreach (array_keys((array) $formulas) as $name) {
             if (!VariableName::isValid((string) $name)) {
                 $this->error('name', [$group, $name], 'O nome deve ter só letras sem acento, números e _, sem começar com número. Outras fórmulas usam ele com "$" na frente.');
                 $fine = false;
-            }
-            // A bracket's prova keeps an object there, which juiz/torneio.php reads.
-            if (!is_object($formula) || ($params->type ?? null) !== 'tournament') {
-                $this->formula($formula, [$group, $name]);
             }
         }
         $order = $group === 'pontos' ? FormulaOrder::ofPontos((array) $formulas) : FormulaOrder::of((array) $formulas);
@@ -336,7 +338,8 @@ final class ConfigValidator
             foreach ((array) $item as $label => $target) {
                 $path = [$index, (string) $label];
                 if (is_string($target)) {
-                    continue;  // a link
+                    $this->menuLink($target, $path);
+                    continue;
                 }
                 if (!is_array($target) && !is_object($target)) {
                     $this->error('menu', $path, 'Depois do nome deve vir um link entre aspas, ou a lista do submenu.');
@@ -345,7 +348,8 @@ final class ConfigValidator
                 foreach ((array) $target as $key => $value) {
                     $inner = [...$path, $key];
                     if (is_string($value) && str_contains($value, 'php')) {
-                        continue;  // a link, as the site decides it
+                        $this->menuLink($value, $inner);  // a link, as the site decides it
+                        continue;
                     }
                     if (is_string($value) && preg_match('#^(https?:)?/|\.\w+$#', $value) === 1) {
                         $this->error('menu', $inner, 'Dentro de um submenu, só vira link o endereço que tem "php". Este seria tratado como um resultado, e não abriria.');
@@ -357,17 +361,21 @@ final class ConfigValidator
         }
     }
 
+    /** @param list<string|int> $path */
+    private function menuLink(string $address, array $path): void
+    {
+        if (!MenuLink::isAllowed($address)) {
+            $this->error('menu', $path, 'O link deve começar com https:// ou http://, ou ser um endereço do próprio site, como mapa.php.');
+        }
+    }
+
     // --- Shared ----------------------------------------------------------------------
 
     /** @param list<string|int> $path */
     private function formula(mixed $formula, array $path): void
     {
-        try {
-            if (is_array($formula)) {
-                throw new \TypeError('a list');
-            }
-            SafeEngine::read($formula);
-        } catch (Throwable $error) {
+        $error = FormulaRules::whyUnreadable($formula);
+        if ($error !== null) {
             $this->error('formula', $path, Messages::syntax($error), marks: $error instanceof FormulaSyntaxError
                 ? [Mark::of((string) $formula, $error->offset, $error->offset + $error->length)] : []);
         }
@@ -382,7 +390,7 @@ final class ConfigValidator
                 continue;
             }
             // A formula that cannot be read "fails" for every car: said already.
-            if ($finding->problem === Finding::FORMULA_ERROR && self::isUnreadable($finding->formula)) {
+            if ($finding->problem === Finding::FORMULA_ERROR && FormulaRules::whyUnreadable($finding->formula) !== null) {
                 continue;
             }
             // A circle is an error of its own, with every name in it.
@@ -416,16 +424,6 @@ final class ConfigValidator
         }
         $part = $finding->problem === Finding::FORMULA_ERROR ? $failures->partOf($formula, $finding->detail) : null;
         return $part === null ? [] : [Mark::of((string) $formula, ...$part)];
-    }
-
-    private static function isUnreadable(mixed $formula): bool
-    {
-        try {
-            SafeEngine::read($formula);
-            return false;
-        } catch (Throwable) {
-            return true;
-        }
     }
 
     /**

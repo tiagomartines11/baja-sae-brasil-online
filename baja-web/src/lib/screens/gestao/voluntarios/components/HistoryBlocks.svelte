@@ -1,6 +1,7 @@
 <!--
-	What somebody did, one block for each event. HR corrects what we recorded;
-	what the person wrote is theirs. A line less moves nothing below the list.
+	What somebody did, one block for each event. HR corrects what we recorded,
+	and HR of a regional only what is of its own events (may_correct); what the
+	person wrote is theirs. A line less moves nothing below the list.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -28,7 +29,7 @@
 					{#each block.facts as fact (fact.id)}
 						<li>
 							<span>{factLine(fact)}</span>
-							{#if oncorrect !== undefined && !fact.is_own}<button type="button" class="as-link" onclick={() => oncorrect(fact)}>Corrigir<span class="visually-hidden"> {activityName(fact)}, em {block.name}</span></button>{/if}
+							{#if oncorrect !== undefined && fact.may_correct}<button type="button" class="as-link" onclick={() => oncorrect(fact)}>Corrigir<span class="visually-hidden"> {activityName(fact)}, em {block.name}</span></button>{/if}
 						</li>
 					{/each}
 				</ul>

@@ -132,7 +132,7 @@ trait HttpBrowser
      *
      * @param array<string, string> $cookies
      * @param string[] $extraHeaders
-     * @return array{status: int, body: string, location: string, contentType: string, cookies: array<string, string>}
+     * @return array{status: int, body: string, location: string, contentType: string, cacheControl: string[], cookies: array<string, string>}
      */
     private function request(
         string $method,
@@ -151,7 +151,7 @@ trait HttpBrowser
             $headers[] = 'Cookie: ' . implode('; ', $cookiePairs);
         }
 
-        $received = ['location' => '', 'contentType' => '', 'cookies' => []];
+        $received = ['location' => '', 'contentType' => '', 'cacheControl' => [], 'cookies' => []];
         $curl = curl_init(self::WEB_SERVER . $path);
         curl_setopt_array($curl, [
             CURLOPT_CUSTOMREQUEST => $method,
@@ -165,6 +165,8 @@ trait HttpBrowser
                     $received['location'] = trim(substr($line, 9));
                 } elseif (stripos($line, 'Content-Type:') === 0) {
                     $received['contentType'] = trim(substr($line, 13));
+                } elseif (stripos($line, 'Cache-Control:') === 0) {
+                    $received['cacheControl'][] = trim(substr($line, 14)); // each time it is sent
                 } elseif (stripos($line, 'Set-Cookie:') === 0) {
                     // "name=value; expires=...": only the first part matters.
                     // A cookie set twice in one answer keeps its last value,
@@ -193,8 +195,31 @@ trait HttpBrowser
             'body' => (string) $responseBody,
             'location' => $received['location'],
             'contentType' => $received['contentType'],
+            'cacheControl' => $received['cacheControl'],
             'cookies' => $received['cookies'],
         ];
+    }
+
+    // ------------------------------------------------------------------
+    // Sessions without the forum's login
+    // ------------------------------------------------------------------
+
+    /**
+     * The cookies of somebody logged in as this user of the test's own
+     * (createUser()). The forum does not know them, so their session is put
+     * where the site looks first, the copy it keeps in Redis, for a minute.
+     *
+     * @return array<string, string> cookie name => value
+     */
+    private function sessionOf(string $username): array
+    {
+        $prefix = (string) getenv('PHPBB_COOKIE_PREFIX');
+        $sid = md5('a test session of ' . $username);
+        $forumUserId = (int) $this->fetchValue('SELECT forum_user_id FROM user WHERE username = ?', [$username]);
+        $redis = new \Redis();
+        $redis->connect((string) getenv('REDIS_HOST'), (int) getenv('REDIS_PORT'));
+        $redis->setex('baja:phpbb:session:' . $sid, 60, (string) json_encode(['user_id' => $forumUserId, 'username' => $username]));
+        return [$prefix . '_sid' => $sid, $prefix . '_u' => '2'];
     }
 
     // ------------------------------------------------------------------

@@ -102,12 +102,12 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $this->assertSame(['Ana Teste' => 0, 'Bia Teste' => 1, 'Caio Teste' => 2, 'Duda Teste' => 3], array_column($itens, 'a_conferir', 'nome'));
         $this->assertSame(array_reverse(array_column($itens, 'nome')), array_column($lista('-a_conferir'), 'nome'));
         foreach ($itens as $i) {
-            $this->assertCount($i['a_conferir'], RegistrationView::toCheck($i), $i['nome']);
+            $this->assertCount($i['a_conferir'], RegistrationView::toCheck($i, false), $i['nome']);
         }
         // With no first rank for a graduate, there is nothing to suggest to Ana: one more thing.
         $this->banco->executar("UPDATE cargo SET inicial_para = NULL WHERE programa_id = 'ZZEXEMPLO' AND inicial_para = 'formado'");
         $itens = $lista('nome');
-        $this->assertSame([1, ['no_rank']], [$itens[0]['a_conferir'], RegistrationView::toCheck($itens[0])]);
+        $this->assertSame([1, ['no_rank']], [$itens[0]['a_conferir'], RegistrationView::toCheck($itens[0], false)]);
     }
 
     /** Six people with the same name on the same day: with any order, two pages of the list never show one of them twice, because the number of the registration decides. */
@@ -464,7 +464,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
      * The programs on HR's first page. BAJA keeps the registrations of its
      * regionals too. Whoever manages BAJA sees one line for all of them. A
      * regional is a line of its own only for somebody who manages it and not
-     * BAJA, and only once it has something to manage.
+     * BAJA. It works with the registrations BAJA keeps, and says so.
      */
     public function testTheProgramsIManage(): void
     {
@@ -476,7 +476,8 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
 
         $this->con->exec("INSERT INTO programa (programa_id, nome, parent_id) VALUES ('ZZSUB', 'Regional de teste', 'ZZEXEMPLO')");
         $doRegional = $this->usuarioCom('regional', 'volunteer_manager', ScopeNode::programa('ZZSUB'));
-        $this->assertSame([], $programas($doRegional), 'no campaign yet');
+        $this->assertSame(['ZZSUB'], array_keys($programas($doRegional)), 'also before its first campaign: people who worked there have a registration');
+        $this->assertSame([['programa_id' => 'ZZEXEMPLO', 'nome' => 'Programa de teste'], null], [$programas($doRegional)['ZZSUB']['cadastros_de'], $meu['ZZEXEMPLO']['cadastros_de']]);
         $this->s->rodadas->salvarCampanha('ZZSUB', 'zz-regional', 'Regional', null, null, null);
         $this->assertSame([false, false], [$programas($doRegional)['ZZSUB']['guarda_cadastros'], $programas($doRegional)['ZZSUB']['pode_decidir']]);
         $this->assertContains('comissario', array_column($programas($doRegional)['ZZSUB']['cargos'], 'codigo'), 'the ranks of the program above serve here');
@@ -510,7 +511,7 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         $this->assertNull($a->situacao($ana, 'ZZEXEMPLO', $this->rh));
         $this->s->ficha->mudarSituacao($ana, 'ZZEXEMPLO', 'suspenso', '2099-01-05', 'Motivo sigiloso', null, '2099-01-31');
         $s = $a->situacao($ana, 'ZZEXEMPLO', $this->rh);
-        $this->assertSame(['suspenso', '2099-01-05', '2099-01-31'], array_values(array_diff_key($s, ['situacao_id' => 0])));
+        $this->assertSame(['suspenso', '2099-01-05', '2099-01-31'], array_values(array_diff_key($s, ['situacao_id' => 0, 'programa_id' => 0])));
         $this->assertStringNotContainsString('sigiloso', json_encode($s));
         $this->clock->moveTo('2099-02-01 10:00:00');
         $this->assertNull($a->situacao($ana, 'ZZEXEMPLO', $this->rh));

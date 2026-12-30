@@ -189,7 +189,6 @@ final class Csrf
             return '';
         }
 
-        $sid = $_COOKIE[$prefix . '_sid'] ?? '';
-        return is_string($sid) ? $sid : '';
+        return PhpbbSessionShim::sessionIdIn($_COOKIE, $prefix);
     }
 }

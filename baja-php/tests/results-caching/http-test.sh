@@ -10,8 +10,7 @@
 # sent to the app; only the right cookie AND a judge's session in the
 # resultado's authorized_users get the old page, past the spoilers, and only
 # while there are any; and any response built with a session is marked
-# "private, no-store", so no cache ever keeps it. The pages that stay on this
-# address (the broadcast, the notifications, the clock) are cached as before.
+# "private, no-store", so no cache ever keeps it.
 #
 # These need nginx and PHP both in the path (nginx picks the public or the
 # session path from the cookie), so they run against a running dev stack,
@@ -36,8 +35,7 @@
 # is removed at the end, including on failure. It refuses to run unless the
 # container says ENV=dev.
 #
-# Cloudflare is not in the path here, so this checks what the server sends;
-# docs/results-caching.md has the curl checklist for the real thing.
+# Cloudflare is not in the path here, so this checks what the server sends.
 
 set -u
 
@@ -105,11 +103,11 @@ fi
 #   SID_SEM  ZZStaffSemConta    logged in to the forum, no account here
 #   SID_GUE  a forum guest: phpBB gives every visitor a session id, with
 #            _u=1 (the anonymous user). Not seeded; it is not looked up.
-SID_AUT=zzstaffaut00000000000000000000000
-SID_JUI=zzstaffjui00000000000000000000000
-SID_EQU=zzstaffequ00000000000000000000000
-SID_SEM=zzstaffsem00000000000000000000000
-SID_GUE=zzstaffgue00000000000000000000000
+SID_AUT=057affa0700000000000000000000000
+SID_JUI=057aff0b100000000000000000000000
+SID_EQU=057aff0e900000000000000000000000
+SID_SEM=057aff5e000000000000000000000000
+SID_GUE=057aff90e00000000000000000000000
 
 php_in_app() { # code, run with the app's autoloader and database
     docker exec -i "$APP" php -r 'require "/var/www/html/vendor/autoload.php"; require "/var/www/html/src/config.php";'"$1"
@@ -189,8 +187,6 @@ header_value() { # name response
 }
 
 PAGE="$RESULTS/29NE/prova.php?id=29NE_SPL"
-LIVE="public, max-age=10, s-maxage=15"
-FINISHED="public, max-age=300, s-maxage=3600"
 PRIVATE="private, no-store"
 # The redirects name no port, as on a real server; a test stack may have one.
 APP_SITE="$(sed 's#//resultados\.#//app.#; s#:[0-9]*$##' <<< "$RESULTS")/resultados"
@@ -285,56 +281,6 @@ to_the_app "the event is over, the menu" "$JUDGE_AUT" "/29NE/index_juiz.php" "?e
 flags 1 0
 resp=$(fetch "$JUDGE_AUT" "$PAGE")
 contains "and with both back as they were, the old page again" "$REAL_VALUE" "$(body_of "$resp")"
-
-echo
-echo "--- every public page: public without the cookie, no-store with it ---"
-# The pages that stay on this address, from docs/results-caching.md, with the parameters each reads.
-PUBLIC_PAGES=(
-    "/overlay.php?evt=29NE&ovl=1"
-    "/overlaydata.php?evt=29NE&mode=json"
-)
-for page in "${PUBLIC_PAGES[@]}"; do
-    resp=$(fetch "" "$RESULTS$page")
-    cc=$(header_value Cache-Control "$resp")
-    if [[ "$cc" == public,* ]]; then ok "$page: public ($cc)"; else bad "$page: expected a public header, got \"$cc\""; fi
-    lacks "$page: no cookie set" "Set-Cookie" "$(headers_of "$resp")"
-
-    for sid in "$SID_AUT" "$SID_EQU" ""; do
-        cookies="baja_staff=$STAFF"
-        [[ -n "$sid" ]] && cookies="$cookies; $(session_cookies "$sid")"
-        resp=$(fetch "$cookies" "$RESULTS$page")
-        same "$page with the staff cookie${sid:+ and session ${sid:0:10}}: no-store" \
-            "$PRIVATE" "$(header_value Cache-Control "$resp")"
-    done
-done
-
-echo
-echo "--- how long: finished events are cached longer ---"
-resp=$(fetch "" "$RESULTS/overlay.php?evt=29NE")
-same "29NE is not finished: the short cache" "$LIVE" "$(header_value Cache-Control "$resp")"
-resp=$(fetch "" "$RESULTS/overlay.php?evt=22BR")
-same "22BR is finished: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
-resp=$(fetch "" "$RESULTS/overlaydata.php?evt=29NE&mode=json")
-same "race data of an event not finished: seconds" "public, max-age=1, s-maxage=2" "$(header_value Cache-Control "$resp")"
-resp=$(fetch "" "$RESULTS/overlaydata.php?evt=22BR&mode=json")
-same "race data of a finished event: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
-# em_andamento only marks the default event (the one a URL with no event
-# opens); it is not "running". The seed's 26BR has it and is finished.
-resp=$(fetch "" "$RESULTS/overlay.php?evt=26BR")
-same "the default event, finished: the long cache" "$FINISHED" "$(header_value Cache-Control "$resp")"
-
-echo
-echo "--- clean URLs: tracking tags and junk are redirected away ---"
-resp=$(fetch "" "$RESULTS/29NE/overlay.php?fbclid=IwAR0abc&ovl=1&evt=29NE")
-same "301" 301 "$(status_of "$resp")"
-same "to the same page with only its parameters, in its order" "/29NE/overlay.php?evt=29NE&ovl=1" "$(header_value Location "$resp")"
-same "and the redirect is cacheable" "$FINISHED" "$(header_value Cache-Control "$resp")"
-lacks "and sets no cookie" "Set-Cookie" "$(headers_of "$resp")"
-resp=$(fetch "" "$RESULTS/29NE/overlay.php?evt=29NE&ovl=1")
-same "the clean URL itself is not redirected" 200 "$(status_of "$resp")"
-resp=$(fetch "$JUDGE_AUT" "$RESULTS/29NE/overlay.php?fbclid=x")
-same "with the staff cookie the redirect still happens" 301 "$(status_of "$resp")"
-same "but is not cached" "$PRIVATE" "$(header_value Cache-Control "$resp")"
 
 echo
 echo "--- the judges' former URL ---"

@@ -25,18 +25,18 @@ T::same('', Csrf::token('formulario'), 'no session means no token');
 T::ok('and nothing validates against it', !Csrf::valido('formulario', ''));
 T::ok('not even a plausible-looking value', !Csrf::valido('formulario', str_repeat('a', 64)));
 
-$_COOKIE = ['zztest_sid' => 'sessao-de-teste-1'];
+$_COOKIE = ['zztest_sid' => md5('sessao-de-teste-1')];
 $token = Csrf::token('formulario');
 T::same(64, strlen($token), 'a token is a sha256 hex digest');
 T::ok('a token validates against itself', Csrf::valido('formulario', $token));
 T::ok('and not against a different form', !Csrf::valido('outro-formulario', $token));
 T::notSame($token, Csrf::token('outro-formulario'), 'each form gets its own token');
 
-$_COOKIE = ['zztest_sid' => 'sessao-de-teste-2'];
+$_COOKIE = ['zztest_sid' => md5('sessao-de-teste-2')];
 T::ok('a token from another session does not validate', !Csrf::valido('formulario', $token));
 T::notSame($token, Csrf::token('formulario'), 'and the other session gets its own');
 
-$_COOKIE = ['zztest_sid' => 'sessao-de-teste-1'];
+$_COOKIE = ['zztest_sid' => md5('sessao-de-teste-1')];
 T::ok('the original session still validates', Csrf::valido('formulario', $token));
 T::ok('a truncated token is refused', !Csrf::valido('formulario', substr($token, 0, 32)));
 T::ok('an empty token is refused', !Csrf::valido('formulario', ''));

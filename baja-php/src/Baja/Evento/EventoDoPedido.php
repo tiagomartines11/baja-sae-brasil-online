@@ -70,7 +70,7 @@ final class EventoDoPedido
         }
         http_response_code(404);
         header('Content-Type: text/html; charset=UTF-8');
-        header('Cache-Control: no-store');
+        header('Cache-Control: private, no-store');
         echo '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width">'
             . '<title>Evento não encontrado</title></head><body><h1>Evento não encontrado</h1>'
             . '<p>Confira o endereço. <a href="/">Ir para a página inicial</a></p></body></html>';

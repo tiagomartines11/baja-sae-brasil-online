@@ -95,7 +95,7 @@ PHP
 # The old results site's pages. Each says its name and what nginx told it. The
 # pages that are gone are not here, so asking PHP for one would be an error.
 mkdir -p "${TMP}/php/resultados"
-for page in index prova index_juiz prova_juiz overlay overlaydata contagem_feed; do
+for page in index prova index_juiz prova_juiz contagem_feed; do
     cat > "${TMP}/php/resultados/${page}.php" <<'PHP'
 <?php
 header('Cache-Control: ' . (empty($_SERVER['SKIP_AUTH']) ? 'private, no-store' : 'public, max-age=10, s-maxage=15'));
@@ -437,6 +437,8 @@ test_mode() {
     # Pages that are gone, pages only the app has, and what never existed.
     goes_to /20BR/mapa.php                       '/resultados?evt=20BR'
     goes_to /enduro_dump.php                     /resultados
+    goes_to '/26BR/overlay.php?evt=26BR&ovl=1'   '/resultados?evt=26BR'
+    goes_to '/overlaydata.php?evt=26BR&time=1'   /resultados
     goes_to /t.php                               /resultados
     goes_to /26BR/nada.php                       '/resultados?evt=26BR'
     goes_to /26BR/nada/mais                      '/resultados?evt=26BR'
@@ -479,13 +481,10 @@ test_mode() {
     done
 
     # What stays on this address: the broadcast, as it was, for everybody.
-    local answer
-    for answer in 'overlay evt=26BR&ovl=1' 'overlaydata evt=26BR&mode=json' 'contagem_feed evt=26BR'; do
-        get "/26BR/${answer%% *}.php?${answer#* }"
-        check "${answer%% *}.php still answers here" "$(status) ${body}" "200 ${answer%% *} event=26BR session=no query=${answer#* }"
-        check "and may be kept for a moment" "$(header cache-control)" "public, max-age=10, s-maxage=15"
-    done
-    for path in /robots.txt /css/overlay.css /js/overlay.js /img/baja.png; do
+    get '/26BR/contagem_feed.php?evt=26BR'
+    check "contagem_feed.php still answers here" "$(status) ${body}" "200 contagem_feed event=26BR session=no query=evt=26BR"
+    check "and may be kept for a moment" "$(header cache-control)" "public, max-age=10, s-maxage=15"
+    for path in /robots.txt /css/contagem.css /js/salvar-nota.js /img/baja.png; do
         get "$path"
         check "the file ${path} is still here" "$(status)" 200
     done

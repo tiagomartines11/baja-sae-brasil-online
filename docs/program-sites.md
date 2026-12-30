@@ -164,8 +164,8 @@ left out of `eventos.php` and never opened by default.
 4. Recreate nginx, which reads its templates only when it starts:
    `docker compose up -d --force-recreate nginx`.
 5. In Cloudflare, add the hostname to the cache rules that should cover it
-   ([results pages](results-caching.md#the-cloudflare-cache-rule),
-   [API](results-api.md#cloudflare-cache-rule-after-deploy)). The cache key
+   ([API](results-api.md#cloudflare-cache-rule-after-deploy),
+   [the race feed](contagem.md)). The cache key
    needs no change: it always includes the host, so two programs' answers
    are never mixed.
 

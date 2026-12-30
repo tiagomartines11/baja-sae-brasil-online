@@ -48,6 +48,21 @@ use Propel\Runtime\Propel;
 final class SyncHandler
 {
     /**
+     * The biggest body that is read. A phone back after hours without signal
+     * does not send everything at once: at most 200 records of each kind in
+     * a request, then the next 200. Another system may send up to
+     * UploadFields::MAX_ITEMS_PER_REQUEST of each. The biggest of both, with
+     * every field at its longest, fits: UploadSizeTest works it out.
+     */
+    public const MOST_BYTES = 512 * 1024;
+
+    /**
+     * The biggest body with no token in the header. The one such request is
+     * the goodbye of a page being closed, which carries no records.
+     */
+    public const MOST_BYTES_OF_A_GOODBYE = 4 * 1024;
+
+    /**
      * @param string|null $authorizationHeader the raw header value ("Bearer ...")
      * @param string $rawBody the request body, JSON
      * @param int|null $receivedAtMs when the request reached the server; the clock is read when left out
@@ -60,8 +75,15 @@ final class SyncHandler
         // processing here would look like network delay one way only.
         $nowMs = $receivedAtMs ?? Clock::nowMs();
 
-        $request = json_decode($rawBody, true);
-        $token = self::bearerToken($authorizationHeader) ?? self::tokenOfClosingBeacon($request);
+        // Who is sending comes first, then the size, and only then is the
+        // body read as JSON. A goodbye has its token in the body, so it has
+        // to be read before; it is small.
+        $token = self::bearerToken($authorizationHeader);
+        $goodbye = null;
+        if ($token === null && strlen($rawBody) <= self::MOST_BYTES_OF_A_GOODBYE) {
+            $goodbye = json_decode($rawBody, true);
+            $token = self::tokenOfClosingBeacon($goodbye);
+        }
         if ($token === null) {
             return self::error(401, 'token_ausente');
         }
@@ -72,6 +94,10 @@ final class SyncHandler
         if ($device === null || $device['revogado_em_ms'] !== null) {
             return self::error(401, 'token_invalido');
         }
+        if (strlen($rawBody) > self::MOST_BYTES) {
+            return self::error(413, 'grande_demais');
+        }
+        $request = $goodbye ?? json_decode($rawBody, true);
         if (!is_array($request)) {
             return self::error(400, 'json_invalido');
         }

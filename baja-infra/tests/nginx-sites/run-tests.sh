@@ -168,9 +168,9 @@ test_every_php_location_says_the_program() {
     local mode found missing
     for mode in "${MODES[@]}"; do
         found="$(php_locations "${TMP}/${mode}.conf")"
-        # There were 9 when this was written. Far fewer would mean the check
+        # There were 8 when this was written. Far fewer would mean the check
         # stopped seeing them, and passes for the wrong reason.
-        (( $(grep -c . <<< "$found") >= 9 )) || { printf '%s\n' "$found"; fail "${mode}: expected at least 9 PHP locations"; }
+        (( $(grep -c . <<< "$found") >= 8 )) || { printf '%s\n' "$found"; fail "${mode}: expected at least 8 PHP locations"; }
         missing="$(grep '^without ' <<< "$found" || true)"
         [[ -z "$missing" ]] || fail "${mode}: add 'fastcgi_param SITE_PROGRAMA \$site_programa;' to:
 ${missing}"
@@ -215,7 +215,7 @@ make_php_site() {
         mkdir -p "${TMP}/site/${site}"
     done
     printf '<?php\n' > "${TMP}/site/src/bootstrap.php"
-    for site in resultados/overlay resultados/contagem_feed juiz/index api/resultados/eventos certificado/index; do
+    for site in resultados/contagem_feed juiz/index api/resultados/eventos certificado/index; do
         printf '<?php echo "%s program=", $_SERVER["SITE_PROGRAMA"] ?? "(none)", " event=", $_SERVER["REDIRECT_EVENT"] ?? "", "\\n";\n' "$site" \
             > "${TMP}/site/${site}.php"
     done
@@ -251,7 +251,7 @@ start_stack() {
     # Up to 30 seconds for both to answer.
     for which in today formula; do
         for (( i = 0; i < 30; i++ )); do
-            [[ "$(ask "$which" resultados.baja.local /overlay.php)" == *program=* ]] && break
+            [[ "$(ask "$which" resultados.baja.local /contagem_feed.php)" == *program=* ]] && break
             sleep 1
         done
     done
@@ -267,7 +267,7 @@ ask() {
 }
 
 test_todays_addresses_are_bajas() {
-    same "$(ask today resultados.baja.local /overlay.php)" "resultados/overlay program=BAJA event=" "the broadcast"
+    same "$(ask today resultados.baja.local /contagem_feed.php)" "resultados/contagem_feed program=BAJA event=" "the broadcast"
     same "$(ask today juiz.baja.local /)"              "juiz/index program=BAJA event=" "judge area"
     same "$(ask today certificado.baja.local /)"       "certificado/index program=BAJA event=" "certificates"
     same "$(ask today api.baja.local /resultados/eventos.php)" "api/resultados/eventos program=BAJA event=" "API"
@@ -286,34 +286,33 @@ test_formulas_site_has_no_old_pages() {
     # reach PHP: the stand-in would answer with a line that has "program=" in it.
     local path answer
     for path in / /index.php /prova.php '/prova.php?id=26BR_GER' /26BR/ /26BR/prova.php /27FO/prova.php \
-                /26BR/overlay.php /contagem_feed.php /resultados/eventos.php /juiz/index.php /api/app/session /api/index.php; do
+                /26BR/contagem_feed.php /contagem_feed.php /overlay.php /resultados/eventos.php /juiz/index.php /api/app/session /api/index.php; do
         answer="$(ask today resultados.formula.local "$path")"
         [[ "$answer" != *program=* ]] || fail "${path} ran a PHP page: ${answer}"
     done
     # The loop proves something only if such an answer can be told apart.
-    [[ "$(ask today resultados.baja.local /26BR/overlay.php)" == *program=* ]] || fail "the stand-in did not answer on Baja's address"
+    [[ "$(ask today resultados.baja.local /26BR/contagem_feed.php)" == *program=* ]] || fail "the stand-in did not answer on Baja's address"
 }
 
 test_one_line_makes_an_address_formulas() {
-    # Every way of reaching PHP on the new address: a page, one with an event
-    # in the address, one with its own location, and the API.
-    same "$(ask formula resultados.outro.local /overlay.php)"         "resultados/overlay program=FORMULA event=" "a page"
-    same "$(ask formula resultados.outro.local /27FO/overlay.php)"    "resultados/overlay program=FORMULA event=27FO" "a page of an event"
-    same "$(ask formula resultados.outro.local /contagem_feed.php)" "resultados/contagem_feed program=FORMULA event=" "the feed"
+    # Every way of reaching PHP on the new address: a page, the same with an
+    # event in the address, and the API.
+    same "$(ask formula resultados.outro.local /27FO/contagem_feed.php)"    "resultados/contagem_feed program=FORMULA event=27FO" "a page of an event"
+    same "$(ask formula resultados.outro.local /contagem_feed.php)"         "resultados/contagem_feed program=FORMULA event=" "a page"
     same "$(ask formula api.outro.local /resultados/eventos.php)"   "api/resultados/eventos program=FORMULA event=" "API"
     # Baja's, served by the same blocks, stay Baja's.
-    same "$(ask formula resultados.baja.local /overlay.php)"            "resultados/overlay program=BAJA event=" "Baja's page"
+    same "$(ask formula resultados.baja.local /contagem_feed.php)"            "resultados/contagem_feed program=BAJA event=" "Baja's page"
     same "$(ask formula api.baja.local /resultados/eventos.php)"      "api/resultados/eventos program=BAJA event=" "Baja's API"
 }
 
 test_the_visitor_cannot_choose_the_program() {
     # Each of these is a visitor asking for Fórmula's program on Baja's
     # address, one way after another. The answer is Baja's every time.
-    local expected="resultados/overlay program=BAJA event="
-    same "$(ask formula resultados.baja.local '/overlay.php?SITE_PROGRAMA=FORMULA&site_programa=FORMULA&programa=FORMULA')" "$expected" "in the query string"
-    same "$(ask formula resultados.baja.local /overlay.php 'Cookie: SITE_PROGRAMA=FORMULA; site_programa=FORMULA')"        "$expected" "in a cookie"
-    same "$(ask formula resultados.baja.local /overlay.php 'SITE-PROGRAMA: FORMULA' 'Site-Programa: FORMULA')"              "$expected" "in a header"
-    same "$(ask formula resultados.baja.local /overlay.php 'X-Forwarded-Host: resultados.outro.local')"                 "$expected" "in X-Forwarded-Host"
+    local expected="resultados/contagem_feed program=BAJA event="
+    same "$(ask formula resultados.baja.local '/contagem_feed.php?SITE_PROGRAMA=FORMULA&site_programa=FORMULA&programa=FORMULA')" "$expected" "in the query string"
+    same "$(ask formula resultados.baja.local /contagem_feed.php 'Cookie: SITE_PROGRAMA=FORMULA; site_programa=FORMULA')"        "$expected" "in a cookie"
+    same "$(ask formula resultados.baja.local /contagem_feed.php 'SITE-PROGRAMA: FORMULA' 'Site-Programa: FORMULA')"              "$expected" "in a header"
+    same "$(ask formula resultados.baja.local /contagem_feed.php 'X-Forwarded-Host: resultados.outro.local')"                 "$expected" "in X-Forwarded-Host"
 }
 
 test_event_codes_of_every_competition() {
@@ -322,14 +321,45 @@ test_event_codes_of_every_competition() {
     local code site page
     for site in resultados juiz; do
         page=index
-        [[ "$site" == resultados ]] && page=overlay  # its front page is in the app
+        [[ "$site" == resultados ]] && page=contagem_feed  # its front page is in the app
         for code in 26BR 25SU 27FO 24H2; do
             same "$(ask today "${site}.baja.local" "/${code}/${page}.php")" "${site}/${page} program=BAJA event=${code}" "${site} /${code}/"
         done
     done
-    # Not event codes: PHP hears of no event.
+    # Not event codes: an address like any other that does not exist.
     for code in 27fo 7FOR 127FO; do
-        same "$(ask today juiz.baja.local "/${code}/")" "juiz/index program=BAJA event=" "juiz /${code}/"
+        same "$(status_of juiz.baja.local "/${code}/")" "404" "juiz /${code}/"
+    done
+}
+
+# headers_of HOST PATH: the status line and the headers of the answer.
+headers_of() {
+    docker exec "${RUN_ID}-today" curl -s -o /dev/null -D - -m 5 -H "Host: $1" "http://127.0.0.1$2" | tr -d '\r' || true
+}
+status_of() { headers_of "$1" "$2" | sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p'; }
+
+test_the_judge_site_answers_only_its_own_pages() {
+    local path
+    # The start page, with and without an event, and a page of an event.
+    same "$(ask today juiz.baja.local /)"                      "juiz/index program=BAJA event=" "/"
+    same "$(ask today juiz.baja.local /26BR/)"                 "juiz/index program=BAJA event=26BR" "/26BR/"
+    same "$(ask today juiz.baja.local /26BR/index.php)"        "juiz/index program=BAJA event=26BR" "/26BR/index.php"
+    same "$(status_of juiz.baja.local /26BR)"                  "301" "/26BR"
+    # Anything else does not exist, and is not the start page. Nor is what
+    # comes after the name of a page part of that page.
+    for path in /nada /nada/mais /nada.php /26BR/nada /26BR/nada.php /26BR/nada/mais/ /index.php/ /index.php/x \
+                /index.php/x.php /26BR/index.php/x.css /contagem_sync.php/x.php /favicon.ico; do
+        same "$(status_of juiz.baja.local "$path")" "404" "$path"
+        [[ "$(ask today juiz.baja.local "$path")" != *program=* ]] || fail "${path} ran a page"
+    done
+}
+
+test_no_other_site_shows_a_judge_page_inside_its_own() {
+    local path found
+    for path in / /26BR/index.php /nada; do
+        found="$(headers_of juiz.baja.local "$path")"
+        grep -qiF "Content-Security-Policy: frame-ancestors 'self'" <<< "$found" || fail "${path}: no frame-ancestors in: ${found}"
+        grep -qiF "X-Frame-Options: SAMEORIGIN" <<< "$found" || fail "${path}: no X-Frame-Options in: ${found}"
     done
 }
 
@@ -353,6 +383,8 @@ run_test "Fórmula's site serves none of the old PHP pages"                     
 run_test "one line in the table makes an address Fórmula's"                      test_one_line_makes_an_address_formulas
 run_test "nothing the visitor sends changes the program"                         test_the_visitor_cannot_choose_the_program
 run_test "event codes of every competition work in the address"                  test_event_codes_of_every_competition
+run_test "the judge site answers only its own pages, and a 404 for the rest"     test_the_judge_site_answers_only_its_own_pages
+run_test "no other site can show a judge page inside its own"                    test_no_other_site_shows_a_judge_page_inside_its_own
 echo
 echo "${PASSED} passed, ${FAILED} failed"
 (( FAILED == 0 ))

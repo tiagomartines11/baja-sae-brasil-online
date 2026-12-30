@@ -17,8 +17,6 @@ use Baja\Session;
 // which needs nothing else.
 
 header('Content-Type: application/json; charset=utf-8');
-// The token is a credential; no proxy or browser cache may keep a copy.
-header('Cache-Control: no-store');
 
 $respond = function (int $status, array $body): void {
     http_response_code($status);

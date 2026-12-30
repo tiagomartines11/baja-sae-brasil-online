@@ -173,34 +173,25 @@ final class PersonRecordTest extends HrApiTestCase
     }
 
     /**
-     * Ana lost the password of her old forum account and made another one.
-     * HR takes the old account off her record and puts the new one there. The
-     * page first shows which account it found, so that nobody connects the
-     * wrong one, and never its e-mail.
+     * Ana's record has an address she does not use any more, and no forum
+     * account. HR writes the new one, and the page shows it. HR itself
+     * connects no account: Ana does, with the link. While she has one, the
+     * address is the forum's, and it is refused.
      */
-    public function testChangingTheForumAccount(): void
+    public function testCorrectingAnOldAddress(): void
     {
         $id = $this->waiting('Ana Teste');
-        $this->account('ana.nova', 'ana.nova@exemplo.invalid');
-        $this->waiting('Bia Teste', '222333444');
         $hr = $this->hr();
-        $call = fn(string $path, array $body) => $this->manage($hr, "registration/$path", ['id' => $id] + $body);
+        $call = fn(array $body) => $this->manage($hr, 'registration/correct-email', ['id' => $id] + $body);
+        $this->assertRefused(409, 'not_possible_now', $call(['email' => 'nova@exemplo.invalid', 'reason' => 'Não usa mais']));
 
-        $found = $call('find-account', ['username' => 'ana.nova'])->body;
-        $this->assertSame(['username' => 'ana.nova', 'created_on' => '2099-01-02', 'has_known_email' => false, 'is_taken' => false], $found);
-        $this->assertTrue($call('find-account', ['username' => 'bia'])->body['is_taken']);
-        $this->assertTrue($call('find-account', ['username' => 'ana'])->body['has_known_email']);
-        $this->assertRefused(422, 'invalid_fields', $call('find-account', ['username' => 'ninguem']));
+        $this->banco->executar('UPDATE pessoa SET forum_user_id = NULL WHERE pessoa_id = ?', [$this->personOf($id)]);
+        $this->assertSame(['email'], array_keys($call(['email' => 'nova@', 'reason' => 'Não usa mais'])->body['fields']));
+        $this->assertSame(['reason'], array_keys($call(['email' => 'nova@exemplo.invalid', 'reason' => ' '])->body['fields']));
+        $this->assertSame(['corrected' => true], $call(['email' => 'nova@exemplo.invalid', 'reason' => 'Não usa mais'])->body);
+        $this->assertSame('nova@exemplo.invalid', $this->record($hr, $id)->body['emails'][0]);
 
-        $this->assertRefused(409, 'account_in_use', $call('connect-account', ['username' => 'ana.nova', 'reason' => 'Perdeu a senha']));
-        $this->assertRefused(422, 'invalid_fields', $call('disconnect-account', ['reason' => '']));
-        $this->assertSame(200, $call('disconnect-account', ['reason' => 'Perdeu a senha'])->status);
         $this->assertSame('none', $this->record($hr, $id)->body['account']['state']);
-        $this->assertRefused(409, 'account_in_use', $call('connect-account', ['username' => 'bia', 'reason' => 'Engano']));
-        $this->assertSame('ana.nova', $call('connect-account', ['username' => 'ana.nova', 'reason' => 'Perdeu a senha'])->body['username']);
-        $this->assertSame(['connected', 'ana.nova'], array_values($this->record($hr, $id)->body['account']));
-        // No forum account ever becomes a row of the judge area.
-        $this->assertSame(0, $this->quantas('user', "username LIKE 'ana%'"));
     }
 
     /**

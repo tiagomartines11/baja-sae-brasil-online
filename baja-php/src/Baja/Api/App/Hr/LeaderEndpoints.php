@@ -66,13 +66,9 @@ final class LeaderEndpoints
 
     private static function find(HrArea $area, Request $request): array
     {
-        $round = RoundArea::read($area, $request);
+        RoundArea::read($area, $request);
         $text = HrArea::requiredText($request, 'text', 100, 'Escreva uma parte do nome.');
-        [$program, $user] = [HrArea::program($request), HrArea::user($request)];
-        // The registrations of a regional are of the program above it, where its HR may have no permission: there, whoever signed up for the event.
-        $page = $area->services->programas->doCadastro($program) === $program
-            ? $area->services->analiseCadastros->listar($program, ['texto' => $text, 'estado' => 'aprovado'], $user)
-            : $area->services->analiseInscricoes->listar((int) $round['campanha_id'], ['texto' => $text, 'cadastro' => 'aprovado', 'estado' => 'enviada'], $user);
+        $page = $area->services->analiseCadastros->listar(HrArea::program($request), ['texto' => $text, 'estado' => 'aprovado'], HrArea::user($request));
         return [
             'people' => array_map(static fn(array $p): array => ['person' => $p['pessoa_id'], 'name' => $p['nome'], 'nickname' => $p['apelido'], 'rank' => $p['cargo']['nome'] ?? null], array_slice($page->itens, 0, self::FOUND)),
             'total' => $page->total,

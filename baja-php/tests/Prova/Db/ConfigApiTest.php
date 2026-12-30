@@ -94,6 +94,12 @@ final class ConfigApiTest extends ConfigWorldTestCase
         return [
             'not JSON: a comma too many' => ['"min_max": {', '"min_max": {,', 'json', null],
             'a formula that cannot be read' => ['ROUND(100 * $Tmin', 'ROUND(100 * * $Tmin', 'formula', 'NORPTS'],
+            'a position that cannot be read' => ['"min_max": {', '"posicoes": {"P": {"valor": "strtoupper($T)"}}, "min_max": {', 'formula', 'posicoes › P › valor'],
+            'its tiebreak' => ['"min_max": {', '"posicoes": {"P": {"valor": "$T", "desempate": "$T $T"}}, "min_max": {', 'formula', 'posicoes › P › desempate'],
+            'who takes part in a bracket' => ['"min_max": {', '"seeding": {"able": {"inputs": ["NOR"], "formula": "strtoupper($T)"}}, "min_max": {', 'formula', 'seeding › able'],
+            'the order of a bracket' => ['"min_max": {', '"seeding": {"classification": [{"formula": "random"}, {"formula": "$T $T"}]}, "min_max": {', 'formula', 'seeding › classification › 1'],
+            'a field called vars' => ['"code": "PEN"', '"code": "vars"', 'name', 'reservado'],
+            'a min_max called formula' => ['"min_max": {', '"min_max": {"formula": "$T", ', 'name', 'reservado'],
             'two formulas that need each other' => ['"NORPTS": ', '"A": "$B + 1", "B": "$A + 1", "NORPTS": ', 'circle', 'A, B'],
             'the same code twice' => ['"code": "PEN"', '"code": "T"', 'field', 'campo T'],
         ];
@@ -119,6 +125,20 @@ final class ConfigApiTest extends ConfigWorldTestCase
         }
         $this->assertSame($before, $this->storedText('NOR'));
         $this->assertSame($answer['problems'], $this->press('check', $page, ['text' => $text])['problems'], '"Conferir" says the same');
+    }
+
+    /** The menu's links open web pages. Any other is refused, with its place; one inside a submenu too. */
+    public function testALinkOfTheMenuIsAWebPage(): void
+    {
+        $page = $this->open('menu', '');
+        $answer = $this->press('save', $page, ['text' => '[{"Bom": "https://exemplo.invalid"}, {"Ruim": "javascript:alert(1)"}, {"Área": {"Mapa": "mapa.php", "Pior": "data:text/html,php"}}]']);
+
+        $this->assertSame('refused', $answer['result']);
+        $blocking = array_values(array_filter($answer['problems'], static fn(array $problem): bool => $problem['blocks']));
+        $this->assertSame(['menu', 'menu'], array_column($blocking, 'code'));
+        $this->assertStringContainsString('Ruim', $blocking[0]['where']);
+        $this->assertStringContainsString('Pior', $blocking[1]['where']);
+        $this->assertSame($page['text'], $this->open('menu', '')['text']);
     }
 
     /** The stored config already has a wrong formula. The admin changes a name: saved, and the old error is still shown. */

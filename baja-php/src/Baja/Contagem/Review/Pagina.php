@@ -174,8 +174,6 @@ final class Pagina
         }
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
-        // Race state must never be served from a cache.
-        header('Cache-Control: no-store');
         echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         exit;
     }

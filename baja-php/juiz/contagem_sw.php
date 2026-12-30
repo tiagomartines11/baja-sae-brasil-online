@@ -16,7 +16,6 @@ use Baja\Contagem\Shell\OfflineShell;
 
 header('Content-Type: application/javascript; charset=utf-8');
 header('Service-Worker-Allowed: /');
-header('Cache-Control: no-cache');
 
 $shell = [
     'versao' => OfflineShell::assetVersion(),
