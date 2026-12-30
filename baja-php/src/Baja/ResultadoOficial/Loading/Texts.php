@@ -10,6 +10,7 @@ use Baja\ResultadoOficial\Item;
 use Baja\ResultadoOficial\ItemKind;
 use Baja\ResultadoOficial\Picture;
 use Baja\ResultadoOficial\Reader;
+use Baja\Results\Column;
 use RuntimeException;
 
 /**
@@ -18,7 +19,8 @@ use RuntimeException;
  *
  *   table    the state of its prova ("prova_state")
  *   awards   whether it is published, when it changed, and the car of each
- *            line, which the lines do not always show
+ *            line, which the lines do not always show. Which columns are plain
+ *            text comes from the record itself: see plainText()
  *   race     all of it, when the record's answer says the same: the record has
  *            the answer of corrida.php, and what is saved is the feed it is made of
  */
@@ -32,6 +34,9 @@ final class Texts
 
     /** @var list<Difference> of the races, record -> now */
     public readonly array $raceDifferences;
+
+    /** What an awards list shows of a team when the table has no column of that name. */
+    private const TEAM_HEADERS = ['Equipe', 'Escola', 'UF'];
 
     /** @param array{tables: array, brackets: array, awards: array, races: array} $texts Record::texts() */
     public function __construct(array $texts, Picture $now)
@@ -51,14 +56,17 @@ final class Texts
         $cars = self::carsByName($texts['tables']);
         foreach ($texts['awards'] as $id => $awards) {
             $key = ItemKind::Awards->value . '/' . $id;
-            $items[$key] = self::awards((string) $id, $awards, $now->items[$key] ?? null, $cars);
+            $items[$key] = self::awards((string) $id, $awards, $now->items[$key] ?? null, $cars, $texts['tables']);
         }
         $this->items = $items;
         [$this->races, $this->raceDifferences] = self::races($texts['races'], $now);
     }
 
-    /** @param array<string, ?int> $cars carsByName() */
-    private static function awards(string $id, array $awards, ?Item $now, array $cars): Item
+    /**
+     * @param array<string, ?int> $cars carsByName()
+     * @param array<string, array<string, mixed>> $tables of the record
+     */
+    private static function awards(string $id, array $awards, ?Item $now, array $cars, array $tables): Item
     {
         if ($now === null) {
             throw new RuntimeException("The awards list $id of the record is not in the app any more.");
@@ -66,11 +74,50 @@ final class Texts
         $body = $now->body();
         $categories = [];
         foreach ($awards['categories'] as $i => $category) {
+            $plainText = self::plainText($category, $tables)
+                ?? throw new RuntimeException("The awards list $id, category " . ($i + 1) . ': its table is not in the record, so nothing says which columns are HTML.');
             $teams = self::teams($category, $body['categories'][$i] ?? null, $cars)
                 ?? throw new RuntimeException("The awards list $id, category " . ($i + 1) . ': the record does not say which cars these are, and the app shows others.');
-            $categories[] = ['config' => $category['config'], 'headers' => $category['headers'], 'rows' => $category['rows'], 'teams' => $teams, 'error' => $category['error']];
+            $categories[] = ['config' => $category['config'], 'headers' => $category['headers'], 'rows' => $category['rows'], 'teams' => $teams, 'error' => $category['error'], 'plain_text' => $plainText];
         }
         return Item::of(ItemKind::Awards, $id, $awards['name'], array_replace($body, ['name' => $awards['name'], 'categories' => $categories]));
+    }
+
+    /**
+     * The columns with what a team registered, which are text; in the others
+     * v6.1 drew HTML on purpose. v6.1 did not say which, but its table did,
+     * and this is the rule of Premiacao\Resolver:
+     *
+     *   - a column that its table says is the team's ("kind"), under any header;
+     *   - Equipe, Escola and UF, when its table has no column of that name:
+     *     then they come from the team's registration. A list typed by hand
+     *     has no table.
+     *
+     * So a formula under the header "Equipe" stays HTML.
+     *
+     * @param array<string, array<string, mixed>> $tables of the record
+     * @return ?list<string> null when its table is not there to say it
+     */
+    private static function plainText(array $category, array $tables): ?array
+    {
+        if ($category['rows'] === []) {
+            return [];
+        }
+        $kinds = [];
+        if (strtolower(trim((string) ($category['config']['modo'] ?? ''))) !== 'manual') {
+            // MySQL finds 26br_ger too.
+            $table = array_change_key_case($tables, CASE_UPPER)[strtoupper(trim((string) ($category['config']['resultado_id'] ?? '')))] ?? null;
+            if ($table === null) {
+                return null;
+            }
+            // Of two columns with the same header the later one is shown.
+            foreach ($table['columns'] as $column) {
+                $kinds[$column['header'] ?? ''] = $column['kind'];
+            }
+        }
+        return array_values(array_filter($category['headers'], static fn(string|int $header): bool =>
+            ($kinds[$header] ?? (in_array($header, self::TEAM_HEADERS, true) ? Column::KIND_TEAM : null)) === Column::KIND_TEAM
+            && array_filter(array_column($category['rows'], $header), is_string(...)) !== []));
     }
 
     /**

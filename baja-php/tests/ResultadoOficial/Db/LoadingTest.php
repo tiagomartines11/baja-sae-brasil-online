@@ -5,6 +5,9 @@ namespace Baja\Tests\ResultadoOficial\Db;
 
 use Baja\Api\Resultados\Endpoint;
 use Baja\Api\Resultados\ResultadoEndpoint;
+use Baja\Model\PremiacaoQuery;
+use Baja\Premiacao\Renderer;
+use Baja\Premiacao\Resolver;
 use Baja\ResultadoOficial\FrozenView;
 use Baja\ResultadoOficial\ItemKind;
 use Baja\ResultadoOficial\OfficialResults;
@@ -164,6 +167,41 @@ final class LoadingTest extends TestCase
         $this->assertSame([[2, 1], [2]], array_column(Reader::awards(self::official()->items['premiacao/97AR_P']), 'teams'));
     }
 
+    /** The record does not say which cells are text. Taken as HTML, a team's name would run in the page of the awards. */
+    public function testATeamWhoseNameHasHtmlIsDrawnTheSameFromTheRecord(): void
+    {
+        $this->sql("UPDATE equipe SET equipe = '<b>Equipe</b> & <script>1</script>', escola = '<i>Escola</i>' WHERE evento_id = ? AND equipe_id = 2");
+        $columns = ['pos' => 'Pontos', 'colunas' => [
+            ['val' => 'EquipeNum', 'header' => '#'],
+            ['val' => 'Equipe', 'header' => 'Nome'],
+            // A formula with the name of a team's column: HTML, as in any other.
+            ['val' => '"<u>SP</u>"', 'header' => 'UF'],
+            ['val' => '"<b>" . $RELPTS . "</b>"', 'header' => 'Nota'],
+            ['val' => '$RELPTS', 'header' => 'Pontos'],
+        ]];
+        $awards = ['categorias' => [
+            ['titulo' => 'Relatório', 'modo' => 'result_top', 'resultado_id' => '97AR_REL', 'top_n' => 2, 'mostrar' => ['Pos', '#', 'Nome', 'Equipe', 'Escola', 'UF', 'Nota']],
+            ['titulo' => 'Escolhida', 'modo' => 'manual', 'manual_team_ids' => [2]],
+            ['titulo' => 'Ninguém', 'modo' => 'manual', 'manual_team_ids' => []],
+        ]];
+        $this->db->prepare('UPDATE resultado SET colunas = ? WHERE evento_id = ?')->execute([json_encode($columns), self::EVENT]);
+        $this->db->prepare('UPDATE premiacao SET categorias = ? WHERE evento_id = ?')->execute([json_encode($awards), self::EVENT]);
+        $this->record = MadeUpRecord::of([self::EVENT]);
+        $this->assertStringNotContainsString('plain', $this->record->read('paginas/97AR/premiacao.97AR_P.json'));
+        [$exit, $output] = $this->load('--apply');
+        $this->assertSame(0, $exit, $output);
+
+        $item = self::official()->items['premiacao/97AR_P'];
+        $this->assertSame([['Nome', 'Equipe', 'Escola'], ['Equipe', 'UF'], []], array_column($item->body()['categories'], 'plain_text'));
+        FrozenView::forget();
+        $now = Resolver::resolve(PremiacaoQuery::create()->findPk('97AR_P'));
+        $html = Renderer::renderCategoryTables(Reader::awards($item));
+        $this->assertSame(Renderer::renderCategoryTables($now), $html);
+        $this->assertStringContainsString('<td>&lt;b&gt;Equipe&lt;/b&gt; &amp; &lt;script&gt;1&lt;/script&gt;</td>', $html);
+        $this->assertStringContainsString('<td><u>SP</u></td>', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+    }
+
     public function testATwoTimesRunCommandMakesOneVersion(): void
     {
         $this->record = MadeUpRecord::of([self::EVENT]);
@@ -229,9 +267,9 @@ final class LoadingTest extends TestCase
         $this->assertStringContainsString('It was finished in the record, and is open now.', $output);
         $this->sql('UPDATE evento SET finalizado = 1 WHERE evento_id = ?');
 
-        // A formula that ends PHP.
+        // A formula that ends PHP, which only the eval engine tries.
         $this->sql("UPDATE prova SET params = REPLACE(params, 'ROUND(\$NOTA * 0.7, 2)', '1 ? 2 : 3 ? 4 : 5') WHERE evento_id = ?");
-        [$exit, $output] = $this->load('--apply', '--accept', self::EVENT);
+        [$exit, $output] = self::withEval(fn(): array => $this->load('--apply', '--accept', self::EVENT));
         $this->assertSame(1, $exit, $output);
         $this->assertStringContainsString('97AR  NOT LOADED: ', $output);
         $this->assertNull(self::official());
@@ -240,13 +278,20 @@ final class LoadingTest extends TestCase
     public function testItSaysWhichEngineEachSideUsed(): void
     {
         $this->record = MadeUpRecord::of([self::EVENT]);
-        putenv('FORMULA_ENGINE=safe');
+        $this->assertStringContainsString('the record was made with "eval" (v6.1); the app calculates now with "safe"', $this->load()[1]);
+        $output = self::withEval(fn(): array => $this->load())[1];
+        $this->assertStringContainsString('the record was made with "eval" (v6.1); the app calculates now with "eval"', $output);
+    }
+
+    /** What the command says when .env asks for the old engine. */
+    private static function withEval(callable $run): array
+    {
+        putenv('FORMULA_ENGINE=eval');
         try {
-            $output = $this->load()[1];
+            return $run();
         } finally {
             putenv('FORMULA_ENGINE');
         }
-        $this->assertStringContainsString('the record was made with "eval" (v6.1); the app calculates now with "safe"', $output);
     }
 
     /** One event gets its first version while another's is being saved. */

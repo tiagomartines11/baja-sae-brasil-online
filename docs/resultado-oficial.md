@@ -128,7 +128,7 @@ development database (`tests/Support/MadeUpRecord.php`).
     It is what the saved result protects from.
 - **An event that has an official result is left alone**, so it can run again.
 - **It says which formula engine each side used.** The record was made with
-  `eval`. When the app uses `safe`, run the trial a second time with
+  `eval`, and the app now uses `safe`. Run the trial a second time with
   `-e FORMULA_ENGINE=eval`: a difference that goes away comes from the engine.
 
 What is saved is the record's text. v6.1 did not say everything that format 1
@@ -136,6 +136,13 @@ has, and this comes from the app: the state of the prova, whether an awards list
 is published and when it changed, and the car of each winner where the list does
 not show it. **A race comes from the app**, once it says the same as the record,
 also with `--accept`: the record has the public answer, and not the feed.
+
+**Which columns of an awards list are plain text** is not in the record either.
+Its tables say it, with the rule of `Premiacao\Resolver`: a column whose `kind`
+in the table is `team`, under any header; and Equipe, Escola and UF when the
+table has no column of that name, or the list was typed by hand. The others stay
+HTML, as v6.1 drew them. An awards list whose table is not in the record is not
+loaded, because nothing says it.
 
 ## Runbook: loading the old events
 

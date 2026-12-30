@@ -19,7 +19,7 @@ final class LoadingTest extends TestCase
         $this->assertNull(FormatOne::wrongInTable($text('tabela.25SU_GER')));
         $this->assertNull(FormatOne::wrongInTable($text('tabela.22NE_SUS')));
         $this->assertNull(FormatOne::wrongInBracket($text('chave.23SU_SPR')));
-        $withoutTeams = array_map(static fn(array $category): array => array_diff_key($category, ['teams' => 0]), $text('premiacao.26BR_PRE')['categories']);
+        $withoutTeams = array_map(static fn(array $category): array => array_diff_key($category, ['teams' => 0, 'plain_text' => 0]), $text('premiacao.26BR_PRE')['categories']);
         $this->assertNull(FormatOne::wrongInCategories($withoutTeams));
     }
 
