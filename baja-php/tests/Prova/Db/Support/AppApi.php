@@ -32,11 +32,13 @@ trait AppApi
             putenv("$name=$value");
         }
         $_COOKIE['fake_sid'] = 'made-up-session-id';
+        // As the app's own page sends it, with every request.
+        $_SERVER['HTTP_X_CSRF_TOKEN'] = SessionToken::current();
     }
 
     protected function tearDown(): void
     {
-        unset($_COOKIE['fake_sid']);
+        unset($_COOKIE['fake_sid'], $_SERVER['HTTP_X_CSRF_TOKEN']);
         foreach ($this->environment as $name => $value) {
             putenv($value === false ? $name : "$name=$value");
         }

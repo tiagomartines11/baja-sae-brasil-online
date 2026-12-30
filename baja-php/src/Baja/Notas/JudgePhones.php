@@ -22,6 +22,12 @@ final class JudgePhones
     /** A phone not heard from for this long is no longer listed. */
     private const FORGET_AFTER_SECONDS = 2 * 86400;
 
+    /** Of one person in one prova. Whoever has used more is listed with the last ones. */
+    public const PER_PERSON = 5;
+
+    /** Of one prova, everybody's together: far more than work in any. */
+    public const PER_PROVA = 300;
+
     public const ID_PATTERN = '/^[0-9a-f]{16}$/D';
 
     /**
@@ -37,9 +43,41 @@ final class JudgePhones
             $key = self::key($eventId, $provaId);
             // By person too: two judges may take turns on one phone, and what
             // one of them left unsent must not disappear when the other calls.
-            $redis->hSet($key, $phone . ':' . $user, (string) json_encode([$waiting, $attention, time()]));
+            $calling = $phone . ':' . $user;
+            $redis->hSet($key, $calling, (string) json_encode([$waiting, $attention, time()]));
+            $tooMany = self::tooMany($redis->hGetAll($key), $calling);
+            if ($tooMany !== []) {
+                $redis->hDel($key, ...$tooMany);
+            }
             $redis->expire($key, self::FORGET_AFTER_SECONDS);
         });
+    }
+
+    /**
+     * Who leaves the list: the longest silent of a person or of a prova with
+     * too many, and who was forgotten. Never the one that is calling.
+     *
+     * @param array<string, string> $said as Redis has it
+     * @return list<string> their keys
+     */
+    private static function tooMany(array $said, string $calling): array
+    {
+        $at = array_map(static fn(string $line): int => (int) json_decode($line, true)[2], $said);
+        $at[$calling] = PHP_INT_MAX;
+        arsort($at);
+        $leave = $ofPerson = [];
+        $kept = 0;
+        foreach ($at as $id => $time) {
+            $user = explode(':', (string) $id, 2)[1];
+            $ofPerson[$user] ??= 0;
+            if ($time < time() - self::FORGET_AFTER_SECONDS || $ofPerson[$user] >= self::PER_PERSON || $kept >= self::PER_PROVA) {
+                $leave[] = (string) $id;
+                continue;
+            }
+            $ofPerson[$user]++;
+            $kept++;
+        }
+        return $leave;
     }
 
     /**

@@ -337,4 +337,59 @@ final class ScoresApiTest extends JudgeWorldTestCase
         $this->send('ROL', 7, 'add', ['PTS' => '10', 'MOT' => 'Excesso'], ['phone' => '00000000000000a1', 'waiting' => 0]);
         $this->assertSame([0], array_values(array_unique(array_column($this->load('ROL')['phones'], 'waiting'))));
     }
+
+    /** Whoever asks without the session's token gets the scores, and no phone is noted. */
+    public function testAPhoneIsNotedOnlyForOurOwnPage(): void
+    {
+        RedisClient::get()?->del('notas:aparelhos:' . self::EVENT . ':ROL');
+        foreach ([null, 'another-token'] as $token) {
+            $_SERVER['HTTP_X_CSRF_TOKEN'] = $token;
+            $this->assertSame([], $this->load('ROL', '&phone=00000000000000a1&waiting=9')['phones']);
+        }
+        $_SERVER['HTTP_X_CSRF_TOKEN'] = \Baja\Api\App\SessionToken::current();
+        $this->assertCount(1, $this->load('ROL', '&phone=00000000000000a1&waiting=9')['phones']);
+    }
+
+    /**
+     * SITUATION: Ana has used seven phones in this prova, one after another.
+     * EXPECTED: the last five are listed. Bruno's, older than all, stays.
+     */
+    public function testAFewPhonesOfEachPerson(): void
+    {
+        [$ana, $bruno] = [$this->world->judge, $this->world->otherJudge];
+        $this->notedBefore([100 => ['00000000000000b1', $bruno]] + array_combine(range(60, 10, 10), array_map(static fn(int $i): array => ["00000000000000a$i", $ana], range(1, 6))));
+        $phones = $this->load('ROL', '&phone=00000000000000a7&waiting=0', $ana)['phones'];
+        $this->assertSame([$bruno, $ana, $ana, $ana, $ana, $ana], array_column($phones, 'username'));
+        $this->assertSame([100, 40, 30, 20, 10, 0], array_map(static fn(array $phone): int => (int) round($phone['seconds_ago'], -1), $phones));
+    }
+
+    /** A prova lists 300 phones at most: the longest silent leaves. Who was forgotten leaves too. */
+    public function testTheMostPhonesOfAProva(): void
+    {
+        $before = [];
+        for ($i = 1; $i <= 300; $i++) {
+            $before[$i * 100] = [sprintf('%016x', $i), "zz_juiz_$i"];
+        }
+        $this->notedBefore($before + [3 * 86400 => ['00000000000000ff', 'zz_antigo']]);
+        $names = array_column($this->load('ROL', '&phone=00000000000000a1&waiting=0')['phones'], 'username');
+        $this->assertCount(300, $names);
+        $this->assertContains($this->world->judge, $names);
+        $this->assertContains('zz_juiz_299', $names);
+        $this->assertNotContains('zz_juiz_300', $names);
+        $this->assertSame(300, RedisClient::get()->hLen('notas:aparelhos:' . self::EVENT . ':ROL'));
+    }
+
+    /** @param array<int, array{string, string}> $phones seconds ago => [phone, whose] */
+    private function notedBefore(array $phones): void
+    {
+        $redis = RedisClient::get();
+        if ($redis === null) {
+            $this->markTestSkipped('needs Redis');
+        }
+        $key = 'notas:aparelhos:' . self::EVENT . ':ROL';
+        $redis->del($key);
+        foreach ($phones as $ago => [$phone, $user]) {
+            $redis->hSet($key, "$phone:$user", (string) json_encode([0, 0, time() - $ago]));
+        }
+    }
 }
