@@ -168,14 +168,29 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
     }
 
     /**
-     * Caio types the CPF that is on Bia's record: a typing mistake, a second
-     * record of his own, or somebody trying numbers to learn who is here. His
-     * page says nothing (PerfilTest). HR sees the conflict, and cannot
-     * approve him until he types his own.
+     * Caio and Bia typed the same CPF: one of them made a mistake. HR sees the
+     * two together, and may approve Caio without waiting for it.
+     */
+    public function testTheApprovalDoesNotWaitForANumberThatTwoPeopleTyped(): void
+    {
+        $this->s->cpf->guardar($this->pessoa('Bia Teste'), self::cpf('123123123'), 'manual');
+        [$caio, $id] = $this->cadastrada('Caio Teste', ['identificacao' => ['cpf' => self::cpf('123123123')]]);
+        $ficha = $this->s->analiseCadastros->ler($id, $this->rh);
+        $this->assertSame(['informado', 1], [$ficha['cpf'], $ficha['duplicatas']['de_outros'] + count($ficha['duplicatas']['pares'])]);
+        $this->s->analiseCadastros->aprovar($id, $this->cargo('assessor'), $this->rh);
+        $this->assertSame('aprovado', $this->cadastroDe($caio)['estado']);
+    }
+
+    /**
+     * Caio types the CPF that HR checked with Bia: a typing mistake, or a
+     * second record of his own. His page says nothing (PerfilTest). HR sees
+     * the conflict, and cannot approve him until he types his own.
      */
     public function testACpfThatIsOnAnotherRecord(): void
     {
-        $this->s->cpf->guardar($this->pessoa('Bia Teste'), self::cpf('123123123'), 'manual');
+        $bia = $this->pessoa('Bia Teste');
+        $this->s->cpf->guardar($bia, self::cpf('123123123'), 'manual');
+        $this->s->cpf->conferirIdentidade($bia, 'gov.br', $this->rh->getUserId());
         [$caio, $id] = $this->cadastrada('Caio Teste', ['identificacao' => ['cpf' => self::cpf('123123123')]]);
         $ficha = $this->s->analiseCadastros->ler($id, $this->rh);
         $this->assertSame(['em_conflito', 1], [$ficha['cpf'], $ficha['duplicatas']['de_outros'] + count($ficha['duplicatas']['pares'])]);
@@ -199,13 +214,19 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
      *     Fabi   typed one that is on an old record,
      *            which was then joined to Gil's        em_conflito, with Gil
      *     Hugo   the CPF is on his own old record      informado
+     *     Mia    typed Otto's, and then HR checked
+     *            it with Otto                          de_novo: approved without waiting
      */
     public function testTheListAndTheApprovalAgreeAboutTheCpf(): void
     {
         [$deBia, $deGil] = [self::cpf('123123123'), self::cpf('321321321')];
-        $this->s->cpf->guardar($this->pessoa('Bia Teste'), $deBia, 'manual');
-        $velhaDeGil = $this->pessoa('Gil Antigo');
+        [$bia, $velhaDeGil, $otto] = [$this->pessoa('Bia Teste'), $this->pessoa('Gil Antigo'), $this->pessoa('Otto Teste')];
+        $this->s->cpf->guardar($bia, $deBia, 'manual');
         $this->s->cpf->guardar($velhaDeGil, $deGil, 'manual');
+        $this->s->cpf->guardar($otto, self::cpf('777888999'), 'manual');
+        foreach ([$bia, $velhaDeGil] as $pessoa) {
+            $this->s->cpf->conferirIdentidade($pessoa, 'gov.br', $this->rh->getUserId());
+        }
         $com = fn(string $cpf) => ['identificacao' => ['cpf' => $cpf]];
         $ids = [];
         [, $ids['Ana']] = $this->cadastrada('Ana Teste', $com(self::cpf('111222333')));
@@ -232,11 +253,14 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
         self::usarChave('a');
         $this->novaRequisicao();
 
+        [, $ids['Mia']] = $this->cadastrada('Mia Teste', $com(self::cpf('777888999')));
+        $this->s->cpf->conferirIdentidade($otto, 'gov.br', $this->rh->getUserId());
+
         $a = $this->s->analiseCadastros;
         $lista = array_column($a->listar('ZZEXEMPLO', [], $this->rh)->itens, null, 'cadastro_id');
         $esperados = [
             'Ana' => 'informado', 'Nina' => 'nao_tem', 'Caio' => 'em_conflito', 'Duda' => 'em_conflito', 'Edu' => 'informado',
-            'Fabi' => 'em_conflito', 'Hugo' => 'informado', 'Iara' => 'nao_informado', 'Leo' => 'nao_guardado',
+            'Fabi' => 'em_conflito', 'Hugo' => 'informado', 'Iara' => 'nao_informado', 'Leo' => 'nao_guardado', 'Mia' => 'de_novo',
         ];
         $this->assertEqualsCanonicalizing($a::CPF, array_values(array_unique($esperados)), 'every state is here');
         $soDela = new \ReflectionMethod($a, 'estadoDoCpf');
@@ -247,11 +271,11 @@ final class AnaliseCadastrosTest extends InscricaoDbTestCase
             $this->assertSame($naLista, $a->item($ids[$nome], $this->rh), "$nome: item() is the line of the list");
             $aprovar = fn() => $a->aprovar($ids[$nome], $this->cargo('assessor'), $this->rh);
             match ($estado) {
-                'informado' => $aprovar(),
+                'informado', 'de_novo' => $aprovar(),
                 'em_conflito' => $this->recusa(Recusado::EM_USO, $aprovar),
                 default => $this->recusa(Recusado::VALOR_INVALIDO, $aprovar),
             };
-            $this->assertSame($estado === 'informado' ? 'aprovado' : 'em_analise', $a->item($ids[$nome], $this->rh)['estado'], $nome);
+            $this->assertSame(in_array($estado, ['informado', 'de_novo'], true) ? 'aprovado' : 'em_analise', $a->item($ids[$nome], $this->rh)['estado'], $nome);
         }
     }
 

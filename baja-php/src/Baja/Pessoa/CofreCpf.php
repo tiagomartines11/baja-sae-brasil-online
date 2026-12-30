@@ -16,7 +16,7 @@ use SodiumException;
  * The only door to people's CPFs (table pessoa_documento, BAJAAPP-119).
  *
  *     guardar()    writes one
- *     buscar()     whose CPF is this? Answers with a person, never a CPF
+ *     buscar()     whose CPF is this? Answers with people, never a CPF
  *     mascarado()  "••••••••909", for the person's own page
  *     ler()        the full number: needs voluntario.read_cpf where the person
  *                  has a tie (AcessoPessoa), and writes down who read it and why
@@ -34,6 +34,12 @@ use SodiumException;
  *
  * A person whose duplicate records were merged is one person here too: a CPF
  * found on any of their records is theirs.
+ *
+ * TYPED, OR CHECKED. Two people may type the same number: one of them made a
+ * mistake, and nobody knows which. So both keep it, and neither is told.
+ * When HR compares a document with it (conferirIdentidade), it belongs to that
+ * person: the others lose it, and nobody else may type it any more. The
+ * database keeps this too, with a unique key on the checked ones.
  *
  * What is encrypted is "<pessoa.codigo>|<cpf>", so a value copied to another
  * person's row does not open there.
@@ -63,18 +69,20 @@ final class CofreCpf
 
     /**
      * @return string GRAVADO, or IGUAL when the person already had this CPF
-     * @throws Recusado CPF_INVALIDO; EM_USO when it belongs to someone else (the caller must not tell the visitor so)
+     * @throws Recusado CPF_INVALIDO; EM_USO when HR checked that it is someone else's (the caller must not tell the visitor so)
      */
     public function guardar(int $pessoaId, #[\SensitiveParameter] string $cpf, string $origem): string
     {
         $cpf = self::normalizar($cpf) ?? throw new Recusado(Recusado::CPF_INVALIDO, 'CPF inválido.');
         $indice = $this->indice($cpf);
-        $dono = $this->banco->valor('SELECT pessoa_id FROM pessoa_documento WHERE cpf_indice = ?', [$indice]);
-        if ($dono !== null) {
-            return $this->pessoas->sobrevivente((int) $dono) === $this->pessoas->sobrevivente($pessoaId)
-                ? self::IGUAL
-                : throw new Recusado(Recusado::EM_USO, 'Não foi possível gravar este CPF. O RH vai conferir.');
+        $donos = $this->donos($indice);
+        if (isset($donos[$this->pessoas->sobrevivente($pessoaId)])) {
+            return self::IGUAL;
         }
+        if (in_array(true, $donos, true)) {
+            throw new Recusado(Recusado::EM_USO, 'Não foi possível gravar este CPF. O RH vai conferir.');
+        }
+        $this->desfazerConferencia($pessoaId); // It was about another number.
         $valores = [$this->cifrar($this->codigo($pessoaId) . '|' . $cpf), $indice, $origem, $this->agora()];
         $mudou = $this->banco->executar(
             'UPDATE pessoa_documento SET cpf_cifrado = ?, cpf_indice = ?, origem = ?, atualizado_em = ? WHERE pessoa_id = ?',
@@ -102,12 +110,30 @@ final class CofreCpf
         return $this->banco->valor('SELECT 1 FROM pessoa_documento WHERE pessoa_id IN (' . Banco::marcas($registros) . ') LIMIT 1', $registros) !== null;
     }
 
-    /** The id of the person with this CPF, or null. The number itself is not read. */
-    public function buscar(#[\SensitiveParameter] string $cpf): ?int
+    /**
+     * The people with this CPF. One, when HR checked it (identidadeConferida);
+     * otherwise everybody who typed it. The number itself is not read.
+     *
+     * @return int[]
+     */
+    public function buscar(#[\SensitiveParameter] string $cpf): array
     {
         $cpf = self::normalizar($cpf);
-        $id = $cpf === null ? null : $this->banco->valor('SELECT pessoa_id FROM pessoa_documento WHERE cpf_indice = ?', [$this->indice($cpf)]);
-        return $id === null ? null : $this->pessoas->sobrevivente((int) $id);
+        return $cpf === null ? [] : array_keys($this->donos($this->indice($cpf)));
+    }
+
+    /** Who else has the same number as this person. @return int[] */
+    public function quemMais(int $pessoaId): array
+    {
+        $indice = $this->indiceGravado($pessoaId);
+        return $indice === null ? [] : array_values(array_diff(array_keys($this->donos($indice)), [$this->pessoas->sobrevivente($pessoaId)]));
+    }
+
+    /** Do both have a CPF, and not the same? */
+    public function diferentes(int $umaId, int $outraId): bool
+    {
+        [$um, $outro] = [$this->indiceGravado($umaId), $this->indiceGravado($outraId)];
+        return $um !== null && $outro !== null && $um !== $outro;
     }
 
     /** The last digits only, for the person's own page and for HR lists. Not a read: not logged. */
@@ -136,40 +162,64 @@ final class CofreCpf
     /**
      * Writes down that someone checked this person's identity against the CPF
      * on file. No copy of any document is kept.
+     *
+     * From now on the number is of this person only. Whoever else had typed it
+     * loses it, and their profile asks for it again (CpfInformado::DE_NOVO).
+     *
+     * @return int how many others
      */
-    public function conferirIdentidade(int $pessoaId, string $meio, int $autorId): void
+    public function conferirIdentidade(int $pessoaId, string $meio, int $autorId): int
     {
         if (!in_array($meio, ['gov.br', 'e-cpf', 'presencial'], true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Meio de conferência desconhecido.');
         }
-        $indice = $this->indiceGravado($pessoaId)
-            ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem CPF cadastrado para conferir.');
-        $this->registro->pessoa($pessoaId, Quem::usuario($autorId), fn() => $this->banco->executar(
-            'UPDATE pessoa SET identidade_meio = ?, identidade_conferida_em = ?, identidade_conferida_por = ?, identidade_indice = ? WHERE pessoa_id = ?',
-            [$meio, $this->agora(), $autorId, $indice, $this->pessoas->sobrevivente($pessoaId)]
-        ));
+        return $this->banco->transacao(function () use ($pessoaId, $meio, $autorId): int {
+            [$esta] = $this->pessoas->travar($pessoaId);
+            $linha = $this->linha($esta) ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta pessoa não tem CPF cadastrado para conferir.');
+            // Whoever is typing the same number at this instant waits here, or in guardar().
+            $donos = $this->donos($linha['cpf_indice']);
+            unset($donos[$esta]);
+            if (in_array(true, $donos, true)) {
+                throw new Recusado(Recusado::EM_USO, 'Este CPF já foi conferido com outra pessoa.'); // Two records that were one, and were told apart.
+            }
+            $outras = array_keys($donos);
+            $this->registro->pessoa($esta, Quem::usuario($autorId), function () use ($esta, $linha, $meio, $autorId): void {
+                $this->desfazerConferencia($esta);
+                $this->banco->executar('UPDATE pessoa_documento SET conferido = 1 WHERE pessoa_id = ?', [$linha['pessoa_id']]);
+                $this->banco->executar(
+                    'UPDATE pessoa SET identidade_meio = ?, identidade_conferida_em = ?, identidade_conferida_por = ?, identidade_indice = ? WHERE pessoa_id = ?',
+                    [$meio, $this->agora(), $autorId, $linha['cpf_indice'], $esta]
+                );
+            });
+            foreach ($outras as $outra) {
+                $this->pessoas->apontarDuplicata($esta, $outra, ['cpf']); // If they typed it at the same instant, nobody did this yet.
+                $this->registro->pessoa($outra, Quem::usuario($autorId), function () use ($outra): void {
+                    $this->apagar($outra);
+                    $registros = $this->pessoas->registros($outra);
+                    $this->banco->executar('UPDATE pessoa SET cpf_situacao = NULL WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
+                    $this->banco->executar('UPDATE pessoa SET cpf_situacao = ? WHERE pessoa_id = ?', [CpfInformado::DE_NOVO, $outra]);
+                });
+            }
+            return count($outras);
+        }, concorrida: true);
     }
 
     /** Somebody has to check the identity again. */
     public function desfazerConferencia(int $pessoaId): void
     {
         $registros = $this->pessoas->registros($pessoaId);
+        $this->banco->executar('UPDATE pessoa_documento SET conferido = NULL WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
         $this->banco->executar('UPDATE pessoa SET identidade_meio = NULL, identidade_conferida_em = NULL, identidade_conferida_por = NULL, identidade_indice = NULL WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);
     }
 
     /**
-     * Checked, and against the CPF that is on file today: a CPF changed
-     * afterwards undoes the check. The CPF and the check may be on different
-     * records of the same person, when duplicates were merged.
+     * Checked, and against the CPF that is on file today. Another number
+     * undoes the check for good, also if the first one comes back.
      */
     public function identidadeConferida(int $pessoaId): bool
     {
-        $indice = $this->indiceGravado($pessoaId);
         $registros = $this->pessoas->registros($pessoaId);
-        return $indice !== null && $this->banco->valor(
-            'SELECT 1 FROM pessoa WHERE identidade_conferida_em IS NOT NULL AND identidade_indice = ? AND pessoa_id IN (' . Banco::marcas($registros) . ') LIMIT 1',
-            [$indice, ...$registros]
-        ) !== null;
+        return $this->banco->valor('SELECT 1 FROM pessoa_documento WHERE conferido = 1 AND pessoa_id IN (' . Banco::marcas($registros) . ') LIMIT 1', $registros) !== null;
     }
 
     /** Eleven digits with valid check digits, or null. Accepts dots, a dash, and a leading zero a spreadsheet ate. */
@@ -184,10 +234,27 @@ final class CofreCpf
     {
         $registros = $this->pessoas->registros($pessoaId);
         return $this->banco->linha(
-            'SELECT d.cpf_cifrado, d.cpf_indice, p.codigo FROM pessoa_documento d JOIN pessoa p ON p.pessoa_id = d.pessoa_id
+            'SELECT d.pessoa_id, d.cpf_cifrado, d.cpf_indice, p.codigo FROM pessoa_documento d JOIN pessoa p ON p.pessoa_id = d.pessoa_id
              WHERE d.pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY p.unida_a_id IS NOT NULL, p.pessoa_id LIMIT 1',
             $registros
         );
+    }
+
+    /**
+     * Whose this number is. Inside a transaction, their rows are locked: HR
+     * may be checking one of them at this instant.
+     *
+     * @return array<int, bool> by person: did HR check it?
+     */
+    private function donos(string $indice): array
+    {
+        $donos = [];
+        $travar = $this->banco->con->inTransaction() ? ' FOR UPDATE' : '';
+        foreach ($this->banco->linhas("SELECT pessoa_id, conferido FROM pessoa_documento WHERE cpf_indice = ? ORDER BY pessoa_id$travar", [$indice]) as $l) {
+            $id = $this->pessoas->sobrevivente((int) $l['pessoa_id']);
+            $donos[$id] = ($donos[$id] ?? false) || $l['conferido'] !== null;
+        }
+        return $donos;
     }
 
     private function indiceGravado(int $pessoaId): ?string

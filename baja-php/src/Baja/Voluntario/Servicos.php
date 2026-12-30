@@ -161,7 +161,7 @@ final class Servicos
         $this->exportacao = new ExportacaoPessoa($banco, $this->pessoas, $this->cpf, $this->ficha, $this->envios, $this->guardadas, $this->acesso, $this->fotos);
         $rascunhos = new Rascunhos($this->envios);
         $conhecidos = new ValoresConhecidos($banco, $this->pessoas, $this->envios);
-        $cpfInformado = new CpfInformado($banco, $this->pessoas, $this->cpf);
+        $cpfInformado = new CpfInformado($banco, $relogio, $this->pessoas, $this->cpf, $this->registro);
         $versoes = new Versoes($banco);
         $this->itens = new Itens($banco, $relogio, $this->pessoas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $conhecidos, $this->guardadas, $versoes, $porLugar, $this->registro);
         $publicos = new Publicos($banco, $relogio, $this->pessoas);

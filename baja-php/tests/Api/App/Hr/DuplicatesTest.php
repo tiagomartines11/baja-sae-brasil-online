@@ -114,13 +114,26 @@ final class DuplicatesTest extends HrApiTestCase
         [$first, $second] = $this->anaTwice(['cpf' => self::cpf('123123123')], ['cpf' => self::cpf('456456456')]);
         $hr = $this->hr();
         [$pair] = $this->pairs($hr);
-        [, $b] = $this->pair($hr, $pair['id'])->body['records'];
+        $body = $this->pair($hr, $pair['id'])->body;
+        $this->assertTrue($body['cpfs_differ']);
+        [, $b] = $body['records'];
         $refused = $this->decide($hr, $pair['id'], 'same', $b['code']);
         $this->assertRefused(422, 'invalid_fields', $refused);
         $this->assertCount(2, $this->listed($hr), 'nothing was joined');
         $this->assertSame(200, $this->decide($hr, $pair['id'], 'same_wrong_cpf', $b['code'])->status);
         $this->assertTrue($this->s->cpf->tem($this->personOf($second)));
         $this->assertSame(1, $this->quantas('pessoa_documento'));
+    }
+
+    /** She typed the same number on both: nothing is wrong with it, and they are joined like any other two. */
+    public function testTheSameCpfOnBoth(): void
+    {
+        $this->anaTwice(['cpf' => self::cpf('123123123')], ['cpf' => self::cpf('123123123')]);
+        $hr = $this->hr();
+        [$pair] = $this->pairs($hr);
+        $body = $this->pair($hr, $pair['id'])->body;
+        $this->assertSame([true, true, false, true], [$body['records'][0]['has_cpf'], $body['records'][1]['has_cpf'], $body['cpfs_differ'], $body['cpf_not_checked']]);
+        $this->assertSame(200, $this->decide($hr, $pair['id'], 'same', $body['records'][0]['code'])->status);
     }
 
     /**

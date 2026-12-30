@@ -426,9 +426,12 @@ final class Duplicatas
             if (!$this->cpf->tem($saem[0])) {
                 throw new Recusado(Recusado::VALOR_INVALIDO, 'O cadastro que sai não tem CPF para apagar: use "mesma".');
             }
+            if ($this->cpf->tem($ficam[0]) && !$this->cpf->diferentes($ficam[0], $saem[0])) {
+                throw new Recusado(Recusado::VALOR_INVALIDO, 'O CPF dos dois é o mesmo: use "mesma".');
+            }
             $this->registro->pessoa($saem[0], Quem::usuario($autor->getUserId()), fn() => $this->cpf->apagar($saem[0]));
             $texto .= '; o CPF do que saiu foi apagado';
-        } elseif ($this->cpf->tem($ficam[0]) && $this->cpf->tem($saem[0])) {
+        } elseif ($this->cpf->diferentes($ficam[0], $saem[0])) {
             throw new Recusado(Recusado::EM_USO, 'Os dois cadastros têm CPF, e os números são diferentes: devem ser duas pessoas. Se um dos números está errado, veja "mesma-cpf-errado" na documentação.');
         }
         $retiradas = $this->resolverCandidaturas($ficam, $saem, $autor);

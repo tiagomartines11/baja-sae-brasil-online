@@ -381,10 +381,10 @@ final class ConfirmacaoUniaoTest extends InscricaoDbTestCase
         // HR checked with her that one number is wrong. It is deleted only when she confirms.
         $r = $this->s->duplicatas->decidir([['par' => $this->par(), 'decisao' => Duplicatas::MESMA_CPF_ERRADO, 'fica' => $this->codigo($this->velha)]], $this->rh, true)[0];
         $this->assertTrue($r['espera'], $r['texto']);
-        $this->assertSame($this->nova, $this->s->cpf->buscar(self::cpf('321321321')));
+        $this->assertSame([$this->nova], $this->s->cpf->buscar(self::cpf('321321321')));
         $this->enviarFila();
         $this->abrir($this->carteiro->segredo());
-        $this->assertNull($this->s->cpf->buscar(self::cpf('321321321')));
+        $this->assertSame([], $this->s->cpf->buscar(self::cpf('321321321')));
     }
 
     /**

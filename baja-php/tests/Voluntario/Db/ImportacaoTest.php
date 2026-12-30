@@ -253,7 +253,7 @@ final class ImportacaoTest extends VoluntarioDbTestCase
     {
         $this->gravar($this->planilha());
         $ana = $this->quem('ana@exemplo.invalid');
-        $this->assertSame($ana, $this->s->cpf->buscar(self::cpf('123123123')));
+        $this->assertSame([$ana], $this->s->cpf->buscar(self::cpf('123123123')));
         $this->assertSame(
             ['nome' => 'Ana Clara Exemplo', 'apelido' => 'Aninha', 'user_id' => null, 'forum_user_id' => null],
             $this->banco->linha('SELECT nome, apelido, user_id, forum_user_id FROM pessoa WHERE pessoa_id = ?', [$ana])
@@ -400,7 +400,7 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 4/', $this->saida);
         $this->assertMatchesRegularExpression('/pessoa nova\s+2\b/', $this->saida);
         $this->assertSame([], $this->s->pessoas->porEmail('comprido@exemplo.invalid'));
-        $this->assertNull($this->s->cpf->buscar(self::cpf('123123123')));
+        $this->assertSame([], $this->s->cpf->buscar(self::cpf('123123123')));
         $this->assertSame([2, 2], [$this->quantas('pessoa', "criado_em >= '2099-01-01'"), (int) $this->banco->valor("SELECT importadas FROM voluntario_importacao WHERE criado_em >= '2099-01-01'")]);
         $this->assertFalse($this->s->cpf->tem($this->quem('bia@exemplo.invalid')));
         $this->quem('caio@exemplo.invalid');
@@ -450,6 +450,18 @@ final class ImportacaoTest extends VoluntarioDbTestCase
             [$this->quem('homonima@exemplo.invalid'), 'nome'],
             [$this->quem('davi@exemplo.invalid'), 'usuario_forum'],
         ], array_map(static fn($p) => [(int) $p['b'], $p['sinais']], $pares));
+    }
+
+    /** Ana and Bia both typed this CPF, and nobody checked whose it is. The row waits: the import does not choose between them. */
+    public function testACpfThatTwoPeopleTypedWaitsForADecision(): void
+    {
+        foreach (['Ana Clara Exemplo', 'Bia Teste'] as $nome) {
+            $this->s->cpf->guardar($this->pessoa($nome), self::cpf('123123123'), 'manual');
+        }
+        $this->gravar($this->planilha([['nome' => 'Ana Clara Exemplo', 'cpf' => self::cpf('123123123'), 'email' => 'ana@exemplo.invalid']]));
+        $this->assertMatchesRegularExpression('/pendente\s+1\s+linhas 3/', $this->saida);
+        $this->assertStringContainsString('Mais de uma pessoa escreveu este CPF.', (string) file_get_contents($this->detalhes));
+        $this->assertSame([], $this->s->pessoas->porEmail('ana@exemplo.invalid'));
     }
 
     /**

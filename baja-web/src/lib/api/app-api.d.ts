@@ -4843,8 +4843,12 @@ export interface components {
             state: components["schemas"]["VolunteerRegistrationState"];
             sent_at: string | null;
         };
-        /** @enum {unknown} */
-        CpfSituation: "informado" | "nao_tem" | "em_conflito" | "nao_guardado" | "nao_informado";
+        /**
+         * @description informado: there is one, typed or checked. em_conflito: HR checked that it is somebody else's.
+         *     de_novo: they typed it, HR checked it with another person since, and they are asked again
+         * @enum {unknown}
+         */
+        CpfSituation: "informado" | "nao_tem" | "em_conflito" | "nao_guardado" | "de_novo" | "nao_informado";
         Rank: {
             id: number;
             code: string;
@@ -6993,6 +6997,8 @@ export interface components {
             };
             /** @description Null for who has only voluntario.read */
             cpf_masked: string | null;
+            /** @description Somebody else typed the same number, and nobody checked it. False for who has only voluntario.read */
+            cpf_typed_by_others: boolean;
             phone: string | null;
             company: string | null;
             company_city: string | null;
@@ -11513,6 +11519,8 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         identity_checked: true;
+                        /** @description How many other people had typed the same number. It is no longer theirs, and their profile asks for it again */
+                        others_asked_again: number;
                     };
                 };
             };
@@ -12755,6 +12763,8 @@ export interface operations {
                         signs: string[];
                         /** @description One sign is the CPF, and the number of at least one of them was only typed */
                         cpf_not_checked: boolean;
+                        /** @description Both have a CPF, and not the same one: to join them, one is wrong */
+                        cpfs_differ: boolean;
                         /** @description HR said that they are one person, and the person has to confirm it. Null: nobody is waited for */
                         waiting: null | {
                             since: string;

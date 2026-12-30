@@ -47,7 +47,7 @@ final class Motor
     /** Change it when the same input may give another result: old runs then say that they cannot be done again. */
     public const VERSAO = 1;
 
-    private const CPF_EM_CONFLITO = 'O CPF que a pessoa informou está em outro cadastro.';
+    private const CPF_EM_CONFLITO = 'O CPF que a pessoa informou já foi conferido com outra.';
 
     private Condicoes $condicoes;
     /** @var array<int, array<string, mixed>> the demand lines, by id */

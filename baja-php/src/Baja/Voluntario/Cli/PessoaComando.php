@@ -51,14 +51,14 @@ abstract class PessoaComando extends Comando
         $pessoas = $this->s->pessoas;
         $achadas = match (true) {
             // Only digits, dots and dashes: an e-mail or a code can have the digits of a valid CPF inside.
-            preg_match('/^[\d.\-\s]+$/', $texto) === 1 && CofreCpf::normalizar($texto) !== null => array_filter([$this->s->cpf->buscar($texto)]),
+            preg_match('/^[\d.\-\s]+$/', $texto) === 1 && CofreCpf::normalizar($texto) !== null => $this->s->cpf->buscar($texto),
             Pessoas::email($texto) !== null => $pessoas->porEmail($texto),
             default => array_filter([$pessoas->porCodigo($texto)]),
         };
         return match (count($achadas)) {
             1 => array_values($achadas)[0],
             0 => throw new Recusado(Recusado::NAO_EXISTE, 'Ninguém encontrado.'),
-            default => throw new Recusado(Recusado::VALOR_INVALIDO, 'Mais de uma pessoa tem este e-mail: use o CPF ou o código.'),
+            default => throw new Recusado(Recusado::VALOR_INVALIDO, 'Mais de uma pessoa tem este e-mail ou este CPF: use o código.'),
         };
     }
 }

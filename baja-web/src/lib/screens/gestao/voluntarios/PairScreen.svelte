@@ -44,10 +44,9 @@
 	const areEqual = ([a, b]: ComparedRecord[], field: keyof ComparedRecord['says']) => a.says[field].length > 0 && a.says[field].join() === b.says[field].join();
 
 	async function decide(pair: Pair) {
-		const haveCpf = pair.records.every(({ has_cpf }) => has_cpf);
 		if (open === 'same' && stays === '') throw new ApiError('Escolha o cadastro que fica.', 0, null);
-		if (open === 'same' && haveCpf && !isCpfWrong) throw new ApiError('Dois CPFs diferentes são duas pessoas. Confirme que um deles está errado.', 0, null);
-		const decision = open === 'same' ? (haveCpf ? 'same_wrong_cpf' : 'same') : 'different';
+		if (open === 'same' && pair.cpfs_differ && !isCpfWrong) throw new ApiError('Dois CPFs diferentes são duas pessoas. Confirme que um deles está errado.', 0, null);
+		const decision = open === 'same' ? (pair.cpfs_differ ? 'same_wrong_cpf' : 'same') : 'different';
 		joinedOrWaiting(await send('decide', pair, { decision, stays: open === 'same' ? stays : null }), decision === 'different' ? 'different' : 'same');
 	}
 	type Result = { waits_for_person: boolean; kept_answers_deleted: boolean };
@@ -151,7 +150,7 @@
 							</label>
 						{/each}
 					</fieldset>
-					{#if pair.records.every(({ has_cpf }) => has_cpf)}
+					{#if pair.cpfs_differ}
 						<label class="wrong"><input type="checkbox" bind:checked={isCpfWrong} /><span>Os dois têm CPF, e os números são diferentes. Sei que o do cadastro que <strong>não</strong> fica está errado: ele será apagado.</span></label>
 					{/if}
 					{#if pair.records.every(({ has_account }) => has_account)}<p>Os dois têm conta do fórum. Só a do cadastro que fica continua valendo: avise a pessoa.</p>{/if}

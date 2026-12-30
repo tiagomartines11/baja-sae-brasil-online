@@ -2870,9 +2870,10 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [identity_checked]
+                required: [identity_checked, others_asked_again]
                 properties:
                   identity_checked: { const: true }
+                  others_asked_again: { type: integer, description: 'How many other people had typed the same number. It is no longer theirs, and their profile asks for it again' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration/check-name:
     post:
@@ -3794,11 +3795,12 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [id, signs, cpf_not_checked, waiting, may_decide, records]
+                required: [id, signs, cpf_not_checked, cpfs_differ, waiting, may_decide, records]
                 properties:
                   id: { type: integer }
                   signs: { type: array, items: { type: string } }
                   cpf_not_checked: { type: boolean, description: 'One sign is the CPF, and the number of at least one of them was only typed' }
+                  cpfs_differ: { type: boolean, description: 'Both have a CPF, and not the same one: to join them, one is wrong' }
                   waiting:
                     description: 'HR said that they are one person, and the person has to confirm it. Null: nobody is waited for'
                     oneOf:
@@ -7606,7 +7608,10 @@ components:
         state: { $ref: '#/components/schemas/VolunteerRegistrationState' }
         sent_at: { type: [string, 'null'] }
     CpfSituation:
-      enum: [informado, nao_tem, em_conflito, nao_guardado, nao_informado]
+      description: |
+        informado: there is one, typed or checked. em_conflito: HR checked that it is somebody else's.
+        de_novo: they typed it, HR checked it with another person since, and they are asked again
+      enum: [informado, nao_tem, em_conflito, nao_guardado, de_novo, nao_informado]
     Rank:
       type: object
       additionalProperties: false
@@ -9853,7 +9858,7 @@ components:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
-      required: [committees, missing, wrong, motivation, photo, name_change, cpf_masked, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
+      required: [committees, missing, wrong, motivation, photo, name_change, cpf_masked, cpf_typed_by_others, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
       properties:
         photo:
           description: 'Null: the program asks for none'
@@ -9896,6 +9901,7 @@ components:
                 after: { type: string }
                 at: { type: string }
         cpf_masked: { type: [string, 'null'], description: 'Null for who has only voluntario.read' }
+        cpf_typed_by_others: { type: boolean, description: 'Somebody else typed the same number, and nobody checked it. False for who has only voluntario.read' }
         phone: { type: [string, 'null'] }
         company: { type: [string, 'null'] }
         company_city: { type: [string, 'null'] }
