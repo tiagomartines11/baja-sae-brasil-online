@@ -4,7 +4,7 @@
 	import { answerName, type ItemTotals } from '../items.ts';
 	import SortHeader from './SortHeader.svelte';
 
-	let { question }: { question: ItemTotals['questions'][number] } = $props();
+	let { question }: { question: NonNullable<ItemTotals['questions']>[number] } = $props();
 	const sorting = new Sorting();
 	const answers = $derived(sortRows(question.answers, sorting.sort, (answer, column) => (column === 'name' ? answerName(answer) : answer.people)));
 </script>

@@ -22,6 +22,8 @@
 
 	/** They stopped typing for this long: not a request for each letter. */
 	const PAUSE_MS = 200;
+	/** The server does not search for more letters than these. */
+	const LONGEST = 100;
 	const value = $derived(draft.read(path) as string);
 	let names = $state.raw<string[]>([]);
 	/** The one the arrows are on. -1: none, and Enter means what it always does. */
@@ -38,7 +40,7 @@
 	function type(text: string) {
 		draft.write(path, text);
 		clearTimeout(timer);
-		if (text.trim().length < 2) return close();
+		if (text.trim().length < 2 || text.length > LONGEST) return close();
 		timer = setTimeout(() => void ask(text), PAUSE_MS);
 	}
 	async function ask(text: string) {

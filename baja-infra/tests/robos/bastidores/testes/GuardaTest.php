@@ -24,7 +24,7 @@ final class GuardaTest extends TestCase
     private const TESTE = ['marca' => 'teste', 'env' => 'dev', 'dominio' => 'baja.local', 'modo' => 'listen-http', 'forum_cookie' => '.baja.local'] + self::STAGING;
     /** Production has no marker, writes to everybody and has no Mailpit. */
     private const PRODUCAO = [
-        'marca' => null, 'env' => 'prod', 'dominio' => 'bajasaebrasil.net', 'modo' => 'listen-tls', 'emails_permitidos' => null,
+        'marca' => null, 'env' => 'prod', 'dominio' => 'bajasaebrasil.net', 'modo' => 'listen-tls', 'emails_permitidos' => '*',
         'smtp' => 'smtp.exemplo.invalid', 'mailpit_responde' => false, 'mailpit_repassa' => null, 'forum_cookie' => '.bajasaebrasil.net', 'forum_email' => 'smtp.exemplo.invalid',
     ];
 
@@ -75,7 +75,8 @@ final class GuardaTest extends TestCase
             'Mailpit passes messages on' => ['mailpit_repassa', true],
             'the forum sends through a real server' => ['forum_email', 'smtp.exemplo.invalid'],
             'the forum sends by itself' => ['forum_email', 'servidor'],
-            'anybody may receive e-mail' => ['emails_permitidos', null],
+            'anybody may receive e-mail, the robots too' => ['emails_permitidos', '@robos.invalid,*'],
+            'nobody may receive e-mail' => ['emails_permitidos', null],
             'the list of who may receive has only commas' => ['emails_permitidos', ' , '],
             'the robots are not on that list' => ['emails_permitidos', '@exemplo.invalid'],
         ];

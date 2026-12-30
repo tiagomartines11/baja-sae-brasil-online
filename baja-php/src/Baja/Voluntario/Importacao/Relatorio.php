@@ -21,6 +21,8 @@ final class Relatorio
     public const IGNORADA = 'ignorada';
     public const ERRO = 'erro';
     public const AVISO = 'aviso';
+    /** The row went in, except an address that whoever was already there does not have: it needs a decision. */
+    public const E_MAIL_A_CONFERIR = 'e-mail a conferir';
     public const DESCONHECIDO = 'código desconhecido';
 
     /** @var array<string, array<int, true>> kind => row numbers */
@@ -70,7 +72,7 @@ final class Relatorio
     public function resumo(): string
     {
         $texto = '';
-        foreach ([self::NOVA, self::CONHECIDA, self::PENDENTE, self::IGNORADA, self::ERRO, self::AVISO, self::DESCONHECIDO] as $tipo) {
+        foreach ([self::NOVA, self::CONHECIDA, self::PENDENTE, self::IGNORADA, self::ERRO, self::AVISO, self::E_MAIL_A_CONFERIR, self::DESCONHECIDO] as $tipo) {
             $linhas = $this->linhas($tipo);
             $mostrar = !in_array($tipo, [self::NOVA, self::CONHECIDA], true) && $linhas !== [];
             $texto .= sprintf("  %-22s %4d%s\n", $tipo, count($linhas), $mostrar ? '   linhas ' . implode(', ', $linhas) : '');

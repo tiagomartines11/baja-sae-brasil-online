@@ -10,6 +10,8 @@
 
 {#if service.state === 'stopped'}
 	<Notice kind="warn" title="Os e-mails estão parados{since}">Avise quem cuida do sistema. Nenhum se perde: eles saem quando o envio voltar.</Notice>
+{:else if service.state === 'nobody_allowed'}
+	<Notice kind="warn" title="Este site ainda não pode mandar e-mails para ninguém">Falta dizer no servidor quem pode receber. Avise quem cuida do sistema. Nenhum se perde: eles esperam na fila e saem depois disso.</Notice>
 {:else if service.state === 'refused'}
 	<Notice kind="warn" title="O servidor de e-mail recusa as mensagens{since}">O sistema continua tentando, e elas saem quando ele voltar a aceitar. Se passar de uma hora, avise quem cuida do sistema.</Notice>
 {:else if service.state === 'day_limit'}

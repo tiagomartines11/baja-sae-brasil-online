@@ -2053,7 +2053,7 @@ paths:
               required: [field, text]
               properties:
                 field: { enum: [course, school] }
-                text: { type: string, description: 'With fewer than two letters, nothing is found' }
+                text: { type: string, maxLength: 100, description: 'With fewer than two letters, nothing is found. A longer name may be saved, and is not searched for' }
       responses:
         '200':
           description: 'The best first. A name that is not here may be saved too'
@@ -8543,8 +8543,8 @@ components:
       additionalProperties: false
       required: [state, since]
       properties:
-        state: { enum: [working, stopped, refused, day_limit, only_urgent], description: 'refused: it runs, but the mail server refuses everything. day_limit: as many left in 24 hours as may leave; the others wait, and leave by themselves. only_urgent: that is near, and what is left is for urgent ones (changes of activity, links that somebody waits for)' }
-        since: { type: [string, 'null'], description: 'Null when it works, or when it was never started' }
+        state: { enum: [working, stopped, refused, day_limit, only_urgent, nobody_allowed], description: 'nobody_allowed: this server was not told who may receive e-mails, so it sends none, and they wait. refused: it runs, but the mail server refuses everything. day_limit: as many left in 24 hours as may leave; the others wait, and leave by themselves. only_urgent: that is near, and what is left is for urgent ones (changes of activity, links that somebody waits for)' }
+        since: { type: [string, 'null'], description: 'Null when it works, when it was never started, and for nobody_allowed' }
     AllocationMessages:
       type: object
       additionalProperties: false
@@ -8865,15 +8865,19 @@ components:
       type: object
       additionalProperties: false
       required: [name, answered, unconfirmed, silent, is_for_kitchen, questions]
-      description: 'answered, unconfirmed and silent together are everybody with a place'
+      description: |
+        answered, unconfirmed and silent together are everybody with a place.
+        About food (is_for_kitchen), what people answered is only for who has
+        voluntario.read_kitchen or voluntario.read_sensitive on the round's program or event.
+        For the others unconfirmed and questions are null, and silent is everybody who did not answer here.
       properties:
         name: { type: string }
         answered: { type: integer }
-        unconfirmed: { type: integer, description: 'Said it when they signed up, and did not confirm it here yet. Already counted in the answers' }
+        unconfirmed: { type: [integer, 'null'], description: 'Said it when they signed up, and did not confirm it here yet. Already counted in the answers' }
         silent: { type: integer, description: 'Said nothing, in either place' }
         is_for_kitchen: { type: boolean, description: 'About food: these totals hide what few people answered, and the caterer needs GET /kitchen/list' }
         questions:
-          type: array
+          type: [array, 'null']
           items:
             type: object
             additionalProperties: false

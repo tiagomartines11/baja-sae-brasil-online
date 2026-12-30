@@ -3,13 +3,17 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Voluntario\Db;
 
+use Baja\Arquivo\Armazens;
+use Baja\Arquivo\Vagas;
 use Baja\Model\User;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Tests\Support\WritableTestDatabase;
 use Baja\Tests\Unit\Arquivo\FotoTeste;
 use Baja\Voluntario\Cli\Comando;
 use Baja\Voluntario\Cli\RetencaoComando;
 use Baja\Voluntario\EstadoCandidatura;
+use Baja\Voluntario\Fotos;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -205,6 +209,49 @@ final class FotosTest extends InscricaoDbTestCase
         $this->assertSame([null, null], [$this->foto($codigo($cadu), $ana), $this->foto($codigo($dora), $ana)]);
         $this->assertSame([null, null], [$this->foto(str_repeat('0', 32), null, $this->rh), $this->foto($codigo($ana), $ana, null, 'original')], 'A photo and a size that do not exist are answered in the same way.');
         $this->assertGreaterThan(0, $outra);
+    }
+
+    /**
+     * Opening a photo takes much memory, so at most two are open at the same
+     * moment on the whole server. Two other people are sending theirs now: here
+     * they are another connection to the database, which holds the two places.
+     *
+     *     both places taken   Ana waits, and then reads that she should try again
+     *     one is free again   her photo goes in
+     *     both taken, and one is free a moment later: it goes in by itself
+     */
+    public function testAtMostTwoAreOpenedAtOnce(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $com = fn(Vagas $vagas): Fotos => new Fotos($this->banco, $this->clock, $this->s->pessoas, $this->s->acesso, new Armazens(), $this->s->registro, $vagas);
+        // The real one waits for 8 seconds. This one gives up at once.
+        $comPressa = $com(new Vagas($this->banco, 'foto', 2, 0));
+        $enviar = fn() => $comPressa->salvar($ana, FotoTeste::lisa(300, 300));
+        $outros = WritableTestDatabase::separatePdo();
+        $livre = static fn(int $vaga): int => (int) $outros->query("SELECT IS_FREE_LOCK('baja_foto_$vaga')")->fetchColumn();
+
+        $outros->query("SELECT GET_LOCK('baja_foto_1', 0), GET_LOCK('baja_foto_2', 0)")->fetchAll();
+        $this->assertStringContainsString('envie de novo', $this->errosDe($enviar)['foto']);
+        $this->assertSame(0, $this->arquivos());
+
+        $outros->query("SELECT RELEASE_LOCK('baja_foto_2')")->fetchAll();
+        $this->assertNotNull($enviar()['codigo']);
+        $this->assertSame(1, $livre(2), 'Her place is free again for the next one.');
+
+        // Also when the file is refused.
+        $this->errosDe(fn() => $comPressa->salvar($ana, 'isto não é uma foto'));
+        $this->assertSame([0, 1], [$livre(1), $livre(2)]);
+
+        // While Ana waits, one of the two finishes. Here that happens in the moment she would sleep.
+        $outros->query("SELECT GET_LOCK('baja_foto_2', 0)")->fetchAll();
+        $esperas = 0;
+        $comCalma = $com(new Vagas($this->banco, 'foto', 2, 8, function () use ($outros, &$esperas): void {
+            if (++$esperas === 3) {
+                $outros->query("SELECT RELEASE_LOCK('baja_foto_1')")->fetchAll();
+            }
+        }));
+        $this->assertNotNull($comCalma->salvar($ana, FotoTeste::lisa(300, 300))['codigo']);
+        $this->assertSame(3, $esperas);
     }
 
     /** Another photo is another code, and the one from before is gone, also from the folder. The same when the person deletes it, and then it is asked for again. */

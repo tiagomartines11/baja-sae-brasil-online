@@ -10,6 +10,7 @@ use Baja\Voluntario\Email\CarteiroSmtp;
 use Baja\Voluntario\Email\CotaDiaria;
 use Baja\Voluntario\Email\EstadoServico;
 use Baja\Voluntario\Email\Modelos;
+use Baja\Voluntario\Email\Permitidos;
 use Baja\Voluntario\Servicos;
 
 /** scripts/voluntarios-emails.php, minus the wiring. */
@@ -72,6 +73,9 @@ final class EmailsComando extends Comando
             $this->dizer($this->uso());
             return self::USO;
         }
+        if (Permitidos::ninguem()) { // Sending would mark every message as "bloqueado", and they would never go.
+            throw new Recusado(Recusado::ESTADO, 'Ninguém pode receber e-mails deste servidor, porque VOLUNTARIO_EMAIL_PERMITIDOS está vazio no .env. Nada foi enviado, e tudo continua na fila.');
+        }
         if (isset($o['sem-espera'])) {
             $this->s->fila->semEspera();
         }
@@ -95,6 +99,7 @@ final class EmailsComando extends Comando
         $desde = $estado['desde'] === null ? '' : ' desde ' . date('d/m/Y H:i', strtotime($estado['desde']));
         return match ($estado['situacao']) {
             EstadoServico::FUNCIONANDO => "Serviço de e-mails: funcionando.\n",
+            EstadoServico::NINGUEM => "Serviço de e-mails: NADA SAI. Ninguém pode receber, porque VOLUNTARIO_EMAIL_PERMITIDOS está vazio no .env. Tudo espera na fila.\n",
             EstadoServico::RECUSADO => "Serviço de e-mails: funcionando, mas o servidor de e-mail recusa tudo$desde.\n",
             EstadoServico::LIMITE_DO_DIA => "Serviço de e-mails: funcionando, mas o limite do dia foi atingido$desde. O resto espera, e vai sozinho.\n",
             EstadoServico::SO_URGENTES => "Serviço de e-mails: funcionando, mas só com os urgentes$desde, porque o limite do dia está perto. O resto espera, e vai sozinho.\n",

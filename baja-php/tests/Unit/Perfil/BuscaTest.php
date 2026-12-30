@@ -49,7 +49,7 @@ final class BuscaTest extends TestCase
     #[DataProvider('acham')]
     public function testItIsFound(string $digitado, string $nome): void
     {
-        $this->assertNotNull(Busca::distancia($digitado, $nome));
+        $this->assertNotNull((new Busca($digitado))->distancia($nome));
     }
 
     /** @return array<string, array{0: string, 1: string}> */
@@ -67,7 +67,7 @@ final class BuscaTest extends TestCase
     #[DataProvider('naoAcham')]
     public function testItIsNotFound(string $digitado, string $nome): void
     {
-        $this->assertNull(Busca::distancia($digitado, $nome));
+        $this->assertNull((new Busca($digitado))->distancia($nome));
     }
 
     /**
@@ -78,19 +78,27 @@ final class BuscaTest extends TestCase
     public function testTheBestComesFirst(): void
     {
         $this->assertSame([0, 1, 2, 3], [
-            Busca::distancia('mecanica', 'Mecânica'),
-            Busca::distancia('mecanica', 'Mecânica de Precisão'),
-            Busca::distancia('eng mec', 'Engenharia Mecânica'),
-            Busca::distancia('mecanica', 'Engenharia Mecânica'),
+            (new Busca('mecanica'))->distancia('Mecânica'),
+            (new Busca('mecanica'))->distancia('Mecânica de Precisão'),
+            (new Busca('eng mec'))->distancia('Engenharia Mecânica'),
+            (new Busca('mecanica'))->distancia('Engenharia Mecânica'),
         ]);
+    }
+
+    /** One search goes through the whole list, with the text prepared once. Each name gets the answer it would get alone, whatever came before it. */
+    public function testOneSearchAndManyNames(): void
+    {
+        $busca = new Busca('eng mec');
+        $nomes = ['Engenharia Civil', 'Engenharia Mecânica', 'Mecânica', 'Engenharia Mecânica', 'Engenharia de Produção Mecânica'];
+        $this->assertSame([null, 2, null, 2, 2], array_map(static fn(string $nome) => $busca->distancia($nome), $nomes));
     }
 
     /** A name may have short names that nobody could guess from it. Typing one is the same as typing the name. */
     public function testAShortNameOfTheList(): void
     {
-        $this->assertNull(Busca::distancia('unifei', 'Universidade Federal de Itajubá'));
-        $this->assertSame(0, Busca::distancia('UNIFEI', 'Universidade Federal de Itajubá', ['Unifei']));
-        $this->assertNotNull(Busca::distancia('unifei itajuba', 'Universidade Federal de Itajubá', ['Unifei', '']));
+        $this->assertNull((new Busca('unifei'))->distancia('Universidade Federal de Itajubá'));
+        $this->assertSame(0, (new Busca('UNIFEI'))->distancia('Universidade Federal de Itajubá', ['Unifei']));
+        $this->assertNotNull((new Busca('unifei itajuba'))->distancia('Universidade Federal de Itajubá', ['Unifei', '']));
     }
 
     /** The code is the same for every way of writing a name, so that it can stay on record next to it. It always fits its column. */

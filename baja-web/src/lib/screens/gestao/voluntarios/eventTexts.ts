@@ -43,5 +43,10 @@ export function emailLine({ only_program, program, own }: EventEmail, { campaign
 
 export const acceptedLine = ({ accepted_by }: Pick<EventText, 'accepted_by'>): string => (accepted_by === 0 ? 'Ninguém leu ou aceitou esta versão ainda.' : `${counted(accepted_by, 'pessoa já leu ou aceitou', 'pessoas já leram ou aceitaram')} esta versão.`);
 
-/** Puts "{nome}" where the cursor is. */
-export const inserted = (text: string, field: string, from: number, to: number): string => `${text.slice(0, from)}{${field}}${text.slice(to)}`;
+/** Puts "{nome}" where the cursor is. A link gets the spaces it needs to stand alone: the server refuses "aqui:{link}." */
+export function inserted(text: string, field: string, from: number, to: number): string {
+	const [before, after] = [text.slice(0, from), text.slice(to)];
+	const isLink = field.startsWith('link');
+	const space = (glued: boolean) => (isLink && glued ? ' ' : '');
+	return `${before}${space(/[^ \n]$/.test(before))}{${field}}${space(/^[^ \n]/.test(after))}${after}`;
+}

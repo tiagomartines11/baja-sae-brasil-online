@@ -79,11 +79,25 @@ final class Despacho
      */
     public function enviarProxima(Carteiro $carteiro, ?int $porDia, bool $limiteDoServidor = false): ?array
     {
-        $linha = $this->banco->linha("SELECT * FROM voluntario_email WHERE estado = 'pendente' AND enviar_apos <= ? ORDER BY prioridade, enviar_apos, email_fila_id LIMIT 1", [$this->relogio->now()->format('Y-m-d H:i:s')]);
+        $linha = $this->proxima();
+        if ($linha !== null && $linha['pendente_id'] !== null && $porDia !== null && !$this->cota->permiteConfirmacao($porDia)) {
+            $linha = $this->proxima('AND pendente_id IS NULL'); // The confirmations used their share, and wait. They don't hold the others.
+        }
         if ($linha === null || ($porDia !== null && !$this->cota->permite((int) $linha['prioridade'], $porDia))) {
             return null; // The most urgent one may not go, so none may.
         }
         return $this->enviarUma($linha, $carteiro, $limiteDoServidor);
+    }
+
+    /**
+     * The most urgent one that is due.
+     *
+     * @param string $quais SQL written here, never from outside: only among these
+     * @return array<string, mixed>|null its row
+     */
+    private function proxima(string $quais = ''): ?array
+    {
+        return $this->banco->linha("SELECT * FROM voluntario_email WHERE estado = 'pendente' AND enviar_apos <= ? $quais ORDER BY prioridade, enviar_apos, email_fila_id LIMIT 1", [$this->relogio->now()->format('Y-m-d H:i:s')]);
     }
 
     /** @return string|null what is left of today: see CotaDiaria */

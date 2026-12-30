@@ -109,6 +109,7 @@ Never work around a refusal.** The ones to expect on a first try:
 | `Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).` | `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in `.env`, then `docker compose up -d baja-app` |
 | `Os e-mails do fórum não vão para o Mailpit.` | The forum's administration, "Email settings": SMTP server `mailpit`, port 1025 |
 | `VOLUNTARIO_EMAIL_PERMITIDOS não tem @robos.invalid…` | Step 1 again, `up -d` included |
+| `VOLUNTARIO_EMAIL_PERMITIDOS tem "*"…` | That is for production only. Put the team's addresses there instead, and step 1 again |
 | `ENV está vazio ou não é prod…` | `ENV=prod` in `.env`, then `docker compose up -d baja-app` |
 
 ## 3. See that nothing is there
