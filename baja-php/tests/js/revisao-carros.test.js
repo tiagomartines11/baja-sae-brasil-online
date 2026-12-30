@@ -5,7 +5,8 @@
 // Vocabulary:
 //   - "passagens" (official passes): a car's laps plus its pass zero, the
 //     first crossing after the start, which completes no lap.
-//   - "contagem_por_fonte": how many passes each source recorded for a car.
+//   - "conta_por_fonte": where each official pass went, for each source (see
+//     revisao-conta.test.js).
 //   - "comparada": a source the official count is checked against.
 //
 // Run with:  node --test baja-php/tests/js/
@@ -15,7 +16,7 @@ import assert from 'node:assert/strict';
 
 import {
   CHAVE_DA_ORDEM, celulaDaFonte, colunasDeFontes, desdeDoStatus, diferenca, guardarOrdem, indicadorDaOrdem, lerOrdem, ordemEmVigor,
-  ordenarCarros, proximaOrdem, sinaisDoCarro, textoDeAcima, textoDosAlertas,
+  ordenarCarros, proximaOrdem, sinaisDoCarro, textoDosAlertas,
 } from '../../default/js/contagem/revisao-carros.js';
 
 const LARGADA = 1_792_238_000_000;
@@ -123,21 +124,32 @@ test('an observer gets no column and a paper total is never compared', () => {
 // WHAT WENT WRONG (once): each counter's 6 entries were compared with the 5
 // official LAPS, so every counter looked one ahead on every car.
 //
-// EXPECTED: a counter is compared with the 6 official PASSES.
-test('a counter cell is the difference to the official passes, the pass zero included', () => {
+// EXPECTED: a counter is compared with the 6 official PASSES, and the cell
+// says where each of them went.
+test('a counter cell is a sum that gives the official passes, the pass zero included', () => {
   const colunas = colunasDeFontes(estadoCom([fonte(1), fonte(2)]));
-  const carro = { carro: 41, voltas: 5, passagens: 6, contagem_por_fonte: { 1: 6, 2: 5 } };
-  const [igual, perdeu] = colunas.map((coluna) => celulaDaFonte(carro, coluna));
-  assert.equal(igual.texto, '=');
-  assert.equal(igual.valor, 0);
-  assert.equal(perdeu.texto, '−1');
-  assert.equal(perdeu.valor, -1);
-  assert.match(perdeu.titulo, /5 passagens registradas; oficiais: 6/, 'the raw count is in the title');
+  const perdida = [4, 4, LARGADA + 720_000, LARGADA + 720_000];
+  const carro = { carro: 41, voltas: 5, passagens: 6, conta_por_fonte: { 1: { vistas: 6 }, 2: { vistas: 5, perdidas: [perdida] } } };
+  const [completa, perdeu] = colunas.map((coluna) => celulaDaFonte(carro, coluna));
+  assert.equal(completa.texto, '6');
+  assert.equal(completa.valor, 0);
+  assert.equal(perdeu.texto, '5 + 1 perdida = 6');
+  assert.equal(perdeu.valor, -1, 'the column sorts by how many are missing');
+  assert.match(perdeu.titulo, /viu 5 das 6 passagens oficiais do carro 41/);
 });
 
-test('a counter with no entry at all for a car counts as zero', () => {
+test('an entry that is not official does not hide a miss', () => {
+  // Typed 6 times, but one was for another car: it used to read "=".
   const [coluna] = colunasDeFontes(estadoCom([fonte(1)]));
-  assert.equal(celulaDaFonte({ carro: 5, voltas: 1, passagens: 2, contagem_por_fonte: {} }, coluna).texto, '−2');
+  const conta = { vistas: 5, perdidas: [[2, 2, LARGADA, LARGADA]], nao_oficiais: [LARGADA] };
+  const celula = celulaDaFonte({ carro: 5, voltas: 5, passagens: 6, contagem_por_fonte: { 1: 6 }, conta_por_fonte: { 1: conta } }, coluna);
+  assert.equal(celula.texto, '5 + 1 perdida = 6 · 1 não oficial');
+  assert.equal(celula.valor, -1);
+});
+
+test('a car nobody counted yet reads zero', () => {
+  const [coluna] = colunasDeFontes(estadoCom([fonte(1)]));
+  assert.equal(celulaDaFonte({ carro: 5, voltas: 0, passagens: 0 }, coluna).texto, '0');
 });
 
 test('a paper total is a number of laps and is compared with the laps', () => {
@@ -156,39 +168,22 @@ test('differences use a real minus sign', () => {
 
 // ---- what a row signals ------------------------------------------------------------
 
-// SITUATION (26SE car 1): official 38 passes; Contagem 1 and 2 each have 35.
-// Three lone entries were each confirmed twice by reviewers. No cell was
-// worth highlighting more than any other: every car had one.
+// SITUATION: nobody recorded a crossing and a reviewer added it by hand.
 //
-// EXPECTED: the row itself says "contado acima de todos os contadores (+3)".
-// The silent Contagem 3 (0 passes) is no part of it.
-test('a count above every counting source is said on the row, with by how much', () => {
-  const colunas = colunasDeFontes(ESTADO_26SE);
-  const carro1 = { carro: 1, voltas: 37, passagens: 38, contagem_por_fonte: { 1: 35, 2: 35 } };
-  const sinais = sinaisDoCarro(carro1, ESTADO_26SE, colunas);
-  assert.equal(sinais.acima, 3);
-  assert.equal(textoDeAcima(sinais.acima), 'contado acima de todos os contadores (+3)');
+// EXPECTED: the row says so. It took the place of "contado acima de todos
+// os contadores", which compared totals: a pass each counter missed in turn
+// raised it, and a wrong number typed elsewhere hid it.
+test('passes no counter saw are a signal of the row', () => {
+  const carro = { carro: 1, voltas: 37, passagens: 38, passagens_sem_contador: [{ numero_volta: 31, ts_ms: LARGADA }] };
+  assert.equal(sinaisDoCarro(carro, ESTADO_26SE).semContador, 1);
+  assert.equal(sinaisDoCarro({ carro: 2, voltas: 37, passagens: 38 }, ESTADO_26SE).semContador, 0);
 });
 
-test('the count is not "above" while one counter has it all', () => {
-  // Counter 2 missed three, counter 1 has every pass: normal two-of-three life.
-  const colunas = colunasDeFontes(ESTADO_26SE);
-  const carro = { carro: 2, voltas: 37, passagens: 38, contagem_por_fonte: { 1: 38, 2: 35 } };
-  assert.equal(sinaisDoCarro(carro, ESTADO_26SE, colunas).acima, null);
-});
-
-test('a source excluded for the whole race does not hide a count above the others', () => {
-  // Excluded because its counter typed nonsense: 60 entries for car 1.
-  const estado = estadoCom([fonte(1), fonte(2)], {
-    historico_em_vigor: [{ tipo: 'excluir_fonte', fonte_id: 2, ts_ms: LARGADA, ts_fim_ms: null }],
-  });
-  const carro = { carro: 1, voltas: 37, passagens: 38, contagem_por_fonte: { 1: 36, 2: 60 } };
-  assert.equal(sinaisDoCarro(carro, estado, colunasDeFontes(estado)).acima, 2);
-});
-
-test('with no source to compare with, there is no "above"', () => {
-  const estado = estadoCom([fonte(9, { tipo: 'totais', stats: null })]);
-  assert.equal(sinaisDoCarro({ carro: 1, voltas: 3, passagens: 4 }, estado, colunasDeFontes(estado)).acima, null);
+test('a count above every counter is no signal by itself', () => {
+  // Each counter missed a different pass: every pass has two witnesses.
+  const falta = (numero) => ({ vistas: 5, perdidas: [[numero, numero, LARGADA, LARGADA]] });
+  const carro = { carro: 1, voltas: 5, passagens: 6, conta_por_fonte: { 1: falta(1), 2: falta(2) }, passagens_sem_contador: [] };
+  assert.equal(sinaisDoCarro(carro, ESTADO_26SE).semContador, 0);
 });
 
 test('the open flags of a car are counted, and those that put its count in doubt said apart', () => {
@@ -200,19 +195,19 @@ test('the open flags of a car are counted, and those that put its count in doubt
       { id: 'd', tipo: 'solitaria', carros: [12], auto_resolvido: true },
     ],
   });
-  const sinais = sinaisDoCarro({ carro: 12, voltas: 3, passagens: 4, contagem_por_fonte: { 1: 4, 2: 4 } }, estado, colunasDeFontes(estado));
+  const sinais = sinaisDoCarro({ carro: 12, voltas: 3, passagens: 4, contagem_por_fonte: { 1: 4, 2: 4 } }, estado);
   assert.equal(sinais.alertas, 2);
   assert.equal(sinais.emDuvida, 1);
   const texto = textoDosAlertas(sinais);
   assert.equal(texto.texto, '2 alertas');
   assert.match(texto.titulo, /Passagem solitária, Troca provável/);
   assert.match(texto.titulo, /1 deles pode mudar a contagem/);
-  assert.equal(textoDosAlertas(sinaisDoCarro({ carro: 99, voltas: 0 }, estado, [])), null, 'no flag, no text');
+  assert.equal(textoDosAlertas(sinaisDoCarro({ carro: 99, voltas: 0 }, estado)), null, 'no flag, no text');
 });
 
 test('confirmed short laps are a signal of the row', () => {
   const carro = { carro: 1, voltas: 5, passagens: 6, voltas_curtas_confirmadas: [{ numero_volta: 4, ts_ms: 1, volta_ms: 23000 }] };
-  assert.equal(sinaisDoCarro(carro, estadoCom([]), []).curtas, 1);
+  assert.equal(sinaisDoCarro(carro, estadoCom([])).curtas, 1);
 });
 
 // ---- sorting ------------------------------------------------------------------------
@@ -279,12 +274,12 @@ test('the status column puts a stopped car first', () => {
   assert.equal(ordenarCarros(CARROS, { coluna: 'situacao', direcao: 'asc' }, contexto)[0].carro, 12);
 });
 
-test('a source column sorts by the difference, the counter who missed most first', () => {
+test('a source column sorts by how many passes it lacks, the counter who missed most first', () => {
   const estado = estadoCom([fonte(1)]);
   const colunas = colunasDeFontes(estado);
   const carros = [
-    { carro: 1, posicao: 1, voltas: 9, passagens: 10, contagem_por_fonte: { 1: 10 }, classificado: true },
-    { carro: 2, posicao: 2, voltas: 9, passagens: 10, contagem_por_fonte: { 1: 7 }, classificado: true },
+    { carro: 1, posicao: 1, voltas: 9, passagens: 10, conta_por_fonte: { 1: { vistas: 10 } }, classificado: true },
+    { carro: 2, posicao: 2, voltas: 9, passagens: 10, conta_por_fonte: { 1: { vistas: 7 } }, classificado: true },
   ];
   assert.deepEqual(numeros(ordenarCarros(carros, { coluna: 'fonte:1', direcao: 'asc' }, { estado, colunas })), [2, 1]);
 });

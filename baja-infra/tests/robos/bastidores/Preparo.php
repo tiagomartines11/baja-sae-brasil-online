@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Robos;
 
 use Baja\Arquivo\Armazens;
+use Baja\Auth\UserAccounts;
 use Baja\Model\User;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
@@ -135,7 +136,8 @@ final class Preparo
     /** @param string[] $papeis */
     private function darPapeis(string $conta, array $papeis, ScopeNode $onde, User $autor): void
     {
-        $usuario = $this->s->banco->inserir('user', ['username' => $conta, 'permissions' => '']);
+        // The forum already has their account: robos.sh makes those first.
+        $usuario = (int) UserAccounts::forRequest()->rowNamed($conta)->getUserId();
         foreach ($papeis as $papel) {
             $this->rbac->granting->grant($autor->getUserId(), $usuario, $papel, $onde, new DateTimeImmutable(self::PAPEL_DURA));
         }

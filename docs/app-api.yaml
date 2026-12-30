@@ -10770,7 +10770,7 @@ components:
         - csrf                  # 403, get a new token from /api/app/session
         - not_found             # 404
         - method_not_allowed    # 405
-        - too_large             # 413, over 1 MB (nginx answers)
+        - too_large             # 413, over the endpoint's limit (BodySize), or 1 MB (nginx)
         - json_required         # 415
         - closed                # 409, sign-up for the event is not open
         - registration_closed   # 409, nobody may register yet: /voluntarios says so

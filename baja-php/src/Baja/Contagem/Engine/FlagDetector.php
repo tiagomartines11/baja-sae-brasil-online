@@ -216,6 +216,8 @@ final class FlagDetector
                 }
             } elseif ($group->tempoEstimado) {
                 $this->attach($this->passFlags->estimatedTime($group), $group);
+            } elseif ($group->atrasados !== [] && ($mayBeAnother = $this->loneEntries->lateEntryMayBeAnotherCar($group, $this->availability)) !== null) {
+                $this->attach($mayBeAnother, $group);
             }
         }
 

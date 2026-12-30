@@ -453,6 +453,36 @@ forum is back. Purge the forum cache after any database restore:
 docker compose exec -T phpbb-baja su-exec www-data php bin/phpbbcli.php cache:purge
 ```
 
+**`phpbb_baja` only, before the forum opens again: no account's number may be used
+twice.** Our users and volunteers are tied to the number of their forum account
+([`rbac.md`](rbac.md#whose-row-is-it)). The accounts registered after the backup are
+gone, and the forum would give their numbers to the next people who register,
+**together with the roles**. Make it go on from above every number we know:
+
+```
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -t' <<'SQL'
+SELECT GREATEST((SELECT COALESCE(MAX(forum_user_id), 0) FROM baja_resultados.user),
+                (SELECT COALESCE(MAX(forum_user_id), 0) FROM baja_resultados.pessoa),
+                (SELECT MAX(user_id) FROM phpbb_baja.phpbb_users)) + 1 INTO @next;
+SET @change = CONCAT('ALTER TABLE phpbb_baja.phpbb_users AUTO_INCREMENT = ', @next);
+PREPARE change_it FROM @change;
+EXECUTE change_it;
+SELECT @next AS next_account;
+SQL
+```
+
+Expected: one number, `next_account`. Then list who lost their account:
+
+```
+docker compose exec baja-app php scripts/vincular-contas.php
+```
+
+They are under "Tied before", with `no longer exists on the forum`. When one of them
+has registered again, tie their row to the new account with `--tie`.
+
+If `baja_resultados` was restored too, or alone, run the same command: a backup from
+before the numbers has rows to tie, and until then they give no access.
+
 ### 7. Sanity-check before declaring victory
 
 ```

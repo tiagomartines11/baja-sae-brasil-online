@@ -101,13 +101,15 @@ docker exec "$APP" php -r '
         $u->setUsername($nome);
         $u->setPermissions($perms);
         $u->save();
+        // The session below is of this made-up forum account: the pages look for the row by its number.
+        $u->setForumUserId($number[$nome] = 800000 + $u->getUserId())->save();
         \Baja\Tests\Support\LegacyGrants::give(\Propel\Runtime\Propel::getWriteConnection("resultados"), (int) $u->getUserId(), $perms);
     }
     $r = new Redis();
     $r->connect(getenv("REDIS_HOST"), (int) getenv("REDIS_PORT"));
-    $r->setex("baja:phpbb:session:'"$PREFIX_COM"'", 900, json_encode(["user_id" => 2, "username" => "ZZHttpComPermissao"]));
-    $r->setex("baja:phpbb:session:'"$PREFIX_SEM"'", 900, json_encode(["user_id" => 2, "username" => "ZZHttpSemPermissao"]));
-    $r->setex("baja:phpbb:session:'"$PREFIX_NAO"'", 900, json_encode(["user_id" => 2, "username" => "ZZHttpNaoProvisionado"]));
+    $r->setex("baja:phpbb:session:'"$PREFIX_COM"'", 900, json_encode(["user_id" => $number["ZZHttpComPermissao"], "username" => "ZZHttpComPermissao"]));
+    $r->setex("baja:phpbb:session:'"$PREFIX_SEM"'", 900, json_encode(["user_id" => $number["ZZHttpSemPermissao"], "username" => "ZZHttpSemPermissao"]));
+    $r->setex("baja:phpbb:session:'"$PREFIX_NAO"'", 900, json_encode(["user_id" => 799999, "username" => "ZZHttpNaoProvisionado"]));
 ' >/dev/null || { red "could not seed fixtures"; exit 1; }
 
 status() { # sid path

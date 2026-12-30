@@ -4,6 +4,7 @@
 // with `node --test`; the drawing is in revisao-tabela.js.
 
 import { NOMES_DE_ALERTA, SEM_VALOR, tempoDeProva } from './revisao-formato.js';
+import { contaDaFonte, textoDaConta } from './revisao-conta.js';
 import { exclusoesAbertas } from './revisao-decisoes.js';
 import {
   compararNuloPorUltimo, contagemEmDuvida, fonteSilenciosa, fonteVotante, resumoDeAlertas,
@@ -24,8 +25,8 @@ export function excluidaDaCorridaInteira(fonte, estado) {
 
 // The columns of the sources, left to right:
 //   [{fonte, comparada, motivo}]
-// `comparada`: the count is compared with what this source recorded (the
-// car-level "contado acima de todos os contadores"). A source that recorded
+// `comparada`: the count is compared with what this source recorded; the
+// column of one that is not is greyed. A source that recorded
 // nothing at all since the start and has no device open gets no column: a
 // column of zeros would only look like every car is wrong. One excluded for
 // the whole race keeps its column, greyed, `motivo` saying why. So does one
@@ -70,30 +71,34 @@ export function diferenca(numero) {
   return numero > 0 ? `+${numero}` : `−${Math.abs(numero)}`;
 }
 
-// What a source's cell says for one car. The cell shows the DIFFERENCE to
-// the official number, small and muted: equal is "=", and a counter who
-// missed two of the car's passes reads "−2". The raw count is in the title.
-// A counter types PASSES, the pass zero included, so it is compared with
-// the car's official passes ("passagens"), not with its laps. A paper total
-// is a number of laps and is compared with the laps.
-//   {texto, titulo, valor}  `valor` is the difference, null for no value
+// What a source's cell says for one car.
+//
+// A counter's cell is a sum that always gives the official passes (see
+// revisao-conta.js): "57" for one who has them all, "55 + 2 perdidas = 57".
+// It is passes, the pass zero included, because passes are what a counter
+// types. A paper total is a number of laps, shown as the difference to the
+// official laps: equal is "=", two short is "−2".
+//   {texto, titulo, valor, conta}
+//   `valor`  how far the source is from the official number (what the
+//            column sorts by), null for no value
+//   `conta`  the account behind the sum, null for a paper total
 export function celulaDaFonte(carro, coluna) {
   const { fonte } = coluna;
   if (fonte.tipo === 'totais') {
     const importado = (carro.totais_importados ?? {})[fonte.id];
     if (importado === null || importado === undefined) {
-      return { texto: SEM_VALOR, titulo: `${fonte.nome}: este carro não está no total importado`, valor: null };
+      return { texto: SEM_VALOR, titulo: `${fonte.nome}: este carro não está no total importado`, valor: null, conta: null };
     }
     const valor = importado - carro.voltas;
-    return { texto: diferenca(valor), titulo: `${fonte.nome}: ${importado} voltas no papel; oficiais: ${carro.voltas}`, valor };
+    return { texto: diferenca(valor), titulo: `${fonte.nome}: ${importado} voltas no papel; oficiais: ${carro.voltas}`, valor, conta: null };
   }
-  const contado = (carro.contagem_por_fonte ?? {})[fonte.id] ?? 0;
   const oficiais = carro.passagens ?? carro.voltas;
-  const valor = contado - oficiais;
+  const conta = contaDaFonte(carro, fonte.id) ?? { vistas: 0 };
   return {
-    texto: diferenca(valor),
-    titulo: `${fonte.nome}: ${contado} passagens registradas; oficiais: ${oficiais} (contando a passagem zero)`,
-    valor,
+    texto: textoDaConta(conta),
+    titulo: `${fonte.nome}: viu ${conta.vistas} das ${oficiais} passagens oficiais do carro ${carro.carro}. Clique para ver quais faltam`,
+    valor: conta.vistas - oficiais,
+    conta,
   };
 }
 
@@ -102,23 +107,12 @@ export function celulaDaFonte(carro, coluna) {
 // The car-level signals, which took the place of highlighting each counter
 // that differs (at 26SE every row had a highlighted cell, so none meant
 // anything):
-//   acima      how many official passes MORE than the counter that recorded
-//              the most for this car, or null. Two counters agreeing is what
-//              makes a pass count, so the count above every counter means a
-//              pass counted on less than that: a lone entry confirmed twice
-//              (26SE car 1: 38 official, 35 and 35 recorded), or an added
-//              pass that never was. Null with no source to compare with.
+//   semContador  how many official passes no counter recorded: a reviewer
+//              added them (avisoSemContador in revisao-conta.js says which)
 //   alertas    open flags about the car; `emDuvida` of them put its count
 //              in doubt (a held or pending pass), `tipos` their names
 //   curtas     laps too short to be real that a reviewer confirmed
-export function sinaisDoCarro(carro, estado, colunas) {
-  const comparadas = colunas.filter((coluna) => coluna.comparada);
-  let acima = null;
-  if (comparadas.length > 0) {
-    const maximo = Math.max(...comparadas.map((coluna) => (carro.contagem_por_fonte ?? {})[coluna.fonte.id] ?? 0));
-    const oficiais = carro.passagens ?? carro.voltas;
-    acima = oficiais > maximo ? oficiais - maximo : null;
-  }
+export function sinaisDoCarro(carro, estado) {
   const doCarro = (estado?.alertas_abertos ?? [])
     .filter((alerta) => !alerta.auto_resolvido && (alerta.carros ?? []).includes(carro.carro));
   const tipos = [...new Set(doCarro.map((alerta) => NOMES_DE_ALERTA[alerta.tipo] ?? alerta.tipo))];
@@ -128,7 +122,7 @@ export function sinaisDoCarro(carro, estado, colunas) {
   const poeEmDuvida = (alerta) => contagemEmDuvida(alerta)
     && (alerta.tipo !== 'numero_ilegivel' || (alerta.carros ?? [])[0] === carro.carro);
   return {
-    acima,
+    semContador: (carro.passagens_sem_contador ?? []).length,
     alertas: doCarro.length,
     emDuvida: doCarro.filter(poeEmDuvida).length,
     tipos,
@@ -150,14 +144,6 @@ export function desdeDoStatus(carro, largadaMs) {
   }
   return ` ${carro.status === 'finalizou' ? 'em' : 'desde'} ${tempoDeProva(desde, largadaMs)}`;
 }
-
-export function textoDeAcima(acima) {
-  return `contado acima de todos os contadores (+${acima})`;
-}
-
-export const DICA_DE_ACIMA = 'A contagem oficial tem mais passagens deste carro do que qualquer contador registrou. '
-  + 'Costuma ser um registro solitário confirmado duas vezes, ou uma passagem adicionada que não existiu: '
-  + 'clique no carro e confira as passagens confirmadas por revisor.';
 
 // "2 alertas", and the title: which ones, and how many may change the count.
 export function textoDosAlertas(sinais) {
@@ -231,8 +217,8 @@ export function valorParaOrdenar(carro, coluna, contexto) {
     case 'situacao': return GRAVIDADE_DA_SITUACAO[carro.status] ?? null;
     case 'avisos': {
       // In doubt first, then the number of flags, then the other signals.
-      const sinais = sinaisDoCarro(carro, contexto.estado, contexto.colunas ?? []);
-      const peso = sinais.emDuvida * 1e9 + sinais.alertas * 1e6 + (sinais.acima ?? 0) * 1e3 + sinais.curtas;
+      const sinais = sinaisDoCarro(carro, contexto.estado);
+      const peso = sinais.emDuvida * 1e9 + sinais.alertas * 1e6 + sinais.semContador * 1e3 + sinais.curtas;
       return peso === 0 ? null : peso;
     }
     default: return null;

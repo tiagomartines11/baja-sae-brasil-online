@@ -181,6 +181,10 @@ final class DecisionValidator
                     throw new InvalidArgumentException('Este registro já é do carro ' . $decision->carro . '. Informe o carro que realmente passou.');
                 }
             }
+            if ($decision->tipo === Decision::CONFIRMAR && $recount->groupOf((int) $decision->passagemId)?->isLate((int) $decision->passagemId)) {
+                // Confirmed, it would be a pass by itself: a second lap for one crossing.
+                throw new InvalidArgumentException('Este registro foi digitado com atraso e já faz parte de uma passagem que conta. Confirmá-lo criaria uma volta a mais.');
+            }
             $invalidReason = DecisionRules::invalidReason($decision, $recount->timeline, $input->nowMs);
             if ($invalidReason !== null) {
                 throw new InvalidArgumentException($invalidReason);

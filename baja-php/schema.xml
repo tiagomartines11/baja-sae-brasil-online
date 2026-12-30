@@ -756,8 +756,13 @@
     <column name="username" phpName="Username" type="VARCHAR" size="45"/>
     <column name="permissions" phpName="Permissions" type="ARRAY"/>
     <column name="last_login" phpName="LastLogin" type="TIMESTAMP"/>
+    <!-- phpbb_users.user_id: whose row this is (docs/rbac.md, "Whose row is it"). Empty: nobody's, and it gives nothing. -->
+    <column name="forum_user_id" phpName="ForumUserId" type="INTEGER" sqlType="INT UNSIGNED"/>
     <unique name="username_UNIQUE">
       <unique-column name="username"/>
+    </unique>
+    <unique name="user_forum_user_unique">
+      <unique-column name="forum_user_id"/>
     </unique>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

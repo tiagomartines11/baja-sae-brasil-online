@@ -4,9 +4,11 @@ declare(strict_types=1);
 namespace Baja\Api\App;
 
 use Baja\Api\ApiLogger;
+use Baja\Api\RateLimiter;
 use Baja\Api\Resultados\ApiError as ResultadosApiError;
 use Baja\Api\Resultados\Endpoint as ResultadosEndpoint;
 use Baja\Api\Resultados\Query;
+use Baja\Auth\PhpbbSessionShim;
 use Baja\Auth\SessionStoreException;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
@@ -20,7 +22,9 @@ use Baja\Url;
  * In this order, stopping at the first that fails:
  *
  *   1. address and method        404, 405
- *   2. ceiling per address       429
+ *   2. ceiling per address, when
+ *      there is a session cookie 429
+ *      sent by another site      403
  *   3. session                   401 when the endpoint needs login; 403 when
  *                                the page loads with another login's token
  *   4. limit per person, and the
@@ -28,7 +32,7 @@ use Baja\Url;
  *   5. place, from the address   400 (its shape)
  *   6. permission there          403, the same whether the place exists or not
  *   7. rules for saving          403, 415
- *   8. body                      400
+ *   8. body                      413 (its size), 400
  *   9. the endpoint's handler
  *
  * The answer is JSON and never cached, except for a file that a handler gives
@@ -81,7 +85,7 @@ final class Dispatcher
      * @param array<string, mixed> $server $_SERVER
      * @param string $rawBody the body as sent
      */
-    public function respond(array $server, string $rawBody = ''): Answer
+    public function respond(array $server, #[\SensitiveParameter] string $rawBody = ''): Answer
     {
         ob_start();
         try {
@@ -106,14 +110,20 @@ final class Dispatcher
     /**
      * @param array<string, mixed> $server
      */
-    private function run(array $server, string $rawBody): Answer
+    private function run(array $server, #[\SensitiveParameter] string $rawBody): Answer
     {
         $endpoint = $this->find((string) ($server['REQUEST_URI'] ?? ''), (string) ($server['REQUEST_METHOD'] ?? ''));
 
         // nginx makes REMOTE_ADDR the visitor's real address; no header the
         // visitor sends is trusted (RateLimiter::clientIdentifier()).
-        $address = (string) ($server['REMOTE_ADDR'] ?? 'unknown');
-        $this->limits->countAddress($address);
+        $address = RateLimiter::clientIdentifier($server);
+        // Without a session cookie it is a visitor, and countCaller() below
+        // has the visitors' own limit. What that one refuses must not use up
+        // the address's, which the people logged in there share.
+        if (!$endpoint->withoutLogin && PhpbbSessionShim::hasSessionCookie()) {
+            $this->limits->countAddress($address);
+        }
+        SavingRules::checkSite($server);
 
         // An endpoint without login never learns who is logged in.
         $caller = $endpoint->withoutLogin ? null : ($this->findCaller)();
@@ -138,6 +148,7 @@ final class Dispatcher
         if ($endpoint->saves()) {
             $app = rtrim(Url::subdomain('app'), '/');
             $endpoint->withoutLogin ? SavingRules::checkWithoutLogin($server, $app) : SavingRules::check($server, $app);
+            BodySize::check($endpoint->path, $rawBody);
             $body = SavingRules::body($rawBody);
         }
 

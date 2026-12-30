@@ -49,6 +49,8 @@ final class TestPreset
         $settings->dispersaoMaxMs = max(500, (int) round($defaults->dispersaoMaxMs * $scale));
         // Never wider than the matching window, or it could not warn of anything.
         $settings->dispersaoAlertaMs = min($settings->janelaMs, max(600, (int) round($defaults->dispersaoAlertaMs * $scale)));
+        // Beyond the spread that raises an alert, or it would never be used.
+        $settings->entradaTardiaMs = min($settings->janelaMs, max($settings->dispersaoAlertaMs, (int) round($defaults->entradaTardiaMs * $scale)));
         $settings->fonteOfflineS = max(10, (int) round($defaults->fonteOfflineS * $scale));
         $settings->dispositivoAusenteS = max(30, (int) round($defaults->dispositivoAusenteS * $scale));
         $settings->recalculoS = max(1, min($defaults->recalculoS, intdiv($lapS, 4)));
@@ -72,7 +74,7 @@ final class TestPreset
      * settings page (the publish mode, the classification field, the
      * primary source, the fueling station) is theirs and stays.
      */
-    public const TIME_SETTINGS = ['janelaMs', 'duplicataMs', 'janelaRitmoS', 'dispersaoMaxMs', 'dispersaoAlertaMs', 'fonteOfflineS', 'dispositivoAusenteS', 'recalculoS'];
+    public const TIME_SETTINGS = ['janelaMs', 'duplicataMs', 'janelaRitmoS', 'dispersaoMaxMs', 'dispersaoAlertaMs', 'entradaTardiaMs', 'fonteOfflineS', 'dispositivoAusenteS', 'recalculoS'];
 
     /** $current with the time settings taken from $source. */
     private static function withTimeSettingsOf(Settings $current, Settings $source): Settings

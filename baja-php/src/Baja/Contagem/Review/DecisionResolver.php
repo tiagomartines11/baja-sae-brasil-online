@@ -65,7 +65,8 @@ final class DecisionResolver
             throw new InvalidArgumentException('Este registro não faz parte de nenhuma passagem (já foi anulado ou está fora de uso).');
         }
         $decisions = [];
-        foreach ($group->entryIds() as $id) {
+        // The late ones too: left alone, they would ask about a pass that did not happen.
+        foreach (array_merge($group->entryIds(), $group->lateEntryIds()) as $id) {
             $decisions[] = self::voidOf($id);
         }
         return $decisions;
@@ -116,6 +117,9 @@ final class DecisionResolver
         }
         $otherId = $request->number('passagem_alvo_id');
         if ($otherId === null) {
+            if ($chosenGroup->isLate($chosenId)) {
+                throw new InvalidArgumentException('Este registro foi digitado com atraso e não define o horário da passagem, que já conta pelas outras contagens.');
+            }
             if (count($chosenGroup->realSourceIds()) < 2) {
                 throw new InvalidArgumentException('Esta passagem tem um registro só: não há outro tempo para descartar. Use "Contar esta passagem".');
             }

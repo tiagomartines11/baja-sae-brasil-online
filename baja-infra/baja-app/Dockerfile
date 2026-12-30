@@ -48,6 +48,9 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 # The file explains the sizes. "zzz-" makes it load after the image's own.
 COPY php-fpm-pools.conf /usr/local/etc/php-fpm.d/zzz-baja-pools.conf
 
+# No arguments in the traces of errors.
+COPY errors.ini /usr/local/etc/php/conf.d/zz-baja-errors.ini
+
 WORKDIR /var/www/html
 
 # Entrypoint: ensures vendor exists, then starts php-fpm

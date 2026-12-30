@@ -10,6 +10,10 @@ use Baja\Api\App\Endpoints;
 use Baja\Api\App\Limits;
 use Baja\Api\App\SessionToken;
 use Baja\Fila\Status;
+use Baja\Auth\UserAccounts;
+use Baja\Fila\Fila;
+use Baja\Tests\Support\FakeForum;
+use Baja\Model\Map\UserTableMap;
 use Baja\Model\UserQuery;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Scope\ScopeNode;
@@ -39,6 +43,7 @@ final class ApiTest extends FilaDbTestCase
 {
     /** @var array<string, mixed> */
     private array $cookies = [];
+    private FakeForum $forum;
     private string|false $cookiePrefix = false;
 
     protected function setUp(): void
@@ -59,6 +64,8 @@ final class ApiTest extends FilaDbTestCase
             $this->con->prepare('UPDATE user SET permissions = ? WHERE user_id = ?')->execute(["| index | $code |", $this->user($name)]);
         }
         $this->user('stranger');
+        $this->forum = new FakeForum(['zzrbac_friend' => 700001, 'zzrbac_téam10' => 700002]);
+        UserAccounts::useForum($this->forum);
     }
 
     protected function tearDown(): void
@@ -66,6 +73,7 @@ final class ApiTest extends FilaDbTestCase
         $_COOKIE = $this->cookies;
         putenv($this->cookiePrefix === false ? 'PHPBB_COOKIE_PREFIX' : 'PHPBB_COOKIE_PREFIX=' . $this->cookiePrefix);
         Authorization::useServices(null);
+        UserAccounts::useForum(null);
         parent::tearDown();
     }
 
@@ -255,6 +263,37 @@ final class ApiTest extends FilaDbTestCase
     {
         $answer = $this->call('manager', 'POST', '/api/app/queue/access?evt=96BR&id=1', ['username' => ' ', 'car' => 999]);
         $this->assertSame([422, ['car', 'username']], [$answer->status, array_keys($answer->body['fields'])]);
+    }
+
+    /** The name has to be somebody's on the forum, and only the forum knows whose. */
+    public function testAccessIsOnlyGivenToAForumAccount(): void
+    {
+        $give = fn(string $name): Answer => $this->call('manager', 'POST', '/api/app/queue/access?evt=96BR&id=1', ['username' => $name, 'car' => 10]);
+        $nobody = $give('zzrbac_nobody');
+        $this->assertSame(422, $nobody->status);
+        $this->assertStringContainsString('não existe no fórum', $nobody->body['fields']['username']);
+        $this->forum->answers = false;
+        $silent = $give('zzrbac_friend');
+        $this->assertSame(422, $silent->status);
+        $this->assertStringContainsString('Não consegui consultar o fórum', $silent->body['fields']['username']);
+        $this->assertSame([], $this->rows("SELECT username FROM user WHERE username IN ('zzrbac_nobody', 'zzrbac_friend')"));
+
+        $this->forum->answers = true;
+        $this->assertSame(200, $give('zzrbac_friend')->status);
+        $this->assertSame([700001], array_map(intval(...), array_column($this->rows("SELECT forum_user_id FROM user WHERE username = 'zzrbac_friend'"), 'forum_user_id')));
+    }
+
+    /**
+     * SITUATION: team10's row is tied to no forum account.
+     * EXPECTED: its queue code opens nothing, asked for by name or not.
+     */
+    public function testACodeOnARowOfNobodyOpensNothing(): void
+    {
+        $this->assertTrue(Fila::checkPermissaoFila('zzrbac_team10', '96BR', 1, '10'));
+        $this->con->prepare('UPDATE user SET forum_user_id = NULL WHERE user_id = ?')->execute([$this->user('team10')]);
+        UserTableMap::clearInstancePool();
+        $this->assertFalse(Fila::checkPermissaoFila('zzrbac_team10', '96BR', 1, '10'));
+        $this->assertFalse(Fila::getFilasUsuario('zzrbac_team10'));
     }
 
     /**

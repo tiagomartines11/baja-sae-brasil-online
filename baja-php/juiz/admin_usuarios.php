@@ -1,8 +1,9 @@
 <?php
 namespace Baja\Juiz;
 
+use Baja\Auth\AccountRefused;
 use Baja\Auth\Csrf;
-use Baja\Model\User;
+use Baja\Auth\UserAccounts;
 use Baja\Model\UserQuery;
 use Baja\Model\UsernameTaken;
 use Baja\Rbac\Authorization;
@@ -25,20 +26,13 @@ $erro = null;
 if (@$_REQUEST['act'] == 'create') {
     $username = trim($_POST['username'] ?? '');
     if ($username !== '') {
-        $user = UserQuery::create()->findOneByUsername($username);
-        if (!$user) {
+        try {
             // Only the row, holding nothing: admin_usuario.php is where roles
             // are given.
-            $user = new User();
-            $user->setUsername($username);
-            try {
-                $user->save();
-            } catch (UsernameTaken $nomeEmUso) {
-                $erro = $nomeEmUso->getMessage();
-            }
-        }
-        if ($erro === null) {
+            $user = UserAccounts::forRequest()->rowNamed($username);
             header("Location: admin_usuario.php?id=".$user->getUserId()); exit;
+        } catch (AccountRefused|UsernameTaken $recusado) {
+            $erro = $recusado->getMessage();
         }
     } else {
         header("Location: admin_usuarios.php"); exit;
@@ -52,6 +46,7 @@ $voltar = Authorization::currentUserCan(Permission::EVENTO_MANAGE, Authorization
 
 $users = UserQuery::create()->orderByUsername()->find();
 $authorizer = Authorization::services()->authorizer;
+$nomesNoForum = UserAccounts::forRequest()->changedNames($users);
 
 Template::printHeader("Usuários", false, false);
 
@@ -84,7 +79,9 @@ Template::printHeader("Usuários", false, false);
         <tbody>
 <?php foreach ($users as $u) { ?>
             <tr>
-                <td class="username"><?= Html::e($u->getUsername()) ?></td>
+                <td class="username"><?= Html::e($u->getUsername()) ?><?php
+if (!$u->isTied()) { ?> <small>(sem conta do fórum: não tem acesso)</small><?php }
+elseif (isset($nomesNoForum[$u->getUserId()])) { ?> <small>(no fórum: <?= Html::e($nomesNoForum[$u->getUserId()]) ?>)</small><?php } ?></td>
                 <?php // Only the grants on places the viewer covers, as admin_usuario.php shows them (BAJAAPP-115). ?>
                 <td style="text-align: center;"><?= count(array_filter($authorizer->activeGrants((int) $u->getUserId()), fn($g) => GrantableNodes::covers($atual, $g))) ?></td>
                 <td style="text-align: center;"><a href="admin_usuario.php?id=<?= Html::e($u->getUserId()) ?>"><span>&nbsp;✏️&nbsp;</span></a></td>

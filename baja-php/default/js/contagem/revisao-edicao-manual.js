@@ -38,9 +38,14 @@ const TIPOS_SEM_CARRO_AO_ADICIONAR = [
 // There is no single stray entry to move there.
 const ehTrocaSemRegistroSolitario = (alerta) => String(alerta?.id ?? '').startsWith('troca_provavel:grupo-');
 
+// A third counter's late entry that may have been another car (the engine
+// gives such a flag the id "troca_provavel:atrasado-N"). The pass it joined
+// comes first in the flag; the entry to move is the last one.
+const ehRegistroAtrasado = (alerta) => String(alerta?.id ?? '').startsWith('troca_provavel:atrasado-');
+
 // The stray entry a "troca provável" is about, for the form "Mover o
 // registro … para o carro [N]". Null on every other flag.
-//   passagemId     the entry (the flag's first)
+//   passagemId     the entry (the flag's first; the last for a late entry)
 //   carroAtual     the car it was typed for
 //   fonteNome      whose entry it is, or null when the state does not say
 //   carroSugerido  the car to offer: the suggestion's, when the suggestion
@@ -53,13 +58,16 @@ export function registroParaMover(alerta, estado) {
   if (alerta?.tipo !== 'troca_provavel' || ehTrocaSemRegistroSolitario(alerta) || ids.length === 0 || ids[0] <= 0) {
     return null;
   }
+  const atrasado = ehRegistroAtrasado(alerta);
+  const passagemId = atrasado ? ids[ids.length - 1] : ids[0];
   const sugestao = alerta.sugestao;
   const fonte = (estado?.fontes ?? []).find((linha) => linha.id === alerta.fonte_id);
   return {
-    passagemId: ids[0],
+    passagemId,
     carroAtual: (alerta.carros ?? [])[0] ?? null,
     fonteNome: fonte?.nome ?? null,
-    carroSugerido: sugestao?.tipo === 'reatribuir' && sugestao.passagem_id === ids[0] ? sugestao.equipe_numero : null,
+    // The late entry's flag names one other car, and says so in words.
+    carroSugerido: atrasado ? (alerta.carros ?? [])[1] ?? null : sugestao?.tipo === 'reatribuir' && sugestao.passagem_id === ids[0] ? sugestao.equipe_numero : null,
   };
 }
 

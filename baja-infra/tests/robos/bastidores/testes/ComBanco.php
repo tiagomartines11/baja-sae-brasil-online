@@ -50,6 +50,10 @@ abstract class ComBanco extends TestCase
         $this->armazens = new Armazens();
         $this->s = new Servicos($this->banco, new SystemClock());
         $this->quemRoda = UserQuery::create()->findOneByUsername('superadmin');
+        // Those of HR: robos.sh has the forum make every account before the rest.
+        foreach (['robo-901', 'robo-902', 'robo-903', 'robo-904'] as $doRh) {
+            $this->conta($doRh, "$doRh@robos.invalid");
+        }
         $this->preparo()->carregarExemplo('/var/www/html/scripts/voluntarios-exemplos');
     }
 
@@ -172,7 +176,6 @@ abstract class ComBanco extends TestCase
         $this->s->candidaturas->mudar($candidatura, EstadoCandidatura::ELEGIVEL, 'selecao', 'Motivo interno', $rh->getUserId());
         // The same name as somebody on file: HR is shown a pair of possible duplicates.
         $this->voluntario('robo-004', 'robo-004@robos.invalid', 'Robô Quatro', 'Fui da Equipe Inventada.');
-        $this->conta('robo-901', 'robo-901@robos.invalid');
     }
 
     /** @return array<string, mixed> as robos/planejar.ts makes it, but tiny */

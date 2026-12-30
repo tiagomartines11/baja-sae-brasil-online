@@ -247,11 +247,18 @@ class ApiLogger
     }
 
     /**
-     * Format stack trace for logging.
+     * Where the error happened, call by call: files, lines and names of
+     * functions. Never what they were called with, which may be what somebody
+     * typed. (The image also leaves the arguments out: baja-app/errors.ini.)
      */
     private static function formatTrace(\Throwable $e): string
     {
-        $trace = $e->getTraceAsString();
+        $lines = [];
+        foreach ($e->getTrace() as $i => $call) {
+            $where = isset($call['file']) ? "{$call['file']}({$call['line']})" : '[internal function]';
+            $lines[] = "#$i $where: " . ($call['class'] ?? '') . ($call['type'] ?? '') . $call['function'] . '()';
+        }
+        $trace = implode("\n", $lines);
         // Limit trace length for log storage
         if (strlen($trace) > 2000) {
             $trace = substr($trace, 0, 2000) . '... (truncated)';

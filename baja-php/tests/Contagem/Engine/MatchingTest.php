@@ -69,8 +69,9 @@ final class MatchingTest extends EngineTestCase
     }
 
     /**
-     * SITUATION: the same pack, but counter 3 is slow: it types car 12 six
-     * seconds after the other two did.
+     * SITUATION: the same pack, but counter 3 is slow: it types car 12 nine
+     * seconds after the other two did, more than a late third entry may be
+     * (`entrada_tardia_ms`, 7.5 s; see LateThirdEntryTest for less).
      *
      * WHY IT MATTERS: counters who saw the same crossing type it within a
      * few seconds of each other (`dispersao_alerta_ms`, 4 s). An entry
@@ -90,7 +91,7 @@ final class MatchingTest extends EngineTestCase
         $race->firstCrossing([12]);
         $race->entry(1, 12, '03:01');
         $race->entry(2, 12, '03:00.5');
-        $late = $race->entry(3, 12, '03:07');
+        $late = $race->entry(3, 12, '03:10');
 
         $result = $race->run('04:00');
 
@@ -101,7 +102,7 @@ final class MatchingTest extends EngineTestCase
         $this->assertSame(3, $flag->fonteId);
         $this->assertSame(['tipo' => 'anular', 'passagem_id' => $late], $flag->sugestao);
         $this->assertStringContainsString('Contagem 3', $flag->motivo);
-        $this->assertStringContainsString('6 s depois', $flag->motivo);
+        $this->assertStringContainsString('9 s depois', $flag->motivo);
         $this->assertNull($flag->contagemEmDuvida, 'The count is not in doubt: two counters agree.');
         $this->assertSame(Flag::EFEITO_MAIS_UMA_PASSAGEM, $flag->efeitoDeConfirmar, 'Confirming the lone entry would count it as another pass.');
 

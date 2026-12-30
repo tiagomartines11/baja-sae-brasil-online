@@ -45,7 +45,9 @@ final class SignatureCalculator
     public function __construct(array $groups, array $decisions)
     {
         foreach ($groups as $group) {
-            foreach ($group->entries as $entry) {
+            // A late entry is shown in the pass it joined. It is not in the
+            // signature of the others: it changes nothing they decide.
+            foreach (array_merge($group->entries, $group->atrasados) as $entry) {
                 $this->entriesInUse[$entry->id] = $entry;
                 $this->groupByEntry[$entry->id] = $group;
             }

@@ -27,6 +27,10 @@
  *   dir   "juiz" (the default), or "resultados" for a public results page
  *         (its redirects are not recorded: it is in no namespace, so
  *         header() there is PHP's own);
+ *   session  {user_id, username} of the forum account that is logged in, in
+ *         place of username: the page finds the row by itself, as on the site;
+ *   forum the accounts of the forum the page asks, number by name, or
+ *         "silent" for one that does not answer. Without it, nobody has one;
  *   site  the program nginx says the address is about (SITE_PROGRAMA);
  *         left out, nothing is passed, as in any script;
  *   server  more $_SERVER values, such as a request header.
@@ -95,10 +99,21 @@ namespace {
     date_default_timezone_set('America/Sao_Paulo');
     define('Pos', 'Pos'); define('EquipeNum', 'EquipeNum'); define('Equipe', 'Equipe');
 
-    if ((string)$request['username'] !== '') {
+    if (isset($request['session'])) {
+        // Logged in to the forum as this account, {user_id, username}: the page finds the row by itself.
+        $GLOBALS['user'] = (object)['data' => $request['session']];
+    } elseif ((string)$request['username'] !== '') {
         \Baja\Session::setForcedSession((string)$request['username']);
     }
-    if ($dir === 'resultados') {
+    // The page asks this forum, not the real one: nobody has an account but
+    // those the test names (FakeForum), and "silent" does not answer.
+    $forum = $request['forum'] ?? [];
+    $fakeForum = new \Baja\Tests\Support\FakeForum(is_array($forum) ? $forum : []);
+    $fakeForum->answers = $forum !== 'silent';
+    \Baja\Auth\UserAccounts::useForum($fakeForum);
+    if ($dir === 'resultados' && isset($request['session'])) {
+        $GLOBALS['_DEV_MODE'] = \Baja\Session::isDeveloper();
+    } elseif ($dir === 'resultados') {
         // The public path: no forum session (baja-app-resultados.conf.template).
         putenv('SKIP_AUTH=1');
     }

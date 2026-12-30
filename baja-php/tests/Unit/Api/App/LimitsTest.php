@@ -110,6 +110,48 @@ final class LimitsTest extends AppApiTestCase
     }
 
     /**
+     * Visitors without a session cookie have their own limit. However many of
+     * their requests it refuses, who is logged in at that address goes on.
+     */
+    public function testWhatVisitorsAreRefusedDoesNotCountAgainstTheAddress(): void
+    {
+        $session = $_COOKIE;
+        $_COOKIE = [];
+        for ($i = 0; $i <= Limits::ADDRESS_CEILING; $i++) {
+            $this->statusOf('GET', null);
+        }
+        $this->assertSame(429, $this->statusOf('GET', null));
+        $_COOKIE = $session;
+        $this->assertSame(200, $this->statusOf('GET', 1));
+    }
+
+    /**
+     * A page of another site can make the browser ask for our addresses, with
+     * the person's cookie. It gets nothing, and the person's limit stays whole.
+     */
+    public function testRequestsOfAnotherSiteDoNotUseUpAPersonsLimit(): void
+    {
+        foreach (['cross-site', 'same-site'] as $site) {
+            foreach (['GET' => '/api/app/test/open', 'POST' => '/api/app/test/save'] as $method => $path) {
+                for ($i = 0; $i <= Limits::USER_READS; $i++) {
+                    $answer = $this->call($method, $path, self::volunteer(1), ['HTTP_SEC_FETCH_SITE' => $site], '{}', $this->limits());
+                    $this->assertSame([403, 'foreign_origin'], [$answer->status, $answer->body['code']]);
+                }
+            }
+        }
+        $this->assertSame(200, $this->statusOf('GET', 1));
+        $this->assertNotSame(429, $this->statusOf('POST', 1));
+    }
+
+    /** Our own pages, an address typed by hand, and a browser that does not say. */
+    public function testOurOwnPagesLoad(): void
+    {
+        foreach (['same-origin', 'none', null] as $site) {
+            $this->assertSame(200, $this->call('GET', '/api/app/test/open', self::volunteer(), ['HTTP_SEC_FETCH_SITE' => $site])->status);
+        }
+    }
+
+    /**
      * Finding out who is logged in costs a database lookup. A machine sending
      * thousands of made-up sessions must be stopped BEFORE that lookup, so
      * past the ceiling the question "who is it?" is not even asked.
