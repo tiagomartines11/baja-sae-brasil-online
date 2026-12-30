@@ -273,29 +273,28 @@ final class ConfigValidator
             $this->warning('inputs', [], 'A prova ' . $missing . ' não existe neste evento.', 'provas');
         }
         $this->unknownKeys($colunas, self::RESULTADO_KEYS, []);
-        foreach (PosicoesRules::errorsForResultado($this->graph, $this->draft->id, $this->draft->provas, $colunas) as $message) {
-            $this->error('positions', [], $message);
+        $isBracket = ($colunas->type ?? null) === 'tournament';  // it shows the bracket, not columns
+        $mistakes = $isBracket ? [] : ResultadoShape::mistakes($colunas);
+        foreach ($mistakes as [$path, $message]) {
+            $this->error('shape', $path, $message);
         }
-        if (($colunas->type ?? null) === 'tournament') {
-            return;  // it shows the bracket, not columns
+        if ($mistakes === []) {
+            foreach (PosicoesRules::errorsForResultado($this->graph, $this->draft->id, $this->draft->provas, $colunas) as $message) {
+                $this->error('positions', [], $message);
+            }
         }
-        if (!is_array($colunas->colunas ?? null)) {
-            $this->error('shape', ['colunas'], '"colunas" deve ser uma lista: [ ... ].');
+        if ($isBracket) {
             return;
         }
-        $readable = true;
-        foreach ($colunas->colunas as $index => $column) {
-            if (!is_object($column)) {
-                $this->error('shape', ['colunas', $index], 'Cada coluna deve ser um objeto: {"header": ..., "val": ...}.');
-                $readable = false;
-                continue;
+        foreach (is_array($colunas->colunas ?? null) ? $colunas->colunas : [] as $index => $column) {
+            if (is_object($column)) {
+                $this->unknownKeys($column, self::COLUMN_KEYS, ['colunas', $index]);
             }
-            $this->unknownKeys($column, self::COLUMN_KEYS, ['colunas', $index]);
         }
         foreach (RepeatedColumns::errors($colunas) as $message) {
             $this->error('repeated', ['colunas'], $message);
         }
-        if (!$readable) {
+        if ($mistakes !== []) {
             return;
         }
         foreach (FormulaSlot::ofResultado($colunas) as $slot) {
@@ -306,6 +305,30 @@ final class ConfigValidator
         $declared = EventEntries::declared($this->draft->eventId, $this->draft->provas);
         $failures = new FailureEngine(new SafeEngine());
         $this->findings(self::safely(static fn(): array => ResultadoCheck::run($colunas, $teams, $declared)['findings'], $failures), $failures);
+        $this->repeatedOnce($colunas);
+    }
+
+    /**
+     * What was found in the lines of a repeated column, once, in the formula
+     * as it is written (RepeatedProblem). The first line with it speaks for
+     * the others: with "repetir" too high, the first one with nothing to read.
+     */
+    private function repeatedOnce(object $colunas): void
+    {
+        $kept = [];
+        foreach ($this->found as $problem) {
+            $path = $problem->paths[0] ?? [];
+            $column = count($path) === 4 && $path[0] === 'colunas' ? $colunas->colunas[(int) $path[1]] : null;
+            $written = RepeatedColumns::isRepeated($column) ? ($column->{$path[2]} ?? null) : null;
+            if (!is_string($written)) {
+                $kept[] = $problem;
+                continue;
+            }
+            $inText = array_slice($path, 0, 3);
+            $once = RepeatedProblem::inText($problem, $written, (int) $path[3] + 1, $inText, Messages::place($inText, $colunas));
+            $kept[json_encode([$once->code, $inText, $once->marks === [] ? $once->message : $once->marks])] ??= $once;
+        }
+        $this->found = array_values($kept);
     }
 
     // --- The menu ------------------------------------------------------------------
