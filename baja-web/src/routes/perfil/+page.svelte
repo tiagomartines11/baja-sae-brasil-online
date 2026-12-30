@@ -68,8 +68,9 @@
 					<span class="initials" aria-hidden="true">{top.initials}</span>
 					<div>
 						<h1>{top.name}</h1>
-						{#if top.call_me !== top.name.split(' ')[0]}<p>Prefere ser chamado de {top.call_me}</p>{/if}
 						{#if top.roles.length > 0}<p class="roles">{top.roles.join(', ')}</p>{/if}
+						<!-- Its line is always there: saved below, it appears here and moves nothing. -->
+						<p class="call-me">{top.call_me === top.name.split(' ')[0] ? '' : `Prefere ser chamado de ${top.call_me}`}</p>
 					</div>
 				</div>
 				<div class="cards">
@@ -124,6 +125,9 @@
 	}
 	.top p {
 		color: var(--ink-muted);
+	}
+	.call-me {
+		min-height: 24px;
 	}
 	.top .roles {
 		color: var(--ink);

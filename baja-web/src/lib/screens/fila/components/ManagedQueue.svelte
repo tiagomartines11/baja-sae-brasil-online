@@ -252,11 +252,13 @@
 					<ActionButton {isOff} onpress={() => open('access')}>Acesso</ActionButton>
 				</div>
 				<p class="failed" role="status">{noticeTrouble}</p>
+				<!-- On a computer it is here, because the list beside it grows with each number. -->
+				<div class="on-computer"><QueueHistory history={content.history} {me} /></div>
 			</div>
 
 			<div class="list-side">
 				<NumberList {numbers} notices={content.notices} {now} onpick={(number) => (dialog = { kind: 'correct', number })} />
-				<QueueHistory history={content.history} {me} />
+				<div class="on-phone"><QueueHistory history={content.history} {me} /></div>
 			</div>
 		</div>
 	{/if}
@@ -378,7 +380,8 @@
 	.last {
 		display: grid;
 		grid-template-columns: 1fr auto;
-		align-items: center;
+		/* Not in the middle: with one more line the text would go up. */
+		align-items: start;
 		gap: var(--space-3);
 		height: 60px;
 	}
@@ -442,7 +445,16 @@
 		color: var(--danger);
 		font: 600 14px/20px var(--font-data);
 	}
+	.on-computer {
+		display: none;
+	}
 	@media (min-width: 1000px) {
+		.on-computer {
+			display: block;
+		}
+		.on-phone {
+			display: none;
+		}
 		.screen {
 			grid-template-columns: minmax(400px, 460px) minmax(0, 1fr);
 			gap: var(--space-8);

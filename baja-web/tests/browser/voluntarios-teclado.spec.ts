@@ -5,12 +5,15 @@
  */
 import { type Locator, type Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, expectPhoto, openAs, picture, SIGNUP, TEAM_QUESTION } from './volunteers';
+import { accountOf, expectPhoto, openAs, picture, SIGNUP, slowAnswers, TEAM_QUESTION } from './volunteers';
 
 /** Presses Tab until the field or button with this name has the keyboard. */
 async function tabTo(page: Page, role: Parameters<Page['getByRole']>[0], name: string | RegExp, within?: string) {
 	const scope = within === undefined ? page.locator('main') : page.getByRole('group', { name: within }).first();
-	await pressUntil(page, 'Tab', scope.getByRole(role, { name }).first());
+	const target = scope.getByRole(role, { name }).first();
+	// With a slow server, the page may still be on its way.
+	await expect(target).toBeVisible();
+	await pressUntil(page, 'Tab', target);
 }
 
 async function pressUntil(page: Page, key: 'Tab' | 'Shift+Tab' | 'ArrowRight', target: Locator) {
@@ -171,6 +174,7 @@ test('becoming a volunteer and signing up, with the keyboard only', async ({ pag
 
 test('"Meu perfil", with the keyboard only', async ({ page }, info) => {
 	test.skip(info.project.name === 'celular', 'a phone has no Tab key');
+	await slowAnswers(page);
 	await openAs(page, accountOf('perfilteclas', info), '/perfil');
 	await tabTo(page, 'button', 'Editar Identificação');
 	await page.keyboard.press('Enter');

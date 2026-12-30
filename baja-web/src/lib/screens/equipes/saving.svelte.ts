@@ -11,7 +11,8 @@ export class Saving {
 	/** What is wrong with each field. */
 	wrong = $state.raw<Record<string, string>>({});
 	said = $state.raw<{ kind: 'info' | 'danger'; text: string } | null>(null);
-	/** Somebody else saved first: what is stored where it is not what was typed. */
+	/** Somebody else saved first. `differences` is what is stored where it is not what was typed. */
+	conflict = $state(false);
 	differences = $state.raw<NonNullable<TeamRegistryOutcome['conflict']>['differences']>([]);
 	/**
 	 * The mark of the record as this screen knows it. After a conflict it is the
@@ -31,6 +32,7 @@ export class Saving {
 		this.isSending = true;
 		this.wrong = {};
 		this.said = null;
+		this.conflict = false;
 		this.differences = [];
 		try {
 			const outcome = await session.send<TeamRegistryOutcome>(method, path, method === 'PUT' ? { ...values, version: this.version } : values);
@@ -40,6 +42,7 @@ export class Saving {
 			}
 			this.said = { kind: 'danger', text: outcome.message ?? 'Nada foi salvo.' };
 			if (outcome.conflict !== null) {
+				this.conflict = true;
 				this.version = outcome.conflict.version;
 				this.differences = outcome.conflict.differences;
 			}

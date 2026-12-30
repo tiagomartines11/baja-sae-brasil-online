@@ -419,6 +419,7 @@ test('the same data on two devices: the person chooses, and the rest stays typed
 
 	// Meanwhile, on the profile, in another window.
 	const other = await page.context().newPage();
+	await slowAnswers(other);
 	await other.goto('/perfil');
 	await cardOf(other, 'Contato').getByRole('button', { name: 'Adicionar Contato' }).click();
 	await other.getByLabel('Celular, com DDD').fill('11 95555-0002');

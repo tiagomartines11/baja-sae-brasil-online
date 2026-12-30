@@ -11,7 +11,7 @@
  * own, because the tests run side by side.
  */
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, logIn, test } from './fixtures';
+import { expect, logIn, slowServer, test } from './fixtures';
 
 const device = (info: TestInfo) => (info.project.name === 'celular' ? 1 : 2);
 /** 13C1 on the phone and 13C2 on the computer, and so on. */
@@ -143,11 +143,18 @@ test('two people change the same car', async ({ page, browser }, info) => {
 	await expect(other.getByText('Carro salvo.')).toBeVisible();
 	await context.close();
 
+	await slowServer(page);
 	await page.getByLabel('Desclassificado').check();
 	await save(page);
-	await expect(page.getByText(`${ofTheEvent(info)} salvou este carro`)).toBeVisible();
-	await expect(page.getByRole('listitem').filter({ hasText: 'Cidade: Outra Cidade' })).toBeVisible();
+	const conflict = page.getByRole('dialog', { name: 'Outra pessoa salvou antes' });
+	await expect(conflict).toContainText(`${ofTheEvent(info)} salvou este carro`);
+	await expect(conflict.getByRole('listitem').filter({ hasText: 'Cidade: Outra Cidade' })).toBeVisible();
+	await conflict.getByRole('button', { name: 'Voltar' }).click();
 	await expect(page.getByLabel('Desclassificado')).toBeChecked();
+	// It can be read again, to copy from it.
+	await page.getByRole('button', { name: 'Ver o que mudou' }).click();
+	await expect(conflict).toBeVisible();
+	await page.keyboard.press('Escape');
 	await page.getByLabel('Cidade').fill('Outra Cidade');
 	await save(page);
 	await expect(page.getByText('Carro salvo.')).toBeVisible();

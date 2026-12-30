@@ -153,6 +153,18 @@ export async function movesOnly(page: Page, problems: Problems, element: string,
 	problems.moved.push(...meanwhile.filter((report) => elementsOf(report).length === 0 || !elementsOf(report).every((html) => html.startsWith(element))));
 }
 
+/**
+ * From here on every answer of the server to this page takes longer than the
+ * half second in which the browser forgives what moves. With quick answers a
+ * test misses what jumps for somebody with a slow connection.
+ */
+export async function slowServer(page: Page) {
+	await page.route('**/api/**', async (route) => {
+		await new Promise((done) => setTimeout(done, 700));
+		await route.continue();
+	});
+}
+
 // ---- Logging in -----------------------------------------------------------
 
 /** Everybody in the development database has this password. It exists nowhere else. */
