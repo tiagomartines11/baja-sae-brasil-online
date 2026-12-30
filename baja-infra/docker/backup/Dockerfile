@@ -73,6 +73,7 @@ RUN set -eux; \
 # and from inside the image. It is also what verify-db.sh sources, which
 # is the point — the two sides cannot drift.
 COPY scripts/backup-lib.sh   /usr/local/bin/backup-lib.sh
+COPY scripts/backup-tables.sh /usr/local/bin/backup-tables.sh
 COPY scripts/backup-db.sh    /usr/local/bin/backup-db.sh
 # The verifier runs from this same image, with its entrypoint overridden
 # by docker-compose.verify.yml. One image on purpose: verify-db.sh and
@@ -90,7 +91,7 @@ COPY scripts/tar-entry-sha256.sh /usr/local/bin/tar-entry-sha256.sh
 RUN chmod 0755 /usr/local/bin/backup-db.sh /usr/local/bin/verify-db.sh \
                 /usr/local/bin/erasure-log.sh /usr/local/bin/archive-event.sh \
                 /usr/local/bin/tar-entry-sha256.sh \
-    && chmod 0644 /usr/local/bin/backup-lib.sh
+    && chmod 0644 /usr/local/bin/backup-lib.sh /usr/local/bin/backup-tables.sh
 
 # Scratch space for plaintext dumps. Declared here so the intent is
 # visible in `docker inspect`; the script re-creates it 0700 on every run

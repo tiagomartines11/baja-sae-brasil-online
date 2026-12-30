@@ -6,7 +6,10 @@
 # Produces, per run, one artifact per database, one per file set (forum
 # attachments and avatars of each forum, generated timer sounds — see
 # BACKUP_FILE_SETS in backup-lib.sh), one for the erasure log, and ONE
-# manifest covering all of them. Databases are separate because retention differs per
+# manifest covering all of them. baja_resultados is dumped twice: complete,
+# for daily/ alone, and "reduced", with the tables whose rows must not be kept
+# for years left empty, for monthly/ and yearly/ (backup-tables.sh). Each of
+# the two works by itself. Databases are separate because retention differs per
 # database (baja_resultados is the certificate archive and is kept far
 # longer than forum history), because the realistic incident is one
 # mangled forum rather than total loss, because one corrupt artifact then
@@ -14,8 +17,8 @@
 # handed to a student contributor without also handing over every
 # competitor's CPF.
 #
-# The accepted trade-off: three invocations are three snapshots seconds
-# apart, not one atomic snapshot across all three. baja_resultados.user
+# The accepted trade-off: separate invocations are snapshots seconds
+# apart, not one atomic snapshot across all of them. baja_resultados.user
 # rows correspond to phpBB user IDs, so a registration landing mid-run can
 # end up on one side of the boundary, producing the known unprovisioned-user
 # path (bounced to login; an admin adds the row). That is noise next to the
@@ -79,7 +82,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.0"
+SCRIPT_VERSION="2.1.0"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_PREFIX="backup"
@@ -206,6 +209,8 @@ phase_preflight() {
         log "preflight:   ${db} — $(human_bytes "$estimate") of table+index data"
     done
     log "preflight: total across all three — $(human_bytes "$total_estimate")"
+    # The reduced dump shares the work folder with the complete one.
+    total_estimate=$(( total_estimate + $(backup_estimated_bytes baja_resultados-reduced) ))
 
     # File sets: their folders must be mounted (a required set that is not
     # is a compose mistake, and fails here rather than as an empty archive),
@@ -281,20 +286,24 @@ phase_preflight() {
 phase_dump() {
     log "dump: run_id=${RUN_ID}"
 
-    local db
-    for db in "${BACKUP_DATABASES[@]}"; do
-        dump_one "$db"
+    local name
+    for name in "${BACKUP_DUMPS[@]}"; do
+        dump_one "$name"
     done
 
-    log "dump: OK — three dumps staged"
+    log "dump: OK — ${#BACKUP_DUMPS[@]} dumps staged"
 }
 
+# dump_one NAME: NAME is one of BACKUP_DUMPS. A reduced dump is a mysqldump of
+# its own that never reads the tables it leaves empty. It is not made by
+# cutting the complete one: see the header.
 dump_one() {
-    local db="$1"
-    local sql="${RUN_DIR}/${db}.sql"
-    local meta="${RUN_DIR}/dbmeta.${db}.json"
+    local name="$1" db
+    db="$(backup_dump_database "$name")"
+    local sql="${RUN_DIR}/${name}.sql"
+    local meta="${RUN_DIR}/dbmeta.${name}.json"
 
-    log "dump: ${db} — capturing row counts and charset canary"
+    log "dump: ${name} — capturing row counts and charset canary"
 
     local counts_taken canary counts_tsv objects
     counts_taken="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -308,11 +317,21 @@ dump_one() {
     local -a excluded=()
     mapfile -t excluded < <(backup_excluded_tables "$db")
 
+    local -a emptied=()
+    local emptied_text unlisted=""
+    emptied_text="$(backup_emptied_tables "$name")" \
+        || die "could not list the tables that ${name} must leave empty"
+    if [[ -n "$emptied_text" ]]; then mapfile -t emptied <<< "$emptied_text"; fi
+    if backup_is_reduced_dump "$name"; then
+        unlisted="$(backup_unlisted_tables)" || die "could not compare ${db} with the lists in backup-tables.sh"
+    fi
+
     # jq builds the JSON so table names and counts can never produce
     # invalid output, and so the manifest cannot be corrupted by a table
     # named something unexpected.
     jq -n \
-        --arg file "${db}.sql.gz.age" \
+        --arg file "${name}.sql.gz.age" \
+        --arg db "$db" \
         --arg counts_taken "$counts_taken" \
         --arg canary "$canary" \
         --argjson procedures "$procedures" \
@@ -320,19 +339,24 @@ dump_one() {
         --argjson triggers "$triggers" \
         --argjson events "$events" \
         --argjson excluded "$(printf '%s\n' "${excluded[@]}" | jq -Rn '[inputs | select(length > 0)]')" \
+        --argjson emptied "$(printf '%s\n' "$emptied_text" | jq -Rn '[inputs | select(length > 0)]')" \
+        --argjson unlisted "$(printf '%s\n' "$unlisted" | jq -Rn '[inputs | select(length > 0)]')" \
         --argjson table_counts "$(printf '%s\n' "$counts_tsv" | jq -Rn '[inputs | select(length > 0) | split("\t") | {(.[0]): (.[1] | tonumber)}] | add // {}')" \
         '{
             file: $file,
+            database: $db,
             counts_taken_utc: $counts_taken,
-            table_counts: $table_counts,
+            table_counts: ($table_counts + ($emptied | map({(.): 0}) | add // {})),
             excluded_tables: $excluded,
+            empty_tables: $emptied,
+            unlisted_tables: $unlisted,
             routine_counts: { procedures: $procedures, functions: $functions },
             trigger_count: $triggers,
             event_count: $events,
             charset_canary_sha256: $canary
         }' > "$meta"
 
-    log "dump: ${db} — mysqldump -> ${db}.sql"
+    log "dump: ${name} — mysqldump -> ${name}.sql"
 
     # --single-transaction  consistent InnoDB snapshot without blocking
     #                       writers; results are entered live during events.
@@ -366,9 +390,15 @@ dump_one() {
     )
     local -a base_opts=("${opts[@]}")
     local t
-    for t in "${excluded[@]}"; do
+    for t in "${excluded[@]}" "${emptied[@]}"; do
         opts+=("--ignore-table=${db}.${t}")
     done
+
+    # A reduced dump says so in its first line (backup-tables.sh).
+    : > "$sql"
+    if backup_is_reduced_dump "$name"; then
+        printf '%s %s\n' "$BACKUP_REDUCED_MARK" "${emptied[*]}" > "$sql"
+    fi
 
     # Wrapped in `timeout` because a MySQL client whose connection is
     # blackholed — a network partition, a container losing its network,
@@ -376,40 +406,54 @@ dump_one() {
     # rather than erroring. Without this, cron would pile up runs that
     # never end. --kill-after escalates if mysqldump ignores SIGTERM.
     timeout --kill-after=30s "$BACKUP_DUMP_TIMEOUT" \
-        mysqldump "${opts[@]}" --databases "$db" > "$sql" \
-        || die "mysqldump of ${db} failed or exceeded BACKUP_DUMP_TIMEOUT=${BACKUP_DUMP_TIMEOUT}"
+        mysqldump "${opts[@]}" --databases "$db" >> "$sql" \
+        || die "mysqldump of ${name} failed or exceeded BACKUP_DUMP_TIMEOUT=${BACKUP_DUMP_TIMEOUT}"
 
-    [[ -s "$sql" ]] || die "dump of ${db} produced an empty file"
+    [[ -s "$sql" ]] || die "dump of ${name} produced an empty file"
 
     # mysqldump's trailer is the only cheap proof the dump ran to
     # completion. Its absence means truncation even when the file is
     # otherwise well-formed SQL that imports without error.
     tail -c 4096 "$sql" | grep -q '^-- Dump completed' \
-        || die "dump of ${db} has no '-- Dump completed' trailer — truncated"
+        || die "dump of ${name} has no '-- Dump completed' trailer — truncated"
 
     # --ignore-table leaves out the table itself, not only its rows, and the
-    # code that uses it would then fail after a restore. So the excluded
-    # tables' structure goes at the end, into the database the dump is
+    # code that uses it would then fail after a restore. So the structure of
+    # every table left out (triggers included) goes at the end, into the database the dump is
     # already using. One that does not exist here (a migration not run yet)
     # is skipped.
     local names
     names="$(db_query_nodb "SELECT TABLE_NAME FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA='${db}' AND TABLE_NAME IN ('$(printf "%s','" "${excluded[@]}")') ORDER BY TABLE_NAME")" \
-        || die "could not list the excluded tables of ${db}"
+        WHERE TABLE_SCHEMA='${db}' AND TABLE_NAME IN ('$(printf "%s','" "${excluded[@]}" "${emptied[@]}")') ORDER BY TABLE_NAME")" \
+        || die "could not list the tables left out of ${name}"
     if [[ -n "$names" ]]; then
         local -a existing=()
         mapfile -t existing <<<"$names"
         timeout --kill-after=30s "$BACKUP_DUMP_TIMEOUT" \
             mysqldump "${base_opts[@]}" --no-data --skip-routines --skip-events "$db" "${existing[@]}" > "${sql}.structure" \
-            || die "mysqldump of the structure of ${db}'s excluded tables failed"
+            || die "mysqldump of the structure of the tables left out of ${name} failed"
         tail -c 4096 "${sql}.structure" | grep -q '^-- Dump completed' \
-            || die "the structure of ${db}'s excluded tables has no '-- Dump completed' trailer — truncated"
+            || die "the structure of the tables left out of ${name} has no '-- Dump completed' trailer — truncated"
         cat -- "${sql}.structure" >> "$sql"
         rm -f -- "${sql}.structure"
     fi
 
-    DUMP_BYTES["$db"]="$(stat -c %s "$sql")"
-    log "dump: ${db} — $(human_bytes "${DUMP_BYTES[$db]}") of SQL"
+    if backup_is_reduced_dump "$name"; then check_reduced_dump "$sql"; fi
+
+    DUMP_BYTES["$name"]="$(stat -c %s "$sql")"
+    log "dump: ${name} — $(human_bytes "${DUMP_BYTES[$name]}") of SQL"
+}
+
+# Last look at a file that will be kept for years: it must have rows only for
+# the tables of the "every tier" list. Read from the file itself, so it does
+# not depend on what the steps above believed. mysqldump starts every line of
+# rows with INSERT INTO `table`, and writes a line break inside a value as \n.
+check_reduced_dump() {
+    local sql="$1" with_rows wrong
+    with_rows="$(LC_ALL=C awk -F'`' '/^INSERT INTO `/ { print $2 }' "$sql" | LC_ALL=C sort -u)"
+    [[ -n "$with_rows" ]] || die "the reduced dump has no rows at all"
+    wrong="$(LC_ALL=C comm -23 <(printf '%s\n' "$with_rows") <(backup_every_tier_tables | LC_ALL=C sort))"
+    [[ -z "$wrong" ]] || die "the reduced dump has rows of: ${wrong//$'\n'/ } — nothing was uploaded"
 }
 
 # ----- Phase: files -----
@@ -474,7 +518,7 @@ phase_encrypt() {
     log "encrypt: age (escrow + verifier)"
 
     local db
-    for db in "${BACKUP_DATABASES[@]}"; do
+    for db in "${BACKUP_DUMPS[@]}"; do
         local sql="${RUN_DIR}/${db}.sql"
         local gz="${sql}.gz"
         local artifact="${gz}.age"
@@ -552,54 +596,44 @@ phase_upload() {
     local day_of_year
     day_of_year="$(date -u -d "${RUN_ID:0:4}-${RUN_ID:4:2}-${RUN_ID:6:2}" +%j)"
 
-    local -a everything=()
-    local db set
-    for db in "${BACKUP_DATABASES[@]}"; do everything+=("${db}.sql.gz.age"); done
-    for set in "${BACKUP_FILE_SETS[@]}"; do everything+=("${set}.tar.gz.age"); done
-    everything+=(erasure-log.jsonl.age)
-
-    backup_env_upload "$RUN_DIR"
-    upload_tier "daily/${RUN_ID}" "${everything[@]}"
-
-    # First of the month: a full second copy on the monthly ladder. The
-    # pruner later thins the phpbb_* dumps and file sets out of it. The sets
-    # in BACKUP_DAILY_ONLY_SETS stay out of it.
+    # What goes to each tier is written out in backup_tier_artifacts.
+    local -a tiers=(daily)
     if [[ "$day_of_month" == "01" ]]; then
         log "upload: ${RUN_ID} is the first of the month — also writing monthly/"
-        local -a monthly=()
-        local name
-        for name in "${everything[@]}"; do
-            for set in "${BACKUP_DAILY_ONLY_SETS[@]}"; do
-                if [[ "$name" == "${set}.tar.gz.age" ]]; then continue 2; fi
-            done
-            monthly+=("$name")
-        done
-        upload_tier "monthly/${RUN_ID}" "${monthly[@]}"
+        tiers+=(monthly)
+    fi
+    if [[ "$day_of_year" == "001" ]]; then
+        log "upload: ${RUN_ID} is the first of the year — also writing yearly/ (reduced baja_resultados only)"
+        tiers+=(yearly)
     fi
 
-    # First of the year: baja_resultados ALONE. The certificate-archive
-    # justification for indefinite retention does not extend to forum
-    # history, and keeping forum copies forever would be hoarding personal
-    # data past its purpose rather than prudence.
-    if [[ "$day_of_year" == "001" ]]; then
-        log "upload: ${RUN_ID} is the first of the year — also writing yearly/ (baja_resultados only)"
-        upload_tier "yearly/${RUN_ID}" baja_resultados.sql.gz.age
-    fi
+    # Every file of every tier must be here BEFORE the first upload. A missing
+    # one ends the run; nothing ever takes its place.
+    local tier name
+    for tier in "${tiers[@]}"; do
+        for name in $(backup_tier_artifacts "$tier"); do
+            [[ -s "${RUN_DIR}/${name}" && -s "${RUN_DIR}/${name}.sha256" ]] \
+                || die "${name}, which belongs in ${tier}/, was not made — nothing was uploaded"
+        done
+    done
+
+    backup_env_upload "$RUN_DIR"
+    for tier in "${tiers[@]}"; do upload_tier "$tier"; done
 
     log "upload: OK"
 }
 
 upload_tier() {
-    local dest="$1"; shift
-    local name
+    local tier="$1" name
+    local dest="${tier}/${RUN_ID}"
 
     log "upload: -> ${BACKUP_REMOTE}${dest}/"
-    for name in "$@"; do
+    for name in $(backup_tier_artifacts "$tier"); do
         rclone_put "${RUN_DIR}/${name}"        "${dest}/${name}"
         rclone_put "${RUN_DIR}/${name}.sha256" "${dest}/${name}.sha256"
     done
 
-    # The manifest is uploaded to every tier, including yearly/ where it
+    # The manifest is uploaded to every tier, including those where it
     # describes artifacts that tier does not hold. It is the record of what
     # the run contained; a folder without it cannot be interpreted, and the
     # pruner is forbidden from removing one except with its whole folder.
@@ -610,6 +644,14 @@ upload_tier() {
 #
 # Reached only when every phase above succeeded.
 phase_report() {
+    # Tonight's copies are safe: the complete dump has the table, and the
+    # reduced one leaves it empty. But if its rows should be kept for years,
+    # they are not being kept, so somebody must decide. No heartbeat until then.
+    local unlisted
+    unlisted="$(jq -r '.artifacts["baja_resultados-reduced"].unlisted_tables | join(" ")' "${RUN_DIR}/manifest.json")"
+    [[ -z "$unlisted" ]] \
+        || die "uploaded, but these tables are on no list in scripts/backup-tables.sh, so monthly/ and yearly/ keep them EMPTY: ${unlisted}. Add each to a list"
+
     local duration=$(( $(date +%s) - START_EPOCH ))
     # A clock step during the run (ntp, or a VM resuming) can make this
     # negative. Duration is reported to Kuma as a ping value, and a
@@ -617,7 +659,7 @@ phase_report() {
     if (( duration < 0 )); then duration=0; fi
 
     local total=$ERASURE_BYTES db set
-    for db in "${BACKUP_DATABASES[@]}"; do
+    for db in "${BACKUP_DUMPS[@]}"; do
         total=$(( total + ${ARTIFACT_BYTES[$db]} ))
     done
     for set in "${BACKUP_FILE_SETS[@]}"; do
@@ -628,7 +670,7 @@ phase_report() {
     # not masked by `local`'s own exit status.
     local size_text msg
     size_text="$(human_bytes "$total")"
-    msg="run=${RUN_ID} dbs=${#BACKUP_DATABASES[@]} file_sets=${#BACKUP_FILE_SETS[@]} size=${size_text} duration=${duration}s"
+    msg="run=${RUN_ID} dumps=${#BACKUP_DUMPS[@]} file_sets=${#BACKUP_FILE_SETS[@]} size=${size_text} duration=${duration}s"
     log "report: ${msg}"
 
     if [[ "$BACKUP_REMOTE" != "gdrive:" ]]; then

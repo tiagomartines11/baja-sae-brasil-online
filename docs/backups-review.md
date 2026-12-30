@@ -151,9 +151,8 @@ Moved to the runbook, updated to what production used: [Setting up a new server]
   keeps the previous binary revision for 30 days. Beyond that, only a
   secondary copy with its own snapshots protects the older tiers.
 - **The pruner on the real Drive API:** whether `Folder.getFiles()`
-  returns already-trashed files is untested. If it does, rule 2 would
-  re-trash the same files daily, and they count against the cap. Look for
-  this in the dry-run log.
+  returns already-trashed files is untested. It no longer matters: the
+  pruner skips them.
 - **The verify stack runs beside production** on a 4 GB VPS. It is capped
   at 768 MB, but nobody has measured it there yet.
 - **The backup container now reads the whole `.env`** to make the escrow-only copy. It already held a password that reads every row. It still cannot decrypt what it uploads, and it has no docker socket.

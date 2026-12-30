@@ -466,10 +466,22 @@ final class ImportacaoTest extends VoluntarioDbTestCase
      *
      * Then João looks, writes each person's code in the column "decisao", and
      * the same spreadsheet goes in whole.
+     *
+     * THE CODES. A person's code is 22 letters, digits, "-" or "_", made by
+     * chance. When it starts with "-", the details file has a ' before it:
+     * without it, a program such as Excel would read the cell as a formula.
+     * João copies the cell as it is, with the ', and the import takes it away.
+     *
+     * Few codes start with "-". So this test does not wait for one: it writes
+     * the two codes itself, and both kinds are tried every time.
      */
     public function testAnAddressAndAnotherNameWaitForADecision(): void
     {
         [$ana, $bia] = [$this->pessoa('Ana Clara Exemplo'), $this->pessoa('Bia Teste')];
+        [$comTraco, $comum] = ['-CodigoDeTeste-da-Ana_', 'CodigoDeTeste-da-Bia_1'];
+        foreach ([[$ana, $comTraco], [$bia, $comum]] as [$id, $codigo]) {
+            $this->banco->executar('UPDATE pessoa SET codigo = ? WHERE pessoa_id = ?', [$codigo, $id]);
+        }
         $this->s->cpf->guardar($ana, self::cpf('123123123'), 'manual');
         $this->s->cpf->guardar($bia, self::cpf('321321321'), 'manual');
         $apelido = fn(int $id) => $this->banco->valor('SELECT apelido FROM pessoa WHERE pessoa_id = ?', [$id]);
@@ -492,9 +504,16 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->assertStringContainsString('ana@exemplo.invalid', $detalhes);
         $this->assertStringContainsString('O CPF é de uma pessoa com outro nome.', $detalhes);
 
+        // The column "pessoas": Ana's code has the ', Bia's does not.
+        $this->assertStringContainsString(";'$comTraco;", $detalhes);
+        $this->assertStringContainsString(";$comum;", $detalhes);
+
         // João copies the column "pessoas" to the column "decisao", in the two lines.
+        // The pattern reads the end of a line: ";", a code (with its ', if there is
+        // one: that is the "'?"), ";" and nothing more, because "decisao" is empty.
+        // It writes the code again after the last ";".
         $decisoes = $this->pasta . '/decisoes.csv';
-        file_put_contents($decisoes, preg_replace('/;([A-Za-z0-9_-]{22});(\r?)$/m', ';$1;$1$2', $detalhes, -1, $trocas));
+        file_put_contents($decisoes, preg_replace("/;('?[A-Za-z0-9_-]{22});(\\r?)$/m", ';$1;$1$2', $detalhes, -1, $trocas));
         $this->assertSame(2, $trocas, $detalhes);
         $this->assertSame(Comando::OK, $this->gravar($planilha, "--decisoes=$decisoes"), $this->saida);
         $this->assertSame([$ana, $bia], [$this->quem('ana@exemplo.invalid'), $this->quem('bia@exemplo.invalid')]);
