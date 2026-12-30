@@ -97,8 +97,9 @@ looking at, 2 when it could not run.
 
 **In the development database** two events differ when all is saved and checked:
 the points of 23BR's APR are not what is typed for cars 14 and 15, and a formula
-of 24NE's SUS fails in PHP 8. They are corrected when their events are loaded,
-not here.
+of 24NE's SUS fails in PHP 8. Both were corrected in production on 30/12/2026.
+Here they stay: `SeedEventsTest` uses them to prove that the check finds a real
+difference.
 
 ## Runbook
 
