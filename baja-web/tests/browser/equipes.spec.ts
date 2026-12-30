@@ -12,7 +12,7 @@
  * their own, because the tests run side by side.
  */
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, logIn, test } from './fixtures';
+import { expect, logIn, slowServer, test } from './fixtures';
 
 const EVENT = '13EP';
 const isPhone = (info: TestInfo) => info.project.name === 'celular';
@@ -88,6 +88,7 @@ test('a car is moved to another team, and then left without one', async ({ page 
 	const number = car(info, 1);
 	const choose = page.getByRole('button', { name: `Escolher a equipe do carro ${number} de ${EVENT}` });
 	await logIn(page, person(info, 1));
+	await slowServer(page);
 	await openTeam(page, mine(info, 'Baja Uma'));
 
 	await choose.click();
@@ -161,10 +162,13 @@ test('two people change the same team', async ({ page, browser }, info) => {
 	await expect(other.getByText('Equipe salva.')).toBeVisible();
 	await context.close();
 
+	await slowServer(page);
 	await page.getByLabel('Nome curto').fill('Uma');
 	await save(page, 'Equipe');
-	await expect(page.getByText(`${person(info, 2)} salvou enquanto você editava`)).toBeVisible();
-	await expect(page.getByRole('listitem').filter({ hasText: 'Ano de fundação: 1995' })).toBeVisible();
+	const conflict = page.getByRole('dialog', { name: 'Outra pessoa salvou antes' });
+	await expect(conflict).toContainText(`${person(info, 2)} salvou enquanto você editava`);
+	await expect(conflict.getByRole('listitem').filter({ hasText: 'Ano de fundação: 1995' })).toBeVisible();
+	await conflict.getByRole('button', { name: 'Voltar' }).click();
 	await expect(page.getByLabel('Nome curto')).toHaveValue('Uma');
 	await page.getByLabel('Ano de fundação').fill('1995');
 	await save(page, 'Equipe');
