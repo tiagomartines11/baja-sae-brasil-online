@@ -94,6 +94,7 @@ final class PreparoTest extends ComBanco
         }
         $this->recusa('não é robô', ['rh' => ['superadmin']] + self::plano());
         $this->recusa('não é robô', ['leitor' => 'superadmin'] + self::plano());
+        $this->recusa('não é robô', ['regional' => ['conta' => 'superadmin', 'programa' => 'BAJA_SU']] + self::plano());
     }
 
     public function testRefusesWhenHrHasNotLoadedAForm(): void
@@ -151,6 +152,19 @@ final class PreparoTest extends ComBanco
         );
         self::assertFalse($this->pode('robo-904', Permission::VOLUNTARIO_READ_KITCHEN), 'not on the whole program, where the real events are');
         self::assertFalse($this->pode('robo-901', Permission::VOLUNTARIO_READ_KITCHEN), 'and HR by itself does not have it');
+    }
+
+    /** HR of a regional reaches who was at one of its events, and nobody else. Its robot has the role in the regional only. */
+    public function testHrOfARegionalReachesOnlyWhoWasThere(): void
+    {
+        $plano = ['regional' => ['conta' => 'robo-905', 'programa' => 'BAJA_SU']] + self::plano();
+        $plano['pessoas'][1]['na_regional'] = true;
+        $this->preparo()->fazer($plano, $this->quemRoda, temporada: true);
+        $rh = UserQuery::create()->findOneByUsername('robo-905');
+        $pessoa = fn(string $email): int => (int) $this->banco->valor('SELECT pessoa_id FROM pessoa_email WHERE email = ?', [$email]);
+        self::assertTrue($this->s->acesso->pode($rh, Permission::VOLUNTARIO_APPROVE, $pessoa('robo-002@robos.invalid')));
+        self::assertFalse($this->s->acesso->pode($rh, Permission::VOLUNTARIO_READ, $pessoa('robo-003-antigo@robos.invalid')));
+        self::assertFalse($this->podeAprovar('robo-905'), 'not in the program that has everybody');
     }
 
     /** What the runbook promises: after "limpar --apagar" no robot has any role, also when a run stopped before giving them back. */

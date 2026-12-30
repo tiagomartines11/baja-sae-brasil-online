@@ -40,16 +40,48 @@ pass `-f` to `docker compose` there.**
 
 ## 1. Let the robots receive e-mail
 
-In `baja-infra/.env`, add `@robos.invalid` to the list, and keep what is there:
-
-```
-VOLUNTARIO_EMAIL_PERMITIDOS=<what is already there>,@robos.invalid
-```
-
-Then, from `baja-infra/`:
+From `baja-infra/`, see who may receive e-mail from staging today:
 
 ```bash
-docker compose up -d baja-app
+grep VOLUNTARIO_EMAIL_PERMITIDOS .env
+```
+
+**Write down what it says**: step 9 puts it back. An empty list means nobody, on
+every server. Then change the line in `baja-infra/.env`:
+
+| What is there | What to write |
+| --- | --- |
+| the team's addresses | the same, and `,@robos.invalid` at the end |
+| nothing after the `=` | `VOLUNTARIO_EMAIL_PERMITIDOS=@robos.invalid` |
+| `*` | the team's addresses and `@robos.invalid`. `*` is everybody, and is for production only |
+
+The site and the service that sends the e-mails both read the list:
+
+```bash
+docker compose up -d --no-deps baja-app email-worker
+docker compose logs --tail 20 email-worker
+```
+
+Expected, among other lines, the list without anybody's address:
+
+```
+email-worker: who may receive: only @robos.invalid, 3 other address(es)
+```
+
+Give it a minute, and look at the queue:
+
+```bash
+docker compose exec baja-app php scripts/voluntarios-emails.php --situacao
+```
+
+Expected: `Serviço de e-mails: funcionando.`, and `0` in the line
+`pendente`. While the list was empty, messages for real people may have waited there.
+Now the service gives them up (`bloqueado`): on staging that is what we want, and
+they are not sent later. The robots do not start while one is waiting.
+
+Now look at the marks of the server:
+
+```bash
 docker compose exec baja-app printenv ROBOS_PERMITIDOS ENV LISTEN_MODE SMTP_HOST
 ```
 
@@ -84,7 +116,7 @@ docker compose stop email-worker
 ```
 
 If you forget, they stop at the first e-mail and say so. **After the last
-cleaning**, start it again: `docker compose up -d --no-deps email-worker`.
+cleaning**, step 9 starts it again.
 
 ## 2. May they run here?
 
@@ -106,11 +138,11 @@ Never work around a refusal.** The ones to expect on a first try:
 | Reason | What to do |
 | --- | --- |
 | `Quem responde no endereço do Mailpit não é o Mailpit, ou ele está desligado.` | Start Mailpit (step 1) |
-| `Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).` | `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in `.env`, then `docker compose up -d baja-app` |
+| `Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).` | `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in `.env`, then `docker compose up -d --no-deps baja-app` |
 | `Os e-mails do fórum não vão para o Mailpit.` | The forum's administration, "Email settings": SMTP server `mailpit`, port 1025 |
-| `VOLUNTARIO_EMAIL_PERMITIDOS não tem @robos.invalid…` | Step 1 again, `up -d` included |
+| `VOLUNTARIO_EMAIL_PERMITIDOS não tem @robos.invalid…` | It is empty, or has only the team. Step 1 again, `up -d` included |
 | `VOLUNTARIO_EMAIL_PERMITIDOS tem "*"…` | That is for production only. Put the team's addresses there instead, and step 1 again |
-| `ENV está vazio ou não é prod…` | `ENV=prod` in `.env`, then `docker compose up -d baja-app` |
+| `ENV está vazio ou não é prod…` | `ENV=prod` in `.env`, then `docker compose up -d --no-deps baja-app` |
 
 ## 3. See that nothing is there
 
@@ -195,7 +227,8 @@ only robots. There are people waiting for approval, answers about teams to
 evaluate, photos to look at and to remove, and a few duplicates.
 
 If you decide something about a robot, that is fine, and it is deleted with the
-rest. **Do not join a robot with a real person:** the cleaning would then
+rest. The e-mail about it waits until you start the service again (step 1); then it is
+in Mailpit. **Do not join a robot with a real person:** the cleaning would then
 refuse to delete anything.
 
 ## 6. Clean
@@ -268,7 +301,8 @@ change something in the meantime: the robots would report it as a mistake.
 **What HR must have loaded before,** for the newest event with a sign-up form:
 
 - the texts of the e-mails `resultado_selecionado`, `resultado_publicado`,
-  `inclusao` and `alocacao`, the last one with `{mensagem}` on a line of its own;
+  `inclusao`, `email_corrigido` and `alocacao`, the last one with `{mensagem}` on a
+  line of its own;
 - in the part of the event that people come to, something to do of the kind
   `confirmacao`.
 
@@ -358,7 +392,13 @@ staging's configuration (see step 5), and:
 
 ```
 - Quem criou a conta na página do fórum recebeu o e-mail de confirmação e conseguiu usá-la
+- O RH de um regional viu as pessoas ligadas a ele, e mais ninguém
+- O RH de um regional não abriu nem mudou nada de quem não é dele, nem o que só o RH de todos decide
+- O que o RH de um regional avaliou valeu para todos
 ```
+
+The last three because on staging the people of a regional are real, so no robot gets
+a role there. They are tried on the test stack.
 
 With so few people another rule may be there by chance, for example because
 nobody was free on the right day. Try `--semente=2`, after cleaning.
@@ -501,9 +541,24 @@ Send the report on. What to look at first:
 
 ## 9. Afterwards
 
-Take `@robos.invalid` out of `VOLUNTARIO_EMAIL_PERMITIDOS`, if no other run is
-planned, and `docker compose up -d baja-app`. `conferir` then refuses, as it
-should.
+If no other run is planned, put the line `VOLUNTARIO_EMAIL_PERMITIDOS` back as you
+wrote it down in step 1. **If it was empty, staging sends nothing to anybody**, not
+even to the team: messages wait in the queue, and HR reads that in "Avisos". For
+the team to receive, write their addresses there. Never `*`.
+
+Then start the service again, with the list it now has:
+
+```bash
+docker compose up -d --no-deps baja-app email-worker
+docker compose logs --tail 20 email-worker
+```
+
+Expected: `email-worker: started`, and `who may receive: only` with the team, or
+`NOBODY, because VOLUNTARIO_EMAIL_PERMITIDOS is empty`. Without `@robos.invalid`,
+`conferir` refuses, as it should.
+
+If another run is planned, leave the list, and only start the service:
+`docker compose up -d --no-deps email-worker`. Stop it again before that run.
 
 ## When something goes wrong
 
@@ -520,4 +575,4 @@ should.
 | `Não há nenhum evento com formulário de inscrição para copiar` | HR's form was not loaded on staging yet |
 | `O usuário de --autor não existe na área de juízes` | Check the username you typed. Nothing was changed |
 | It stops saying `O serviço de e-mails está ligado` | `docker compose stop email-worker`, and run it again |
-| It stops saying that e-mails to other people are waiting | The queue has messages for real people, and the robots will not send them. Find out why they are waiting |
+| It stops saying that e-mails to other people are waiting | The queue has messages for real people, and the robots will not send them. They wait when the list was empty, or the service stopped: start it for a minute, as in step 1, and see the queue empty |

@@ -79,6 +79,14 @@ export const REGRAS = {
   inclusao_certa: 'Quem o RH incluiu sem inscrição ficou com um lugar só, foi avisado, e tem um cadastro só',
   link_so_da_pessoa: 'O link para completar o cadastro só chegou à própria pessoa, e funcionou',
 
+  // HR corrects an address (endereco.ts).
+  endereco_corrigido: 'Quando o RH corrigiu um e-mail, o endereço antigo só soube que mudou, o link mandado a ele parou de valer, e ninguém corrigiu mais do que pode em um dia',
+
+  // HR of a regional (regional.ts).
+  regional_ve_os_seus: 'O RH de um regional viu as pessoas ligadas a ele, e mais ninguém',
+  regional_fechado: 'O RH de um regional não abriu nem mudou nada de quem não é dele, nem o que só o RH de todos decide',
+  regional_decide_por_todos: 'O que o RH de um regional avaliou valeu para todos',
+
   // The caterer (cozinha.ts).
   cozinha_certa: 'A lista da cozinha tem cada restrição com o número certo em cada dia, também quando é de uma pessoa só',
   cozinha_sem_nomes: 'A lista da cozinha não tem o nome de ninguém, nem o que a pessoa escreveu',

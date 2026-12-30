@@ -83,7 +83,7 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
       return lidas
     },
     atividades: (p, fazer) => voluntario(p).emAtividades(codigo, fazer),
-    completar: (p) => voluntario(p).completar(),
+    completar: (p, velho) => voluntario(p).completar(velho),
     desistir: (quem) => cada(quem, (p) => voluntario(p).desistirDe(codigo)),
   }
   const alocacao = new Alocacao(rodada, fora)

@@ -153,6 +153,12 @@ final class Regras
                    AND SUBSTRING_INDEX(n.chave, ':', 2) = SUBSTRING_INDEX(m.chave, ':', 2) AND n.criado_em > m.criado_em - INTERVAL 1 DAY AND n.criado_em <= m.criado_em) > 3",
             'recebeu mais links para entrar do que pode',
         ],
+        'Cada e-mail que o RH corrigiu tem autor e motivo, e um aviso só para o endereço antigo' => [
+            'SELECT COUNT(*) FROM robos JOIN pessoa_email_correcao USING (pessoa_id)',
+            "SELECT r.robo FROM robos r JOIN pessoa_email_correcao c USING (pessoa_id) WHERE c.autor_id IS NULL OR c.motivo = ''
+             OR (SELECT COUNT(*) FROM voluntario_email e WHERE e.pessoa_id = c.pessoa_id AND e.chave = CONCAT('email_corrigido:', c.correcao_id)) <> 1",
+            'teve o e-mail corrigido sem autor, sem motivo, ou sem um aviso',
+        ],
         'Nenhum e-mail dos robôs ficou preso, e nenhum foi barrado' => [
             'SELECT COUNT(*) FROM mensagens',
             "SELECT robo FROM mensagens WHERE estado IN ('pendente', 'enviando', 'incerto', 'falhou', 'bloqueado')",
