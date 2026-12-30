@@ -41,13 +41,15 @@ final class Modelos
     public const DEPOIS_DA_INSCRICAO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO, self::ALOCACAO];
     /** To an address somebody typed on their profile. It may be a stranger's: the text cannot say who asked. */
     public const CONFIRMAR_EMAIL = 'confirmar_email';
-    /** Without its text, only one button of the profile does not work. Without those that come after the sign-up, no result can be published and no allocation sent. Without INCLUSAO, nobody can be included. Any other one stops a campaign from opening. */
-    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
+    /** To the address that was on a record, when HR corrected it (CorrecaoEmail). It may be a stranger's, so it has no name, and it never says which is the new one. */
+    public const EMAIL_CORRIGIDO = 'email_corrigido';
+    /** Without the text of CONFIRMAR_EMAIL only one button of the profile does not work, and without that of EMAIL_CORRIGIDO only one of HR's. Without those that come after the sign-up, no result can be published and no allocation sent. Without INCLUSAO, nobody can be included. Any other one stops a campaign from opening. */
+    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, self::EMAIL_CORRIGIDO, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
 
     /** What HR calls each one. */
     public const NOMES = [
         self::CONVITE => 'Convite', self::INSCRICAO_RECEBIDA => 'Inscrição recebida', self::LEMBRETE => 'Lembrete', self::RESULTADO_SELECIONADO => 'Resultado: quem tem lugar', self::RESULTADO_PUBLICADO => 'Resultado: os demais',
-        self::ALOCACAO => 'O que vai fazer', self::INCLUSAO => 'Incluída pelo RH', self::LINK_CONTA => 'Link para entrar', self::CONTA_LIGADA => 'Conta ligada ao cadastro', self::CADASTRO => 'Novidade no cadastro', self::CONFIRMAR_EMAIL => 'Confirmar outro e-mail',
+        self::ALOCACAO => 'O que vai fazer', self::INCLUSAO => 'Incluída pelo RH', self::LINK_CONTA => 'Link para entrar', self::CONTA_LIGADA => 'Conta ligada ao cadastro', self::CADASTRO => 'Novidade no cadastro', self::CONFIRMAR_EMAIL => 'Confirmar outro e-mail', self::EMAIL_CORRIGIDO => 'E-mail do cadastro mudado',
     ];
 
     /** The ones that are about one campaign. */
@@ -75,6 +77,7 @@ final class Modelos
             'link' => ['https://app.exemplo.invalid/voluntarios/entrar#exemplo', true], 'validade' => ['03/02/2099 10:00', true],
         ],
         self::CONFIRMAR_EMAIL => ['link' => ['https://app.exemplo.invalid/perfil/email#exemplo', true], 'validade' => ['03/01/2099 10:00', true]],
+        self::EMAIL_CORRIGIDO => ['contato' => ['voluntarios@exemplo.invalid', true]],
     ];
 
     private const LINK_SOZINHO = 'Deixe cada link sozinho: antes dele, um espaço ou o começo da linha; depois dele, um espaço ou o fim da linha. Um ponto colado no link faz com que ele não abra.';

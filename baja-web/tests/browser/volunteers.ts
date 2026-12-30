@@ -26,6 +26,8 @@ interface Links {
 	invitation: string;
 	forwarded: string;
 	stop: string;
+	/** To the old address of somebody who has another record: it shows that both are theirs. */
+	joins: string;
 	/** Links to confirm another e-mail address. */
 	emaillink: string;
 	emailoutra: string;

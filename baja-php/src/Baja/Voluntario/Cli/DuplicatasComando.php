@@ -37,7 +37,9 @@ final class DuplicatasComando extends Comando
                              mesma              é a mesma pessoa, e o cadastro DESTA linha é o que fica
                              mesma-cpf-errado   o mesmo, e o CPF da OUTRA linha está errado e será apagado
                              diferente          são duas pessoas (tanto faz a linha)
-                           Um par sem decisão continua na lista
+                           Um par sem decisão continua na lista. Se uma conta do fórum passaria a ver um cadastro que não era
+                           dela, a pessoa confirma antes, por um link que vai para o e-mail daquele cadastro: até lá o par
+                           continua na lista, com a data em "espera desde"
               --separar    desfaz uma união: o código do cadastro que tinha sido unido a outro
               --gravar     sem isto é uma simulação, e nada é gravado
               --autor      seu usuário, com voluntario.approve nos programas das duas pessoas (para a lista, basta voluntario.manage)
@@ -76,7 +78,7 @@ final class DuplicatasComando extends Comando
             $linhas = [];
             foreach ($lista['pares'] as $p) {
                 foreach ($p['pessoas'] as $pessoaId) {
-                    $linhas[] = ['par' => $p['par'], 'decisao' => '', 'sinais' => implode(', ', $p['sinais'])] + $this->s->duplicatas->comparar($pessoaId);
+                    $linhas[] = ['par' => $p['par'], 'decisao' => '', 'sinais' => implode(', ', $p['sinais']), 'espera desde' => $p['espera_desde'] ?? ''] + $this->s->duplicatas->comparar($pessoaId);
                 }
             }
             ArquivoPessoal::csv($caminho, $this->pastaDoProjeto, [array_keys($linhas[0]), ...array_map(array_values(...), $linhas)]);
@@ -101,7 +103,11 @@ final class DuplicatasComando extends Comando
             $this->dizer(sprintf("  par %d: %s%s\n", $r['par'], $r['feito'] ? '' : 'RECUSADO. ', $r['texto']));
         }
         $recusados = count(array_filter($resultado, static fn(array $r) => !$r['feito']));
+        $esperam = count(array_filter($resultado, static fn(array $r) => $r['espera']));
         $this->dizer(sprintf("%d feito(s), %d recusado(s).\n", count($resultado) - $recusados, $recusados));
+        if ($esperam > 0) {
+            $this->dizer(sprintf("Dos feitos, %d espera(m) a pessoa confirmar pelo link: só então os cadastros se juntam.\n", $esperam));
+        }
         return $recusados === 0 ? self::OK : self::FALHOU;
     }
 

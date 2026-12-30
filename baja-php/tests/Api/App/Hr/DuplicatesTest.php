@@ -5,6 +5,7 @@ namespace Baja\Tests\Api\App\Hr;
 
 use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
+use Baja\Voluntario\EstadoCadastro;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -120,6 +121,59 @@ final class DuplicatesTest extends HrApiTestCase
         $this->assertSame(200, $this->decide($hr, $pair['id'], 'same_wrong_cpf', $b['code'])->status);
         $this->assertTrue($this->s->cpf->tem($this->personOf($second)));
         $this->assertSame(1, $this->quantas('pessoa_documento'));
+    }
+
+    /**
+     * Ana is also in an old spreadsheet, with an address she no longer uses.
+     * Her account never had that record, so "the same person" sends a link
+     * there and waits. The page says so before HR presses, and after.
+     */
+    public function testThePersonConfirmsIt(): void
+    {
+        $ana = $this->newcomer('Ana Teste');
+        $this->assertSame(200, $this->askToVolunteer($ana)->status);
+        $old = $this->s->pessoas->criar(['nome' => 'Ana Teste'], 'importacao');
+        $this->s->pessoas->adicionarEmail($old, 'antigo@exemplo.invalid');
+        $this->s->registroCadastro->criar('ZZEXEMPLO', $old, EstadoCadastro::APROVADO, 'importacao');
+        $this->s->pessoas->apontarDuplicata($this->personOf($this->registrationOf($ana)), $old, ['nome']);
+        $hr = $this->hr();
+        [['id' => $id, 'waiting_since' => $since]] = $this->pairs($hr);
+        $this->assertNull($since);
+        $body = $this->pair($hr, $id)->body;
+        $this->assertSame([null, false], [$body['waiting'], $body['cpf_not_checked']]);
+        // Whichever stays, the link goes to the old address.
+        $this->assertSame([['email' => 'antigo@exemplo.invalid'], ['email' => 'antigo@exemplo.invalid']], array_column($body['records'], 'asks_person'));
+
+        $stays = $body['records'][0]['code'];
+        $this->assertSame(['decision' => 'same', 'waits_for_person' => true, 'kept_answers_deleted' => false], $this->decide($hr, $id, 'same', $stays)->body);
+        $this->assertNotNull($this->pairs($hr)[0]['waiting_since']);
+        $waiting = $this->pair($hr, $id)->body['waiting'];
+        $this->assertSame([$stays, 'antigo@exemplo.invalid', 'queued', false], [$waiting['stays'], $waiting['email'], $waiting['state'], $waiting['both_have_accounts']]);
+        $this->assertCount(2, $this->listed($hr), 'still two');
+        $this->assertRefused(409, 'not_possible_now', $this->decide($hr, $id, 'same', $stays));
+
+        $ask = fn(string $what, array $more = []): Answer => $this->manage($hr, "duplicate/$what", ['pair' => $id] + $more);
+        $this->assertSame(['waits_for_person' => true, 'kept_answers_deleted' => false], $ask('send-again')->body);
+        $this->assertRefused(422, 'invalid_fields', $ask('correct-email', ['email' => 'isto não é', 'reason' => 'Ligou']));
+        $this->assertRefused(422, 'invalid_fields', $ask('correct-email', ['email' => 'de-hoje@exemplo.invalid', 'reason' => '']));
+        $this->assertSame(200, $ask('correct-email', ['email' => 'de-hoje@exemplo.invalid', 'reason' => 'Ligou para o RH'])->status);
+        $this->assertSame('de-hoje@exemplo.invalid', $this->pair($hr, $id)->body['waiting']['email']);
+
+        $this->assertSame(['given_up' => true], $ask('give-up')->body);
+        $this->assertNull($this->pair($hr, $id)->body['waiting']);
+        foreach (['send-again', 'give-up'] as $what) {
+            $this->assertRefused(409, 'not_possible_now', $ask($what));
+        }
+    }
+
+    /** Bia types the CPF that Ana has. It is a sign, and the page says that nobody checked it. */
+    public function testACpfThatWasOnlyTyped(): void
+    {
+        $this->anaTwice(['cpf' => self::cpf('123123123')], ['cpf' => self::cpf('123123123')]);
+        $hr = $this->hr();
+        [$pair] = $this->pairs($hr);
+        $this->assertContains('cpf', $pair['signs']);
+        $this->assertTrue($this->pair($hr, $pair['id'])->body['cpf_not_checked']);
     }
 
     /** voluntario.manage sees the pair and has no buttons: may_decide says so, and the API refuses. */

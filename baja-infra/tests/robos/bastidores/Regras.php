@@ -129,6 +129,18 @@ final class Regras
                    AND (SELECT COUNT(*) FROM mensagens n WHERE n.robo = m.robo AND n.pendente_id IS NOT NULL AND n.criado_em > m.criado_em - INTERVAL 1 DAY AND n.criado_em <= m.criado_em) > 5',
             'pediu mais links para confirmar um e-mail do que pode',
         ],
+        'Duas fichas só viraram uma depois de a pessoa abrir o link mandado à ficha antiga' => [
+            'SELECT COUNT(*) FROM registros JOIN pessoa USING (pessoa_id) WHERE unida_a_id IS NOT NULL',
+            'SELECT r.robo FROM registros r JOIN pessoa p USING (pessoa_id) WHERE p.unida_a_id IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM pessoa_link l WHERE l.pessoa_id = p.pessoa_id AND l.usado_por_conta IS NOT NULL)',
+            'teve duas fichas juntadas sem ter confirmado',
+        ],
+        'Cada ficha recebeu 3 links para entrar por dia no máximo' => [
+            "SELECT COUNT(*) FROM mensagens WHERE codigo = 'link_conta'",
+            "SELECT robo FROM mensagens m WHERE codigo = 'link_conta' AND (SELECT COUNT(*) FROM mensagens n WHERE n.pessoa_id = m.pessoa_id AND n.codigo = 'link_conta'
+                   AND SUBSTRING_INDEX(n.chave, ':', 2) = SUBSTRING_INDEX(m.chave, ':', 2) AND n.criado_em > m.criado_em - INTERVAL 1 DAY AND n.criado_em <= m.criado_em) > 3",
+            'recebeu mais links para entrar do que pode',
+        ],
         'Nenhum e-mail dos robôs ficou preso, e nenhum foi barrado' => [
             'SELECT COUNT(*) FROM mensagens',
             "SELECT robo FROM mensagens WHERE estado IN ('pendente', 'enviando', 'incerto', 'falhou', 'bloqueado')",

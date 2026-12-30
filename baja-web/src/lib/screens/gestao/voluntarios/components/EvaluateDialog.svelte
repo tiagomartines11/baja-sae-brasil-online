@@ -12,7 +12,8 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import { teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { API, RELATION, tookItBack, type RegistrationItem, type RelationResult } from '../words.ts';
+	import CountsForAll from './CountsForAll.svelte';
+	import { API, RELATION, tookItBack, type ManagedProgram, type RegistrationItem, type RelationResult } from '../words.ts';
 
 	let {
 		program,
@@ -20,8 +21,7 @@
 		ondone,
 		onclose
 	}: {
-		/** Its code. */
-		program: string;
+		program: ManagedProgram;
 		item: Pick<RegistrationItem, 'id' | 'name' | 'relation'>;
 		/** What the page shows is old: load it again. With the result, when it was this dialog. */
 		ondone: (result: RelationResult | null) => void | Promise<void>;
@@ -49,7 +49,7 @@
 
 	onMount(async () => {
 		try {
-			choices = (await session.get<{ activities: NonNullable<typeof choices> }>(`${API}/relations/activities?prog=${program}`)).activities;
+			choices = (await session.get<{ activities: NonNullable<typeof choices> }>(`${API}/relations/activities?prog=${program.id}`)).activities;
 		} catch {
 			choicesError = 'Não foi possível carregar as atividades. Feche e abra de novo.';
 		}
@@ -59,7 +59,7 @@
 		if (result === '') throw new ApiError('Escolha um dos três resultados.', 0, null);
 		const restriction = result === 'restrito' ? { teams: teams.split('\n').map((team) => team.trim()).filter((team) => team !== ''), activities } : {};
 		try {
-			await session.send('POST', `${API}/registration/evaluate-relation?prog=${program}`, { id: opened.id, relation: opened.relation?.id, seen, result, reason, ...restriction });
+			await session.send('POST', `${API}/registration/evaluate-relation?prog=${program.id}`, { id: opened.id, relation: opened.relation?.id, seen, result, reason, ...restriction });
 		} catch (cause) {
 			if (cause instanceof ApiError && cause.code === 'out_of_date') void ondone(null);
 			throw cause;
@@ -98,6 +98,7 @@
 			<p class="hint">Cada uma inclui as que estão abaixo dela.</p>
 		</fieldset>
 	{/if}
+	<CountsForAll {program} />
 	<label>
 		<span>{needsReason ? 'Motivo' : 'Motivo (opcional)'}: <strong>só o RH lê</strong></span>
 		<textarea class="input" rows="2" maxlength="1000" bind:value={reason}></textarea>

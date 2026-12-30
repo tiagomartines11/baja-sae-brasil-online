@@ -229,7 +229,7 @@ abstract class VolunteerApiTestCase extends InscricaoDbTestCase
         };
         $services = new Servicos($this->banco, $this->clock, $forum);
         VolunteerArea::useForTests(new VolunteerArea($services, 'ZZEXEMPLO'));
-        HrArea::useForTests(new HrArea($services, fn(string $username): ?int => array_column($this->accounts, 'id', 'usuario')[$username] ?? null));
+        HrArea::useForTests(new HrArea($services));
         $this->newRequest();
         Authorization::useServices($this->rbac);
         $uri = rtrim(preg_match('#^(profile|photo|session$|manage/)#', $address) === 1 ? "/api/app/$address" : "/api/app/volunteer/$address", '/');

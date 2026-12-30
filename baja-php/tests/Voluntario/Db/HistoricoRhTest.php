@@ -176,7 +176,7 @@ final class HistoricoRhTest extends InscricaoDbTestCase
             $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->historicoRh->opcoes('ZZEXEMPLO', $deOutro))->getMessage(),
         ];
         $this->assertCount(1, array_unique($mensagens));
-        $this->assertSame(['eventos', 'atividades', 'certezas', 'resultados'], array_keys($this->s->historicoRh->opcoes('ZZEXEMPLO', $this->rh)));
+        $this->assertSame(['eventos', 'atividades', 'outro_evento', 'certezas', 'resultados'], array_keys($this->s->historicoRh->opcoes('ZZEXEMPLO', $this->rh)));
     }
 
     /** The line came from a round of ours. If the event was wrong, so was the round; if only the activity was, the round stays. */

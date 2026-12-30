@@ -21,8 +21,9 @@ final class RegistrationView
      * One line of the list.
      *
      * @param array<string, mixed> $item AnaliseCadastros::listar(), or ler()
+     * @param bool                 $isRegional the page is of a regional, whose HR decides no rank
      */
-    public static function item(array $item, Shown $shown): array
+    public static function item(array $item, Shown $shown, bool $isRegional): array
     {
         $suggested = $item['cargo_sugerido'];
         return [
@@ -35,9 +36,11 @@ final class RegistrationView
             'relation' => $item['relacao'] === null ? null : [
                 'id' => $item['relacao']['relacao_id'], 'has_tie' => $item['relacao']['tem_vinculo'], 'text' => $item['relacao']['texto'], 'is_waiting' => $item['relacao']['aguarda'], 'result' => self::result($item['relacao']),
             ],
-            'to_check' => array_values(array_diff(self::toCheck($item), $shown->cpf ? [] : self::ABOUT_CPF, $shown->toHr ? [] : ['duplicates'])),
+            'to_check' => array_values(array_diff(self::toCheck($item, $isRegional), $shown->cpf ? [] : self::ABOUT_CPF, $shown->toHr ? [] : ['duplicates'])),
             // "This is wrong", about their history, waiting for an answer. It does not stop an approval.
             'mistakes' => $item['apontamentos'],
+            // An old spreadsheet suggests a rank, and a regional is waiting for HR of the program above to decide it.
+            'waits_for_rank' => !$isRegional && $item['espera_cargo'],
         ];
     }
 
@@ -46,9 +49,10 @@ final class RegistrationView
      * registration can be approved together with others.
      *
      * @param array<string, mixed> $item listar()'s, or ler()'s
+     * @param bool                 $isRegional as in item()
      * @return string[]
      */
-    public static function toCheck(array $item): array
+    public static function toCheck(array $item, bool $isRegional): array
     {
         $duplicates = is_array($item['duplicatas']) ? count($item['duplicatas']['pares']) + $item['duplicatas']['de_outros'] : $item['duplicatas'];
         return array_keys(array_filter([
@@ -57,6 +61,8 @@ final class RegistrationView
             'cpf_in_conflict' => $item['cpf'] === 'em_conflito',
             'no_cpf' => !in_array($item['cpf'], ['informado', 'em_conflito'], true),
             'duplicates' => $duplicates > 0,
+            // HR of the program above decides, and approves too.
+            'rank_elsewhere' => $isRegional && $item['cargo_da_planilha'],
             'no_rank' => $item['cargo'] === null && $item['cargo_sugerido'] === null,
             // After somebody compared a document with it.
             'name_changed' => (bool) $item['nome_mudou'],
@@ -93,13 +99,13 @@ final class RegistrationView
     {
         [$program, $user] = [HrArea::program($request), HrArea::user($request)];
         $services = $area->services;
-        $shown = Shown::to($request, $services->programas->doCadastro($program));
+        $shown = Shown::to($request);
         $person = $record['pessoa_id'];
         $standing = $services->analiseCadastros->situacao($person, $program, $user);
         $data = $record['dados'];
         // "identity.cpf": it would say whether there is one.
         $fields = static fn(array $list): array => $shown->cpf ? $list : array_values(array_filter($list, static fn(array $f): bool => !str_contains(($f['card'] ?? '') . '.' . $f['field'], 'cpf')));
-        return self::item($record, $shown) + [
+        return self::item($record, $shown, $area->reach($request) !== null) + [
             // Seats, and not ranks: somebody may have both.
             'committees' => array_map(static fn(array $c): array => ['name' => $c['comite'], 'position' => $c['funcao'], 'from' => $c['inicio'], 'to' => $c['fim']], $record['comites']),
             // What the profile needs before they can sign up, and whatever looks wrong in it, needed or not.
@@ -118,14 +124,14 @@ final class RegistrationView
             'teams' => array_map(static fn(array $v): array => ['kind' => $v['tipo'], 'team' => $v['equipe'], 'school' => $v['escola'], 'from' => $v['inicio'], 'to' => $v['fim']], $record['vinculos']),
             'areas' => $record['areas'],
             'history' => array_map(static fn(array $h): array => [
-                'id' => $h['historico_id'], 'is_own' => $h['da_pessoa'], 'mistake' => $h['apontamento'] === null ? null : ['id' => $h['apontamento']['apontamento_id'], 'text' => $h['apontamento']['texto'], 'at' => VolunteerArea::moment($h['apontamento']['quando'])],
+                'id' => $h['historico_id'], 'is_own' => $h['da_pessoa'], 'may_correct' => $shown->toHr && $h['pode_corrigir'], 'mistake' => $h['apontamento'] === null ? null : ['id' => $h['apontamento']['apontamento_id'], 'text' => $h['apontamento']['texto'], 'at' => VolunteerArea::moment($h['apontamento']['quando'])],
                 'year' => (int) $h['ano'], 'day' => $h['dia'], 'event' => $h['evento'], 'event_code' => $h['evento_codigo'], 'activity' => $h['atividade'], 'detail' => $h['atividade_texto'], 'activity_id' => (int) $h['atividade_catalogo_id'], 'certainty' => $h['certeza'], 'result' => $h['resultado'],
             ], $record['historico']),
             'identity' => $record['identidade'] === null ? null : ['means' => $record['identidade']['meio'], 'at' => VolunteerArea::moment($record['identidade']['em']), 'by' => $record['identidade']['por']],
             'account' => self::account($area, $person),
             'standing' => [
                 'state' => $standing['situacao'] ?? FichaPessoa::SITUACAO_PADRAO,
-                'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $shown->sensitive && $standing !== null,
+                'since' => $standing['inicio'] ?? null, 'until' => $standing['expira_em'] ?? null, 'has_reason' => $standing !== null && Shown::to($request, $standing['programa_id'])->sensitive,
             ],
             // The states are the INTERNAL ones: only for HR.
             'signups' => array_map(static fn(array $i): array => [
@@ -145,7 +151,7 @@ final class RegistrationView
             'duplicates' => !$shown->toHr ? null : [
                 'pairs' => array_map(static function (array $pair) use ($services, $person): array {
                     $other = $pair['pessoas'][0] === $person ? $pair['pessoas'][1] : $pair['pessoas'][0];
-                    return ['id' => $pair['par'], 'name' => $services->pessoas->nome($other), 'signs' => $pair['sinais']];
+                    return ['id' => $pair['par'], 'name' => $services->pessoas->nome($other), 'signs' => $pair['sinais'], 'waiting_since' => VolunteerArea::moment($pair['espera_desde'])];
                 }, $record['duplicatas']['pares']),
                 // Of people this user may not see: only how many.
                 'hidden' => $record['duplicatas']['de_outros'],

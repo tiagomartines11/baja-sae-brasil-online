@@ -19,6 +19,10 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
  * the rows and trusts who calls it. This is for a page: it checks who is
  * asking, and every value.
  *
+ * WHO CORRECTS WHAT: with voluntario.manage in the program of the activity,
+ * every line. HR of a regional, only the lines of its own events, and one it
+ * corrects stays in an event of its own. It reads the others.
+ *
  * What the person wrote themselves is theirs, and only they change it
  * (HistoricoProprio).
  *
@@ -34,20 +38,24 @@ final class HistoricoRh
     private const CAMPOS = ['evento', 'evento_texto', 'ano', 'atividade', 'quais', 'dia', 'certeza', 'resultado'];
     private const MOTIVO = 500;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private HistoricoProprio $proprio)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Historico $historico, private HistoricoProprio $proprio, private Programas $programas)
     {
     }
 
     /**
      * What to choose from.
      *
-     * @return array{eventos: list<array{codigo: string, nome: string, ano: int}>, atividades: list<array{atividade_catalogo_id: int, nome: string, nivel: int, pede_qual: bool}>, certezas: array<string, string>, resultados: array<string, string>}
-     *         the first two as in HistoricoProprio::opcoes(); the others: code => words
+     * @return array{eventos: list<array{codigo: string, nome: string, ano: int}>, outro_evento: bool, atividades: list<array{atividade_catalogo_id: int, nome: string, nivel: int, pede_qual: bool}>, certezas: array<string, string>, resultados: array<string, string>}
+     *         eventos and atividades as in HistoricoProprio::opcoes(); outro_evento: one that is not in the list may be typed; the others: code => words
      */
     public function opcoes(string $programaId, User $leitor): array
     {
-        $this->exigir($leitor, $programaId);
-        return $this->proprio->opcoes($programaId) + ['certezas' => self::CERTEZAS, 'resultados' => self::RESULTADOS];
+        Authorization::can($leitor, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa($programaId)) || throw self::semAcesso();
+        $opcoes = $this->proprio->opcoes($programaId);
+        // The events they may move a line to. Whoever may do it anywhere may also type one that is not in the system.
+        $qualquer = self::pode($leitor, $this->programas->doCadastro($programaId), null);
+        $opcoes['eventos'] = $qualquer ? $opcoes['eventos'] : array_values(array_filter($opcoes['eventos'], static fn(array $e): bool => Authorization::can($leitor, Permission::VOLUNTARIO_MANAGE, ScopeNode::evento($e['codigo']))));
+        return $opcoes + ['outro_evento' => $qualquer, 'certezas' => self::CERTEZAS, 'resultados' => self::RESULTADOS];
     }
 
     /**
@@ -84,7 +92,7 @@ final class HistoricoRh
     {
         return $this->banco->transacao(function () use ($historicoId, $motivo, $autor, $gravar): int {
             $linha = $this->banco->linha("SELECT h.*, a.programa_id FROM voluntario_historico h JOIN atividade_catalogo a USING (atividade_catalogo_id) WHERE h.historico_id = ? AND h.tipo = 'fato'", [$historicoId]);
-            $this->exigir($autor, (string) ($linha['programa_id'] ?? ''));
+            $linha !== null && self::pode($autor, (string) $linha['programa_id'], $linha['evento_id']) || throw self::semAcesso();
             if ($linha['da_pessoa']) {
                 throw new Recusado(Recusado::ESTADO, 'Foi a própria pessoa que escreveu isto, e só ela pode mudar.');
             }
@@ -114,9 +122,13 @@ final class HistoricoRh
         $programa = (string) $linha['programa_id'];
         $campo = static fn(string $nome, mixed $atual): string => Entrada::texto(array_key_exists($nome, $dados) ? $dados[$nome] : $atual, $nome);
         $v = Entrada::todas([
-            'evento' => fn(): array => array_intersect_key($dados, ['evento' => 0, 'evento_texto' => 0, 'ano' => 0]) === []
-                ? ['evento_id' => $linha['evento_id'], 'evento_texto' => $linha['evento_texto'], 'ano' => (int) $linha['ano']]
-                : $this->proprio->lerEvento($programa, $dados + ['evento_texto' => $linha['evento_texto'], 'ano' => (int) $linha['ano']], $linha['evento_id']),
+            'evento' => function () use ($dados, $linha, $programa, $autor): array {
+                if (array_intersect_key($dados, ['evento' => 0, 'evento_texto' => 0, 'ano' => 0]) === []) {
+                    return ['evento_id' => $linha['evento_id'], 'evento_texto' => $linha['evento_texto'], 'ano' => (int) $linha['ano']];
+                }
+                $novo = $this->proprio->lerEvento($programa, $dados + ['evento_texto' => $linha['evento_texto'], 'ano' => (int) $linha['ano']], $linha['evento_id']);
+                return self::pode($autor, $programa, $novo['evento_id']) ? $novo : throw Entrada::erro('evento', 'Escolha um evento do seu regional.');
+            },
             'atividade' => fn(): array => $this->atividade($programa, $linha, $dados, $autor),
             'dia' => function () use ($campo, $linha): ?string {
                 $dia = $campo('dia', $linha['dia']);
@@ -162,15 +174,25 @@ final class HistoricoRh
             $texto = isset($dados['quais'][$id]) && ($pede[$id] ?? false) ? HistoricoProprio::lerQual($dados['quais'], $id) : $linha['atividade_texto'];
             return ['atividade_catalogo_id' => $atual, 'atividade_texto' => $texto];
         }
-        $this->exigir($autor, (string) $this->banco->valor('SELECT programa_id FROM atividade_catalogo WHERE atividade_catalogo_id = ?', [$id]));
+        self::pode($autor, (string) $this->banco->valor('SELECT programa_id FROM atividade_catalogo WHERE atividade_catalogo_id = ?', [$id]), $linha['evento_id']) || throw self::semAcesso();
         return ['atividade_catalogo_id' => $id, 'atividade_texto' => $pede[$id] ? HistoricoProprio::lerQual($dados['quais'] ?? null, $id) : null];
     }
 
-    /** The same words when it does not exist. */
-    private function exigir(User $usuario, string $programaId): void
+    /**
+     * May this user correct a line of ours, or answer what the person says about it?
+     *
+     * @param string      $programaId of the activity
+     * @param string|null $eventoId   of the line; null for an event that is not in the system
+     */
+    public static function pode(User $usuario, string $programaId, ?string $eventoId): bool
     {
-        if ($programaId === '' || !Authorization::can($usuario, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa($programaId))) {
-            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a este histórico, ou ele não existe.');
-        }
+        return Authorization::can($usuario, Permission::VOLUNTARIO_MANAGE, ScopeNode::programa($programaId))
+            || ($eventoId !== null && Authorization::can($usuario, Permission::VOLUNTARIO_MANAGE, ScopeNode::evento($eventoId)));
+    }
+
+    /** The same words when it does not exist. */
+    private static function semAcesso(): Recusado
+    {
+        return new Recusado(Recusado::SEM_PERMISSAO, 'Você não tem acesso a este histórico, ou ele não existe.');
     }
 }

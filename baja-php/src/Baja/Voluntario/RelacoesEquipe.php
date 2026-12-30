@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Voluntario;
 
 use Baja\Model\User;
+use Baja\Pessoa\AcessoPessoa;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
@@ -31,7 +32,9 @@ use Baja\Rbac\Scope\ScopeNode;
  * again. One that still waits comes first, then the strictest result, and
  * the restrictions of all of them count.
  *
- * Deciding needs voluntario.approve on the program that keeps the registration.
+ * Deciding needs voluntario.approve, and to reach the person (AcessoPessoa).
+ * There is one answer for all of BAJA, and so is what HR decides about it, also
+ * when HR of a regional does.
  */
 final class RelacoesEquipe
 {
@@ -43,7 +46,7 @@ final class RelacoesEquipe
     /** A "não" that needs nobody. */
     public const SEM_VINCULO = 'sem_vinculo';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Programas $programas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Cadastros $cadastros, private Programas $programas, private AcessoPessoa $acesso)
     {
     }
 
@@ -150,10 +153,14 @@ final class RelacoesEquipe
      */
     public function semImpedimento(string $programaId, array $relacaoIds, User $autor, ?string $motivo = null): array
     {
+        $this->exigirPrograma($autor, $programaId);
         $programaId = $this->programas->doCadastro($programaId);
-        $this->exigir($autor, $programaId);
         $motivo = trim((string) $motivo) === '' ? null : self::motivo((string) $motivo);
         $relacaoIds = array_values(array_unique(array_map('intval', $relacaoIds)));
+        if ($relacaoIds !== []) {
+            // One they may not decide about refuses all of them.
+            array_map(fn(int $id) => $this->exigirPessoa($autor, $id, $programaId), $this->banco->coluna('SELECT DISTINCT pessoa_id FROM pessoa_relacao_equipe WHERE programa_id = ? AND relacao_id IN (' . Banco::marcas($relacaoIds) . ')', [$programaId, ...$relacaoIds]));
+        }
         return $relacaoIds === [] ? ['marcadas' => [], 'puladas' => []] : $this->banco->transacao(function () use ($programaId, $relacaoIds, $autor, $motivo): array {
             // Locked first, and only then read: a person may be sending the form right now.
             $atuais = $this->banco->coluna('SELECT relacao_id FROM pessoa_relacao_equipe WHERE programa_id = ? AND substituida_em IS NULL AND relacao_id IN (' . Banco::marcas($relacaoIds) . ') ORDER BY relacao_id FOR UPDATE', [$programaId, ...$relacaoIds]);
@@ -218,9 +225,8 @@ final class RelacoesEquipe
      */
     public function atividades(string $programaId, User $leitor): array
     {
-        $programaId = $this->programas->doCadastro($programaId);
-        $this->exigir($leitor, $programaId);
-        return $this->cadastros->catalogoEmOrdem($programaId);
+        $this->exigirPrograma($leitor, $programaId);
+        return $this->cadastros->catalogoEmOrdem($this->programas->doCadastro($programaId));
     }
 
     private function decidir(int $relacaoId, ResultadoRelacao $resultado, string $motivo, User $autor, array $restricoes = []): void
@@ -258,17 +264,26 @@ final class RelacoesEquipe
     /** The program of an answer, once this user may decide about it. */
     private function programaDe(int $relacaoId, User $autor): string
     {
-        $programaId = (string) $this->banco->valor('SELECT programa_id FROM pessoa_relacao_equipe WHERE relacao_id = ?', [$relacaoId]);
-        $this->exigir($autor, $programaId);
-        return $programaId;
+        $r = $this->banco->linha('SELECT pessoa_id, programa_id FROM pessoa_relacao_equipe WHERE relacao_id = ?', [$relacaoId]);
+        $this->exigirPessoa($autor, (int) ($r['pessoa_id'] ?? throw self::semAcesso()), $r['programa_id']);
+        return $r['programa_id'];
+    }
+
+    /** @param string $programaId the one that keeps the registration */
+    private function exigirPessoa(User $autor, int $pessoaId, string $programaId): void
+    {
+        $this->acesso->pode($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId, $this->programas->familia($programaId)) || throw self::semAcesso();
+    }
+
+    private function exigirPrograma(User $usuario, string $programaId): void
+    {
+        Authorization::can($usuario, Permission::VOLUNTARIO_APPROVE, ScopeNode::programa($programaId)) || throw self::semAcesso();
     }
 
     /** The same words when it does not exist. */
-    private function exigir(User $usuario, string $programaId): void
+    private static function semAcesso(): Recusado
     {
-        if ($programaId === '' || !Authorization::can($usuario, Permission::VOLUNTARIO_APPROVE, ScopeNode::programa($programaId))) {
-            throw new Recusado(Recusado::SEM_PERMISSAO, 'Você não pode avaliar esta resposta sobre equipes, ou ela não existe mais. Recarregue a página.');
-        }
+        return new Recusado(Recusado::SEM_PERMISSAO, 'Você não pode avaliar esta resposta sobre equipes, ou ela não existe mais. Recarregue a página.');
     }
 
     private static function motivo(string $motivo): string

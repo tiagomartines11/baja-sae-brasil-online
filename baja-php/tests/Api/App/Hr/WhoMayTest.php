@@ -103,7 +103,6 @@ final class WhoMayTest extends HrApiTestCase
      * Her forum account is HR's too. Whoever is connected to Ana's record
      * reads Ana's "Meu perfil": a manager must not be able to connect an
      * account of their own.
-     * Even looking for an account is refused: only connecting needs it.
      */
     public function testAManagerSeesButDoesNotDecide(): void
     {
@@ -111,7 +110,7 @@ final class WhoMayTest extends HrApiTestCase
         $manager = $this->with('volunteer_manager');
         $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
         $this->assertSame(200, $this->record($manager, $ana)->status);
-        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/find-account', '/registration/connect-account', '/registration/disconnect-account', '/relations/clear', '/registration/evaluate-relation', '/registration/remove-photo'] as $path) {
+        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/correct-email', '/relations/clear', '/registration/evaluate-relation', '/registration/remove-photo'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         // They prepare the selection. How many must approve it, and publishing its rules, is HR's.
@@ -119,7 +118,7 @@ final class WhoMayTest extends HrApiTestCase
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0, $this->rodada)[$path]));
         }
         $this->assertSame(200, $this->manage($manager, 'round/limit', $this->requests($ana, 0, 0, $this->rodada)['/round/limit'])->status);
-        $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing was disconnected');
+        $this->assertSame('ana', $this->record($manager, $ana)->body['account']['username'], 'nothing changed');
         // Checking the identity gives nobody anything, so the manager may. (This CPF is hers.)
         $this->assertSame(200, $this->manage($manager, 'registration/check-identity', $this->requests($ana, 0, 0)['/registration/check-identity'])->status);
         // Reading a CPF and reading a sensitive text are roles of their own.

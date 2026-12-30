@@ -4,6 +4,9 @@
 	page first says whom it was sent to and which account is logged in: an
 	invitation may have been forwarded, and on a shared computer the account may
 	be somebody else's.
+
+	Whoever already has a record with this account says that the other one is
+	theirs too. If HR said the same, the two are joined now; if not, HR decides.
 -->
 <script lang="ts">
 	import { site } from '#site';
@@ -19,6 +22,7 @@
 	interface Link {
 		first_name: string;
 		already_connected: boolean;
+		has_record: boolean;
 		event_name: string | null;
 	}
 	const HERE = '/voluntarios/entrar';
@@ -28,6 +32,7 @@
 	let link = $state.raw<Link | null>(null);
 	let problem = $state.raw<{ text: string; mayRetry: boolean } | null>(null);
 	let isBusy = $state(false);
+	let isForHr = $state(false);
 
 	function readAddress() {
 		const inAddress = takeSecretFromAddress();
@@ -55,8 +60,10 @@
 	}
 	async function accept() {
 		await attempt(async () => {
-			await session.send('POST', '/volunteer/use-link', { secret });
-			await leave();
+			const answer = await session.send<{ waits_for_hr: boolean }>('POST', '/volunteer/use-link', { secret });
+			if (!answer.waits_for_hr) return leave();
+			forgetSecret();
+			isForHr = true;
 		});
 	}
 	async function leave() {
@@ -108,11 +115,16 @@
 			<a class="button" href={VOLUNTEER_PATH}>Ir para Voluntários</a>
 		</div>
 		{#if !problem.mayRetry}<p class="note">Lá você pode pedir um link novo, em "Já fui voluntário".</p>{/if}
+	{:else if isForHr}
+		<h1>Obrigado, ficou anotado</h1>
+		<p>Você tem dois cadastros. O RH de voluntários vai conferir e juntar os dois. Até lá, continue usando este.</p>
+		<p class="actions"><a class="button primary" href={VOLUNTEER_PATH}>Ir para Voluntários</a></p>
 	{:else if link !== null}
 		<h1>{link.event_name === null ? 'Este link' : 'Este convite'} foi enviado para {link.first_name}</h1>
 		{#if link.event_name !== null}<p>É um convite para ser voluntário em: {link.event_name}.</p>{/if}
 		<p>
-			Você está usando a conta do fórum <strong>{session.user?.username}</strong>. Se continuar, esta conta fica ligada ao cadastro de {link.first_name}.
+			Você está usando a conta do fórum <strong>{session.user?.username}</strong>.
+			{#if link.has_record}Ela já tem um cadastro. Se o de {link.first_name} também é seu, continue: os dois viram um só.{:else}Se continuar, esta conta fica ligada ao cadastro de {link.first_name}.{/if}
 		</p>
 		<div class="actions">
 			<button type="button" class="button primary" disabled={isBusy} onclick={accept}>Sou eu, continuar</button>
