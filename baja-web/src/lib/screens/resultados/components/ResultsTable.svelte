@@ -41,7 +41,8 @@
 		sortChoice,
 		onSort,
 		teamAddressFor,
-		highlightedCarNumber = null
+		highlightedCarNumber = null,
+		scrolledBy = $bindable(0)
 	}: {
 		valueColumns: ValueColumn[];
 		/** Already in the order to draw them. */
@@ -56,6 +57,8 @@
 		teamAddressFor: (carNumber: number) => string;
 		/** A team whose row is marked, when the visitor arrives from that team's page. */
 		highlightedCarNumber?: number | null;
+		/** How far it was slid sideways, for whoever draws it anew (SidewaysScroller). */
+		scrolledBy?: number;
 	} = $props();
 
 	let tableBody = $state<HTMLElement>();
@@ -110,7 +113,7 @@
 
 <TableHints {scrollsSideways} />
 
-<SidewaysScroller scrolls={scrollsSideways} label="Tabela de resultados">
+<SidewaysScroller scrolls={scrollsSideways} label="Tabela de resultados" bind:scrolledBy>
 	<table style:width="{fitted.tableWidth}px">
 		<colgroup>
 			<col style:width="{POSITION_COLUMN_WIDTH}px" />
