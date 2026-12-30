@@ -26,6 +26,15 @@ class User extends BaseUser
     // {EVT}_FILA_{n}_{team} (Baja\Fila\Fila), which is not a role.
 
     /**
+     * Does this row belong to a forum account? One that does not gives nothing
+     * to anybody, whatever roles are written on it (docs/rbac.md).
+     */
+    public function isTied(): bool
+    {
+        return $this->getForumUserId() !== null;
+    }
+
+    /**
      * The table's unique index follows the column's collation, which ignores
      * accents, while UserQuery::findOneByUsername() does not. So a name can
      * be "not found" and still be refused by the index. This says so in

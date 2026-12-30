@@ -209,7 +209,7 @@ function makeReviewer(PDO $database, int $number, string $event): void
     }
     $database->prepare('DELETE user_role FROM user_role JOIN user USING (user_id) WHERE user.username = ?')->execute([$name]);
     $database->prepare('DELETE FROM user WHERE username = ?')->execute([$name]);
-    $database->prepare("INSERT INTO user (username, permissions) VALUES (?, '')")->execute([$name]);
+    $database->prepare("INSERT INTO user (username, permissions, forum_user_id) VALUES (?, '', ?)")->execute([$name, $id]);
     $database->prepare(
         "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
          SELECT u.user_id, r.role_id, 'prova', ?, NOW() FROM user u JOIN role r ON r.code = 'judge' WHERE u.username = ?"

@@ -68,7 +68,7 @@ if (!$isAppApi && ($isApiVhost || strpos($requestPath, '/api/') === 0)) {
 
 if (!getenv('SKIP_AUTH')) {
     require_once(__DIR__ . "/phpbb_login.php");
-    $_DEV_MODE = $user->data["username"] == "Tiago" || $user->data["username"] == "jbresolin";
+    $_DEV_MODE = \Baja\Session::isDeveloper();
 
     // The cookie that lets a judge skip the results cache (docs/results-caching.md):
     // set for users with judge permissions, cleared for everybody else. Every

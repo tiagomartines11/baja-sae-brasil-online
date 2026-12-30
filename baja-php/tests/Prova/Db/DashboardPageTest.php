@@ -218,7 +218,7 @@ final class DashboardPageTest extends TestCase
             [self::EVENT, self::PROVA, json_encode(['TEMPO' => 4.512, 'CONE' => 'SIM'])]
         );
         // As Propel stores a permission list.
-        self::execute("INSERT INTO user (username, permissions) VALUES (?, '| index | 02NE_DSH |')", [self::JUDGE]);
+        self::execute("INSERT INTO user (username, permissions, forum_user_id) VALUES (?, '| index | 02NE_DSH |', 799001)", [self::JUDGE]);
         // The page reads grants, not the list above, since the RBAC switch-over
         // (BAJAAPP-76): give the judge what the migration makes of 02NE_DSH,
         // the judge role on that prova, with no end.

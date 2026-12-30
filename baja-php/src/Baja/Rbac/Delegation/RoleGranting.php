@@ -124,9 +124,7 @@ final class RoleGranting
             if ($role === null) {
                 throw new GrantRefused(GrantRefused::UNKNOWN_ROLE, "There is no role '$roleCode'.");
             }
-            if (!$this->userExists($userId)) {
-                throw new GrantRefused(GrantRefused::UNKNOWN_USER, "There is no user $userId.");
-            }
+            $this->assertCanReceive($userId);
             $grantId = $this->inTransaction(function () use ($granterId, $userId, $role, $node, $validUntil): int {
                 // Checked here, on the granter's grants as the database has
                 // them now (see the class comment), and written in the same
@@ -186,9 +184,7 @@ final class RoleGranting
             if ($role === null) {
                 throw new GrantRefused(GrantRefused::UNKNOWN_ROLE, "There is no role '$roleCode'.");
             }
-            if (!$this->userExists($userId)) {
-                throw new GrantRefused(GrantRefused::UNKNOWN_USER, "There is no user $userId.");
-            }
+            $this->assertCanReceive($userId);
         } catch (GrantRefused $refused) {
             $this->logRefusal('grant', $granterId, $refused, $context);
             throw $refused;
@@ -299,9 +295,7 @@ final class RoleGranting
             if ($role === null) {
                 throw new GrantRefused(GrantRefused::UNKNOWN_ROLE, "There is no role '$roleCode'.");
             }
-            if (!$this->userExists($userId)) {
-                throw new GrantRefused(GrantRefused::UNKNOWN_USER, "There is no user $userId.");
-            }
+            $this->assertCanReceive($userId);
             $grantId = $this->inTransaction(function () use ($authority, $granterId, $userId, $role, $node): int {
                 // As in grant(): checked on fresh, locked grants, then written.
                 $this->authorizer->reloadUserLocked($granterId);
@@ -651,11 +645,18 @@ final class RoleGranting
         return $grantId;
     }
 
-    private function userExists(int $userId): bool
+    /** A row of no forum account may not get a role: nobody could use it, until the day somebody is tied to it. */
+    private function assertCanReceive(int $userId): void
     {
-        $statement = $this->con->prepare('SELECT user_id FROM user WHERE user_id = ?');
+        $statement = $this->con->prepare('SELECT forum_user_id FROM user WHERE user_id = ?');
         $statement->execute([$userId]);
-        return $statement->fetchAll(PDO::FETCH_COLUMN) !== [];
+        $accounts = $statement->fetchAll(PDO::FETCH_COLUMN);
+        if ($accounts === []) {
+            throw new GrantRefused(GrantRefused::UNKNOWN_USER, "There is no user $userId.");
+        }
+        if ($accounts[0] === null) {
+            throw new GrantRefused(GrantRefused::NO_FORUM_ACCOUNT, "User $userId is not tied to a forum account.");
+        }
     }
 
     /**

@@ -289,6 +289,7 @@ function test_certificados_user_id(): int
     }
     $user->setPermissions(['index', 'certificados']);
     $user->save();
+    $user->setForumUserId(800000 + (int) $user->getUserId())->save(); // a made-up forum account
 
     // The pages read grants since the RBAC switch-over (BAJAAPP-76): give
     // the user what the migration makes of `certificados`

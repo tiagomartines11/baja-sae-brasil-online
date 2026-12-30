@@ -63,7 +63,7 @@ class UserTableMap extends TableMap
     /**
      * The total number of columns
      */
-    public const NUM_COLUMNS = 4;
+    public const NUM_COLUMNS = 5;
 
     /**
      * The number of lazy-loaded columns
@@ -73,7 +73,7 @@ class UserTableMap extends TableMap
     /**
      * The number of columns to hydrate (NUM_COLUMNS - NUM_LAZY_LOAD_COLUMNS)
      */
-    public const NUM_HYDRATE_COLUMNS = 4;
+    public const NUM_HYDRATE_COLUMNS = 5;
 
     /**
      * the column name for the user_id field
@@ -96,6 +96,11 @@ class UserTableMap extends TableMap
     public const COL_LAST_LOGIN = 'user.last_login';
 
     /**
+     * the column name for the forum_user_id field
+     */
+    public const COL_FORUM_USER_ID = 'user.forum_user_id';
+
+    /**
      * The default string format for model objects of the related table
      */
     public const DEFAULT_STRING_FORMAT = 'YAML';
@@ -109,11 +114,11 @@ class UserTableMap extends TableMap
      * @var array<string, mixed>
      */
     protected static $fieldNames = [
-        self::TYPE_PHPNAME       => ['UserId', 'Username', 'Permissions', 'LastLogin', ],
-        self::TYPE_CAMELNAME     => ['userId', 'username', 'permissions', 'lastLogin', ],
-        self::TYPE_COLNAME       => [UserTableMap::COL_USER_ID, UserTableMap::COL_USERNAME, UserTableMap::COL_PERMISSIONS, UserTableMap::COL_LAST_LOGIN, ],
-        self::TYPE_FIELDNAME     => ['user_id', 'username', 'permissions', 'last_login', ],
-        self::TYPE_NUM           => [0, 1, 2, 3, ]
+        self::TYPE_PHPNAME       => ['UserId', 'Username', 'Permissions', 'LastLogin', 'ForumUserId', ],
+        self::TYPE_CAMELNAME     => ['userId', 'username', 'permissions', 'lastLogin', 'forumUserId', ],
+        self::TYPE_COLNAME       => [UserTableMap::COL_USER_ID, UserTableMap::COL_USERNAME, UserTableMap::COL_PERMISSIONS, UserTableMap::COL_LAST_LOGIN, UserTableMap::COL_FORUM_USER_ID, ],
+        self::TYPE_FIELDNAME     => ['user_id', 'username', 'permissions', 'last_login', 'forum_user_id', ],
+        self::TYPE_NUM           => [0, 1, 2, 3, 4, ]
     ];
 
     /**
@@ -125,11 +130,11 @@ class UserTableMap extends TableMap
      * @var array<string, mixed>
      */
     protected static $fieldKeys = [
-        self::TYPE_PHPNAME       => ['UserId' => 0, 'Username' => 1, 'Permissions' => 2, 'LastLogin' => 3, ],
-        self::TYPE_CAMELNAME     => ['userId' => 0, 'username' => 1, 'permissions' => 2, 'lastLogin' => 3, ],
-        self::TYPE_COLNAME       => [UserTableMap::COL_USER_ID => 0, UserTableMap::COL_USERNAME => 1, UserTableMap::COL_PERMISSIONS => 2, UserTableMap::COL_LAST_LOGIN => 3, ],
-        self::TYPE_FIELDNAME     => ['user_id' => 0, 'username' => 1, 'permissions' => 2, 'last_login' => 3, ],
-        self::TYPE_NUM           => [0, 1, 2, 3, ]
+        self::TYPE_PHPNAME       => ['UserId' => 0, 'Username' => 1, 'Permissions' => 2, 'LastLogin' => 3, 'ForumUserId' => 4, ],
+        self::TYPE_CAMELNAME     => ['userId' => 0, 'username' => 1, 'permissions' => 2, 'lastLogin' => 3, 'forumUserId' => 4, ],
+        self::TYPE_COLNAME       => [UserTableMap::COL_USER_ID => 0, UserTableMap::COL_USERNAME => 1, UserTableMap::COL_PERMISSIONS => 2, UserTableMap::COL_LAST_LOGIN => 3, UserTableMap::COL_FORUM_USER_ID => 4, ],
+        self::TYPE_FIELDNAME     => ['user_id' => 0, 'username' => 1, 'permissions' => 2, 'last_login' => 3, 'forum_user_id' => 4, ],
+        self::TYPE_NUM           => [0, 1, 2, 3, 4, ]
     ];
 
     /**
@@ -166,6 +171,14 @@ class UserTableMap extends TableMap
         'COL_LAST_LOGIN' => 'LAST_LOGIN',
         'last_login' => 'LAST_LOGIN',
         'user.last_login' => 'LAST_LOGIN',
+        'ForumUserId' => 'FORUM_USER_ID',
+        'User.ForumUserId' => 'FORUM_USER_ID',
+        'forumUserId' => 'FORUM_USER_ID',
+        'user.forumUserId' => 'FORUM_USER_ID',
+        'UserTableMap::COL_FORUM_USER_ID' => 'FORUM_USER_ID',
+        'COL_FORUM_USER_ID' => 'FORUM_USER_ID',
+        'forum_user_id' => 'FORUM_USER_ID',
+        'user.forum_user_id' => 'FORUM_USER_ID',
     ];
 
     /**
@@ -189,6 +202,7 @@ class UserTableMap extends TableMap
         $this->addColumn('username', 'Username', 'VARCHAR', false, 45, null);
         $this->addColumn('permissions', 'Permissions', 'ARRAY', false, null, null);
         $this->addColumn('last_login', 'LastLogin', 'TIMESTAMP', false, null, null);
+        $this->addColumn('forum_user_id', 'ForumUserId', 'INTEGER', false, null, null);
     }
 
     /**
@@ -394,11 +408,13 @@ class UserTableMap extends TableMap
             $criteria->addSelectColumn(UserTableMap::COL_USERNAME);
             $criteria->addSelectColumn(UserTableMap::COL_PERMISSIONS);
             $criteria->addSelectColumn(UserTableMap::COL_LAST_LOGIN);
+            $criteria->addSelectColumn(UserTableMap::COL_FORUM_USER_ID);
         } else {
             $criteria->addSelectColumn($alias . '.user_id');
             $criteria->addSelectColumn($alias . '.username');
             $criteria->addSelectColumn($alias . '.permissions');
             $criteria->addSelectColumn($alias . '.last_login');
+            $criteria->addSelectColumn($alias . '.forum_user_id');
         }
     }
 
@@ -421,11 +437,13 @@ class UserTableMap extends TableMap
             $criteria->removeSelectColumn(UserTableMap::COL_USERNAME);
             $criteria->removeSelectColumn(UserTableMap::COL_PERMISSIONS);
             $criteria->removeSelectColumn(UserTableMap::COL_LAST_LOGIN);
+            $criteria->removeSelectColumn(UserTableMap::COL_FORUM_USER_ID);
         } else {
             $criteria->removeSelectColumn($alias . '.user_id');
             $criteria->removeSelectColumn($alias . '.username');
             $criteria->removeSelectColumn($alias . '.permissions');
             $criteria->removeSelectColumn($alias . '.last_login');
+            $criteria->removeSelectColumn($alias . '.forum_user_id');
         }
     }
 

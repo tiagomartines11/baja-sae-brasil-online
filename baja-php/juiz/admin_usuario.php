@@ -2,6 +2,7 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Auth\UserAccounts;
 use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Access\ContagemRoles;
 use Baja\Fila\Fila;
@@ -290,6 +291,8 @@ $grants = array_values(array_filter(
     fn($g) => GrantableNodes::covers($granter, $g)
 ));
 $dados = $dadosPeloUsuario();
+// After a change of name on the forum: ours stays, for the logs' sake (docs/rbac.md).
+$nomeNoForum = UserAccounts::forRequest()->changedNames([$user])[$user->getUserId()] ?? null;
 $nomes = [];
 $nomeDe = function (?int $userId) use (&$nomes): string {
     if ($userId === null) return 'migração';
@@ -365,6 +368,9 @@ Template::printHeader("Papéis de Usuário", false, false);
                 <th colspan="6" style="vertical-align: middle;" class="sorter-false">
                     <span style="float:left"><a href="admin_usuarios.php" style="color: white; font-size: 12px;">&nbsp;Voltar</a></span>
                     <span style="font-size: 28px;"><?= $h($user->getUsername()) ?></span>
+<?php if ($nomeNoForum !== null) { ?>
+                    <div id="nome-no-forum" style="font-weight: normal;">no fórum: <?= $h($nomeNoForum) ?></div>
+<?php } ?>
                 </th>
             </tr>
             <tr>
@@ -377,6 +383,10 @@ Template::printHeader("Papéis de Usuário", false, false);
             </tr>
             </thead>
             <tbody>
+<?php if (!$user->isTied()) { ?>
+            <tr><td colspan="6" id="sem-conta" class="aviso">Este usuário não está ligado a uma conta do fórum: nenhum papel dele vale, e não dá para dar outro.
+                Quem cuida do servidor confere de quem é a conta e liga (scripts/vincular-contas.php).</td></tr>
+<?php } ?>
 <?php if ($erroRemover !== null) { ?>
             <tr><td colspan="6" id="erro" style="color: red; font-weight: bold;"><?= $h($erroRemover) ?></td></tr>
 <?php } elseif ($aviso === 'removido') { ?>

@@ -290,7 +290,7 @@ final class RepeatedGroupsEntryPageTest extends TestCase
             [self::EVENT, self::PROVA, self::TEAM, json_encode(['PRESENTE' => 'SIM', 'T_1' => 4.512])]
         );
         // As Propel stores a permission list.
-        self::execute("INSERT INTO user (username, permissions) VALUES (?, '| index | 03SE_TRG |')", [self::JUDGE]);
+        self::execute("INSERT INTO user (username, permissions, forum_user_id) VALUES (?, '| index | 03SE_TRG |', 799002)", [self::JUDGE]);
         // The page reads grants, not the list above, since the RBAC switch-over
         // (BAJAAPP-76): give the judge what the migration makes of 03SE_TRG,
         // the judge role on that prova, with no end.

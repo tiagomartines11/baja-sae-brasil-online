@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace Baja\Tests\Contagem\Db;
 
+use Baja\Auth\UserAccounts;
 use Baja\Contagem\Access\ContagemAccess;
 use Baja\Contagem\Access\CounterLinks;
 use Baja\Model\UserQuery;
+use Baja\Tests\Support\FakeForum;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
@@ -58,10 +60,8 @@ final class CounterLinksTest extends DbTestCase
 
         // Stand-in for the forum: these two people have a forum account,
         // nobody else does.
-        CounterLinks::setForumLookup(function (string $username): ?array {
-            $knownInForum = ['zzt_ana', 'zzt_bruno'];
-            return in_array(strtolower($username), $knownInForum, true) ? ['username' => $username] : null;
-        });
+        $this->forum = new FakeForum(['zzt_ana' => 700001, 'zzt_bruno' => 700002]);
+        UserAccounts::useForum($this->forum);
     }
 
     /**
@@ -152,6 +152,25 @@ final class CounterLinksTest extends DbTestCase
         $this->assertNotNull($refusalMessage, 'the link must be refused');
         $this->assertStringContainsString('não existe no fórum', $refusalMessage);
         $this->assertNull(UserQuery::create()->findOneByUsername('zzt_anna'));
+        $this->assertSame([], $this->usernamesLinkedTo(0));
+    }
+
+    /**
+     * SITUATION: the forum's database is not answering when the controller
+     * adds Ana.
+     * EXPECTED: a message to try again, and nobody is created: without the
+     * forum there is no telling whose the name is.
+     */
+    public function testNobodyIsCreatedWhileTheForumDoesNotAnswer(): void
+    {
+        $this->forum->answers = false;
+        try {
+            CounterLinks::link($this->fontes[0], 'zzt_ana', self::CONTROLLER);
+            $this->fail('the link must be refused');
+        } catch (\InvalidArgumentException $refusal) {
+            $this->assertStringContainsString('Não consegui consultar o fórum', $refusal->getMessage());
+        }
+        $this->assertNull(UserQuery::create()->findOneByUsername('zzt_ana'));
         $this->assertSame([], $this->usernamesLinkedTo(0));
     }
 

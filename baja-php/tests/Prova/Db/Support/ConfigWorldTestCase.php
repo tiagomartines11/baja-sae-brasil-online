@@ -47,7 +47,7 @@ abstract class ConfigWorldTestCase extends JudgeWorldTestCase
         $world = $this->world;
         $this->admin = $world->judge . '_adm';
         $this->removeAdmin();
-        $world->execute("INSERT INTO user (username, permissions) VALUES (?, '')", [$this->admin]);
+        $world->execute("INSERT INTO user (username, permissions, forum_user_id) VALUES (?, '', 799003)", [$this->admin]);
         $world->execute(
             "INSERT INTO user_role (user_id, role_id, scope_type, scope_id, granted_at)
              SELECT u.user_id, r.role_id, 'evento', ?, NOW() FROM user u JOIN role r ON r.code = 'event_manager' WHERE u.username = ?",

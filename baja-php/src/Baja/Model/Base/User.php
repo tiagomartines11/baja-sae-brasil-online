@@ -113,6 +113,13 @@ abstract class User implements ActiveRecordInterface
     protected $last_login;
 
     /**
+     * The value for the forum_user_id field.
+     *
+     * @var        int|null
+     */
+    protected $forum_user_id;
+
+    /**
      * @var        ObjectCollection|ChildParticipante[] Collection to store aggregation of ChildParticipante objects.
      * @phpstan-var ObjectCollection&\Traversable<ChildParticipante> Collection to store aggregation of ChildParticipante objects.
      */
@@ -488,6 +495,16 @@ abstract class User implements ActiveRecordInterface
     }
 
     /**
+     * Get the [forum_user_id] column value.
+     *
+     * @return int|null
+     */
+    public function getForumUserId()
+    {
+        return $this->forum_user_id;
+    }
+
+    /**
      * Set the value of [user_id] column.
      *
      * @param int $v New value
@@ -599,6 +616,26 @@ abstract class User implements ActiveRecordInterface
     }
 
     /**
+     * Set the value of [forum_user_id] column.
+     *
+     * @param int|null $v New value
+     * @return $this The current object (for fluent API support)
+     */
+    public function setForumUserId($v)
+    {
+        if ($v !== null) {
+            $v = (int) $v;
+        }
+
+        if ($this->forum_user_id !== $v) {
+            $this->forum_user_id = $v;
+            $this->modifiedColumns[UserTableMap::COL_FORUM_USER_ID] = true;
+        }
+
+        return $this;
+    }
+
+    /**
      * Indicates whether the columns in this object are only set to default values.
      *
      * This method can be used in conjunction with isModified() to indicate whether an object is both
@@ -650,6 +687,9 @@ abstract class User implements ActiveRecordInterface
             }
             $this->last_login = (null !== $col) ? PropelDateTime::newInstance($col, null, 'DateTime') : null;
 
+            $col = $row[TableMap::TYPE_NUM == $indexType ? 4 + $startcol : UserTableMap::translateFieldName('ForumUserId', TableMap::TYPE_PHPNAME, $indexType)];
+            $this->forum_user_id = (null !== $col) ? (int) $col : null;
+
             $this->resetModified();
             $this->setNew(false);
 
@@ -657,7 +697,7 @@ abstract class User implements ActiveRecordInterface
                 $this->ensureConsistency();
             }
 
-            return $startcol + 4; // 4 = UserTableMap::NUM_HYDRATE_COLUMNS.
+            return $startcol + 5; // 5 = UserTableMap::NUM_HYDRATE_COLUMNS.
 
         } catch (Exception $e) {
             throw new PropelException(sprintf('Error populating %s object', '\\Baja\\Model\\User'), 0, $e);
@@ -971,6 +1011,9 @@ abstract class User implements ActiveRecordInterface
         if ($this->isColumnModified(UserTableMap::COL_LAST_LOGIN)) {
             $modifiedColumns[':p' . $index++]  = 'last_login';
         }
+        if ($this->isColumnModified(UserTableMap::COL_FORUM_USER_ID)) {
+            $modifiedColumns[':p' . $index++]  = 'forum_user_id';
+        }
 
         $sql = sprintf(
             'INSERT INTO user (%s) VALUES (%s)',
@@ -996,6 +1039,10 @@ abstract class User implements ActiveRecordInterface
                         break;
                     case 'last_login':
                         $stmt->bindValue($identifier, $this->last_login ? $this->last_login->format("Y-m-d H:i:s.u") : null, PDO::PARAM_STR);
+
+                        break;
+                    case 'forum_user_id':
+                        $stmt->bindValue($identifier, $this->forum_user_id, PDO::PARAM_INT);
 
                         break;
                 }
@@ -1072,6 +1119,9 @@ abstract class User implements ActiveRecordInterface
             case 3:
                 return $this->getLastLogin();
 
+            case 4:
+                return $this->getForumUserId();
+
             default:
                 return null;
         } // switch()
@@ -1104,6 +1154,7 @@ abstract class User implements ActiveRecordInterface
             $keys[1] => $this->getUsername(),
             $keys[2] => $this->getPermissions(),
             $keys[3] => $this->getLastLogin(),
+            $keys[4] => $this->getForumUserId(),
         ];
         if ($result[$keys[3]] instanceof \DateTimeInterface) {
             $result[$keys[3]] = $result[$keys[3]]->format('Y-m-d H:i:s.u');
@@ -1242,6 +1293,9 @@ abstract class User implements ActiveRecordInterface
             case 3:
                 $this->setLastLogin($value);
                 break;
+            case 4:
+                $this->setForumUserId($value);
+                break;
         } // switch()
 
         return $this;
@@ -1279,6 +1333,9 @@ abstract class User implements ActiveRecordInterface
         }
         if (array_key_exists($keys[3], $arr)) {
             $this->setLastLogin($arr[$keys[3]]);
+        }
+        if (array_key_exists($keys[4], $arr)) {
+            $this->setForumUserId($arr[$keys[4]]);
         }
 
         return $this;
@@ -1334,6 +1391,9 @@ abstract class User implements ActiveRecordInterface
         }
         if ($this->isColumnModified(UserTableMap::COL_LAST_LOGIN)) {
             $criteria->add(UserTableMap::COL_LAST_LOGIN, $this->last_login);
+        }
+        if ($this->isColumnModified(UserTableMap::COL_FORUM_USER_ID)) {
+            $criteria->add(UserTableMap::COL_FORUM_USER_ID, $this->forum_user_id);
         }
 
         return $criteria;
@@ -1426,6 +1486,7 @@ abstract class User implements ActiveRecordInterface
         $copyObj->setUsername($this->getUsername());
         $copyObj->setPermissions($this->getPermissions());
         $copyObj->setLastLogin($this->getLastLogin());
+        $copyObj->setForumUserId($this->getForumUserId());
 
         if ($deepCopy) {
             // important: temporarily setNew(false) because this affects the behavior of
@@ -2812,6 +2873,7 @@ abstract class User implements ActiveRecordInterface
         $this->permissions = null;
         $this->permissions_unserialized = null;
         $this->last_login = null;
+        $this->forum_user_id = null;
         $this->alreadyInSave = false;
         $this->clearAllReferences();
         $this->resetModified();

@@ -270,11 +270,8 @@ final class Contas
     /** @param int|null $avisarEm where to tell the person. Null for somebody new, who has just done it themselves */
     private function ligar(int $pessoaId, ContaForum $conta, string $meio, string $programaId, ?int $avisarEm, ?string $motivo = null, ?int $autorId = null): void
     {
-        // The judge-area login of the same username, only if there is one and it is nobody else's.
-        // Compared again in PHP: for MySQL, "jose" and "josé" are the same username.
-        $logins = $this->banco->linhas('SELECT user_id, username FROM user WHERE username = ? AND user_id NOT IN (SELECT user_id FROM pessoa WHERE user_id IS NOT NULL)', [$conta->usuario]);
-        $logins = array_filter($logins, static fn(array $l) => mb_strtolower((string) $l['username']) === mb_strtolower($conta->usuario));
-        $login = array_values($logins)[0]['user_id'] ?? null;
+        // The judge-area login of this same account, by its number, only if there is one and it is nobody else's.
+        $login = $this->banco->valor('SELECT user_id FROM user WHERE forum_user_id = ? AND user_id NOT IN (SELECT user_id FROM pessoa WHERE user_id IS NOT NULL)', [$conta->id]);
         $this->banco->executar('UPDATE pessoa SET forum_user_id = ?, user_id = COALESCE(user_id, ?), atualizado_em = ? WHERE pessoa_id = ?', [$conta->id, $login, $this->agora(), $pessoaId]);
         $mudanca = $this->anotar($pessoaId, 'conectada', $meio, $conta->id, $motivo, $autorId);
         $this->links->cancelarTodos($this->pessoas->registros($pessoaId));
