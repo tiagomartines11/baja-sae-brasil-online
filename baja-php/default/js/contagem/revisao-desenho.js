@@ -2,20 +2,24 @@
 // redrawing after each answer from the server, and hands each part to the
 // module that draws it.
 
-import { desenharAvisoDosResultados, desenharBarra, desenharFila } from './revisao-barra.js';
-import { chaveAoVivo, chaveDoDetalhe as chaveDoPainel } from './revisao-conexao.js';
+import {
+  avisosDosResultados, desenharAvisoDosResultados, desenharBarra, desenharFila, desenharFilaParada, desenharLinhaParada,
+} from './revisao-barra.js';
+import { avisoDeConexao, chaveAoVivo, chaveDoDetalhe as chaveDoPainel } from './revisao-conexao.js';
 import { podeDecidirSobreAlerta } from './revisao-decisoes.js';
-import { desenharDetalheDeAlerta, desenharDetalheDeCarro, desenharDetalheDeEntrada } from './revisao-detalhe.js';
+import { desenharDetalheDeAlerta, desenharDetalheDeCarro, desenharDetalheDeEntrada, textoDoRodape } from './revisao-detalhe.js';
 import { el, estaDigitandoEm, substituir } from './revisao-dom.js';
 import { avisoDeDiferencas, avisoDeReconciliacao } from './revisao-frases.js';
 import { encontrarAlerta } from './revisao-fila.js';
 import { chaveDoHistorico as chaveDasLinhasDoHistorico } from './revisao-historico.js';
 import { criarLegenda } from './revisao-legenda.js';
+import { acompanharFila, conteudoDoDetalhe, detalheMudou, fraseDaFila } from './revisao-parada.js';
 import { encontrarEntrada } from './revisao-raias-logica.js';
 import { desenharFontes, desenharHistorico, desenharTabelaDeCarros } from './revisao-tabela.js';
 import {
-  agoraServidorMs, armazenamentoLocal, escolherOrdemDosCarros, horarioOficialMs, pagina, semConexao, tela,
+  agoraServidorMs, armazenamentoLocal, ehCelular, escolherOrdemDosCarros, horarioOficialMs, pagina, semConexao, tela,
 } from './revisao-tela.js';
+import { desenharRecado, desenharTira, escolherRecado, recadoDeDiferencas, resumoDaTira } from './revisao-tira.js';
 
 export const alertaSelecionado = () => (tela.selecao?.tipo === 'alerta' ? encontrarAlerta(tela.estado, tela.selecao.id) : null);
 
@@ -54,7 +58,9 @@ export function atualizarListaDeCarros() {
 //   escolherAlerta(id), escolherCarro(numero, momento)
 //   abrirDoHistorico(alvo)     a line of the history: its flag, or its car at its moment
 //   desenharLinha()            the timeline at the top (revisao-linha.js)
-// Returns {desenharTudo, desenharDetalhe}.
+//   abrirSituacao()            phone: what the strip and the notice leave out
+// Returns {desenharTudo, desenharDetalhe, desenharTopo, soltarListas,
+// recomecar, dedo}.
 export function criarDesenho(ganchos) {
   // The poll calls desenharTudo() every two seconds. Redrawing parts that did
   // not change would reset scroll positions and could swallow a click that
@@ -95,6 +101,56 @@ export function criarDesenho(ganchos) {
   }
 
   const desenhado = { listas: null, fontes: null, historico: null, detalhe: null };
+
+  // Phone only: what keeps its place until the reviewer asks for the new
+  // version (see revisao-parada.js). Null: nothing is held, the next
+  // drawing shows what there is now.
+  const parado = {
+    fila: null,       // the queue on screen (acompanharFila)
+    carros: null,     // the car numbers of the table, top to bottom
+    historico: null,  // the state the history was drawn from
+    detalhe: null,    // {escolha, conteudo} the detail panel was drawn from
+  };
+
+  // A tab was opened: nothing on it is under a finger yet, so it shows what
+  // there is now.
+  function soltarListas() {
+    parado.fila = null;
+    parado.carros = null;
+    parado.historico = null;
+    desenhado.listas = null;
+    desenhado.historico = null;
+  }
+
+  // Everything is drawn again: the window went from the phone's page to the
+  // computer's, or back.
+  function recomecar() {
+    soltarListas();
+    parado.detalhe = null;
+    tela.detalheParado = false;
+    desenhado.fontes = null;
+    desenhado.detalhe = null;
+    substituir(pagina.celular.barraDecisao);
+    desenharTudo();
+  }
+
+  // While the finger is down nothing is drawn: a button replaced between the
+  // touch and the release loses the tap. A release that never comes (the
+  // browser took the gesture over) must not stop the screen, hence the limit.
+  const LIMITE_DO_TOQUE_MS = 1500;
+  let toqueDesde = null;
+  let desenhoPendente = false;
+  const dedo = {
+    tocou() { toqueDesde = performance.now(); },
+    soltou() {
+      toqueDesde = null;
+      if (desenhoPendente) {
+        desenhoPendente = false;
+        desenharTudo();
+      }
+    },
+  };
+  const dedoNaTela = () => toqueDesde !== null && performance.now() - toqueDesde < LIMITE_DO_TOQUE_MS;
   // Keeps its own key: redrawn only when the prova gets a "??", a sensor or an observer.
   const desenharLegenda = criarLegenda(pagina.legenda, armazenamentoLocal());
 
@@ -114,8 +170,13 @@ export function criarDesenho(ganchos) {
       motivo: tela.motivo,
       ocupado: tela.ocupado || semConexao(),
       acoes: ganchos.acoesDoDetalhe,
+      barraDecisao: ehCelular() ? pagina.celular.barraDecisao : null,
     };
     const alerta = alertaSelecionado();
+    if (!alerta || alerta.auto_resolvido) {
+      // Only an open flag has decision buttons.
+      substituir(pagina.celular.barraDecisao);
+    }
     const carro = tela.selecao?.tipo === 'carro'
       ? (tela.estado.carros ?? []).find((linha) => linha.carro === tela.selecao.numero) ?? null
       : null;
@@ -128,22 +189,162 @@ export function criarDesenho(ganchos) {
       desenharDetalheDeCarro(pagina.detalhe, { ...contexto, carro });
     } else if (tela.selecao?.tipo === 'alerta') {
       // Somebody (or a late upload) made the flag go away while it was open.
+      // Remembered: this is drawn again as soon as the live timeline loads,
+      // and the reviewer must still find out what happened to their flag.
       tela.selecao = null;
       tela.janela = null;
-      substituir(pagina.detalhe, el('p', { class: 'vazio' }, 'Este alerta não existe mais: foi resolvido. Escolha outro na fila.'));
+      tela.entradaSelecionadaId = null;
+      tela.alertaSumiu = true;
+      desenharNadaAberto();
     } else if (encontrarEntrada(tela.janela, tela.entradaSelecionadaId)) {
       // A chip clicked on the live timeline, with nothing else open.
       desenharDetalheDeEntrada(pagina.detalhe, contexto);
     } else {
-      substituir(pagina.detalhe, el('p', { class: 'vazio' }, 'Escolha um alerta na fila, um carro na tabela ou um registro na linha do tempo.'));
+      desenharNadaAberto();
     }
     desenhado.detalhe = chaveDoDetalhe();
+    parado.detalhe = { escolha: escolhaAberta(), conteudo: conteudoAberto() };
+    tela.decidiu = false;
+    desenharRodape();
+  }
+
+  function desenharNadaAberto() {
+    substituir(pagina.detalhe, el('p', { class: 'vazio' }, tela.alertaSumiu
+      ? 'Este alerta não existe mais: foi resolvido. Escolha outro na fila.'
+      : 'Escolha um alerta na fila, um carro na tabela ou um registro na linha do tempo.'));
+  }
+
+  // What the reviewer opened, by their own taps.
+  const escolhaAberta = () => JSON.stringify([tela.selecao, tela.entradaSelecionadaId, tela.modoManual, tela.trocandoAtribuicao]);
+
+  function conteudoAberto() {
+    const carro = tela.selecao?.tipo === 'carro'
+      ? (tela.estado.carros ?? []).find((linha) => linha.carro === tela.selecao.numero) ?? null
+      : null;
+    const escolhida = tela.entradaSelecionadaId !== null;
+    return conteudoDoDetalhe({
+      alerta: alertaSelecionado(),
+      carro,
+      entrada: escolhida ? encontrarEntrada(tela.janela, tela.entradaSelecionadaId) : null,
+      entradaConhecida: !escolhida || tela.janela !== null,
+    });
+  }
+
+  // On a phone the open flag does not change by itself: other buttons could
+  // come under the finger. Its buttons go off, and the line above them
+  // offers the new version. What the reviewer did themselves is shown at
+  // once: something else opened, or their own decision (tela.decidiu).
+  function deveEsperar() {
+    return ehCelular() && !tela.decidiu && parado.detalhe !== null
+      && parado.detalhe.escolha === escolhaAberta() && detalheMudou(parado.detalhe.conteudo, conteudoAberto());
+  }
+
+  // Phone: the line above the decision buttons, and whether they may be used.
+  function desenharRodape() {
+    if (!ehCelular()) {
+      pagina.detalhe.inert = false;
+      return;
+    }
+    const alerta = alertaSelecionado();
+    // `inert`: neither a tap nor a key reaches what is inside.
+    pagina.detalhe.inert = tela.detalheParado;
+    pagina.celular.barraDecisao.inert = tela.detalheParado;
+    let linha = { texto: 'Escolha um alerta, um carro ou um registro.', botao: null };
+    if (tela.detalheParado) {
+      linha = { texto: tela.selecao?.tipo === 'alerta' && !alerta ? 'Este alerta já foi resolvido.' : 'Isto mudou: confira de novo.', botao: 'Atualizar' };
+    } else if (alerta) {
+      linha = { texto: textoDoRodape({ alerta, estado: tela.estado, janela: tela.janela, erroDaJanela: tela.erroDaJanela }), botao: null };
+    } else if (tela.selecao?.tipo === 'carro') {
+      linha = { texto: `Carro ${tela.selecao.numero}`, botao: null };
+    }
+    desenharLinhaParada(pagina.celular.rodapeLinha, linha, () => {
+      tela.detalheParado = false;
+      desenharDetalhe();
+      desenharTudo();
+    });
+  }
+
+  // Phone: the strip and the notice under it. Also called every second, and
+  // when a message is shown.
+  function desenharTopo() {
+    if (!ehCelular()) {
+      return;
+    }
+    const { estado } = tela;
+    if (estado) {
+      desenharTira(pagina.celular.tira, resumoDaTira(estado, agoraServidorMs(), horarioOficialMs()), {
+        simulacao: estado.simulacao, predefinicao: estado.predefinicao_de_teste,
+      });
+    }
+    desenharRecado(pagina.celular.recado, escolherRecado([
+      { texto: avisoDeConexao(tela.falhas, tela.sessaoExpirada), classe: 'erro' },
+      { texto: tela.mensagem?.texto, classe: tela.mensagem?.classe },
+      { texto: recadoDeDiferencas(estado?.diferencas_nao_corrigidas), classe: 'erro' },
+      ...avisosDosResultados(estado).map((texto) => ({ texto, classe: 'erro' })),
+      { texto: estado ? avisoDeReconciliacao(estado.correcoes_da_reconciliacao, agoraServidorMs()) : null, classe: 'erro' },
+    ]), ganchos.abrirSituacao);
+  }
+
+  // Phone: the queue, every flag in its place.
+  function desenharFilaNoLugar(selecionadoId) {
+    const fila = acompanharFila(parado.fila, tela.estado);
+    parado.fila = fila.mostrada;
+    desenharFilaParada(pagina.fila, tela.estado, fila, selecionadoId, ganchos.escolherAlerta);
+    desenharLinhaParada(pagina.celular.filaParada, fraseDaFila(fila), () => {
+      parado.fila = null;
+      desenhado.listas = null;
+      desenharTudo();
+    });
+  }
+
+  function desenharListas() {
+    const alertaId = tela.selecao?.tipo === 'alerta' ? tela.selecao.id : null;
+    if (ehCelular()) {
+      desenharFilaNoLugar(alertaId);
+    } else {
+      desenharFila(pagina.fila, tela.estado, alertaId, ganchos.escolherAlerta);
+    }
+    pagina.contagemAba.textContent = `(${(tela.estado.alertas_abertos ?? []).length})`;
+    const { numeros, mudaram } = desenharTabelaDeCarros(pagina.carros, tela.estado,
+      tela.selecao?.tipo === 'carro' ? tela.selecao.numero : null, ganchos.escolherCarro, tela.ordemDosCarros,
+      (coluna) => { escolherOrdemDosCarros(coluna); parado.carros = null; desenharTudo(); },
+      ehCelular() ? parado.carros : null);
+    parado.carros = numeros;
+    desenharLinhaParada(pagina.celular.carrosParados,
+      mudaram ? { texto: 'A ordem mudou', botao: 'Reordenar' } : { texto: 'A ordem está em dia.', botao: null },
+      () => { parado.carros = null; desenhado.listas = null; desenharTudo(); });
+  }
+
+  // The history. On a phone its newest lines wait for a tap: they come in at
+  // the top and would push an "Desfazer" from under the finger.
+  function desenharHistoricoSeMudou() {
+    if (!ehCelular() || tela.decidiu || parado.historico === null) {
+      parado.historico = tela.estado;
+    }
+    const chaveDasLinhas = chaveDasLinhasDoHistorico(parado.historico);
+    const chave = JSON.stringify([chaveDasLinhas, tela.filtrosDoHistorico, tela.ocupado, semConexao()]);
+    if (chave !== desenhado.historico) {
+      desenharHistorico(pagina.historico, parado.historico, tela.filtrosDoHistorico, tela.ocupado || semConexao(), {
+        desfazer: ganchos.acoes.desfazer, abrir: ganchos.abrirDoHistorico,
+      });
+      desenhado.historico = chave;
+    }
+    const haNovas = JSON.stringify(chaveDasLinhasDoHistorico(tela.estado)) !== JSON.stringify(chaveDasLinhas);
+    desenharLinhaParada(pagina.celular.historicoParado,
+      haNovas ? { texto: 'Há linhas novas', botao: 'Mostrar' } : { texto: 'O histórico está em dia.', botao: null },
+      () => { parado.historico = null; desenharTudo(); });
   }
 
   function desenharTudo() {
     if (!tela.estado) {
+      desenharTopo();
       return;
     }
+    if (dedoNaTela()) {
+      desenhoPendente = true;
+      return;
+    }
+    desenharTopo();
     // First: what the timeline loaded decides whether the flag's buttons are on.
     ganchos.desenharLinha();
     desenharLegenda(tela.estado);
@@ -169,23 +370,13 @@ export function criarDesenho(ganchos) {
 
     const chave = chaveDasListas();
     if (chave !== desenhado.listas) {
-      desenharFila(pagina.fila, tela.estado, tela.selecao?.tipo === 'alerta' ? tela.selecao.id : null, ganchos.escolherAlerta);
-      desenharTabelaDeCarros(pagina.carros, tela.estado, tela.selecao?.tipo === 'carro' ? tela.selecao.numero : null, ganchos.escolherCarro,
-        tela.ordemDosCarros, (coluna) => { escolherOrdemDosCarros(coluna); desenharTudo(); });
+      desenharListas();
       desenhado.listas = chave;
     }
     // The history has its own key, of what it shows only (see
     // chaveDoHistorico): changing a filter redraws it and nothing else, and
     // a recalculation that changed no decision leaves it alone.
-    const chaveDoHistorico = JSON.stringify([
-      chaveDasLinhasDoHistorico(tela.estado), tela.filtrosDoHistorico, tela.ocupado, semConexao(),
-    ]);
-    if (chaveDoHistorico !== desenhado.historico) {
-      desenharHistorico(pagina.historico, tela.estado, tela.filtrosDoHistorico, tela.ocupado || semConexao(), {
-        desfazer: ganchos.acoes.desfazer, abrir: ganchos.abrirDoHistorico,
-      });
-      desenhado.historico = chaveDoHistorico;
-    }
+    desenharHistoricoSeMudou();
     // The source blocks have their own key: redrawing a form somebody is
     // typing in would erase what they typed, so that redraw waits, and it
     // must then happen as soon as the cursor leaves, not at the next change.
@@ -195,10 +386,13 @@ export function criarDesenho(ganchos) {
       });
       desenhado.fontes = chave;
     }
-    if (!estaDigitandoEm(pagina.detalhe) && chaveDoDetalhe() !== desenhado.detalhe) {
+    tela.detalheParado = deveEsperar();
+    if (!tela.detalheParado && !estaDigitandoEm(pagina.detalhe) && chaveDoDetalhe() !== desenhado.detalhe) {
       desenharDetalhe();
     }
+    tela.decidiu = false;
+    desenharRodape();
   }
 
-  return { desenharTudo, desenharDetalhe };
+  return { desenharTudo, desenharDetalhe, desenharTopo, soltarListas, recomecar, dedo };
 }

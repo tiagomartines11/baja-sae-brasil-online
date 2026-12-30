@@ -118,9 +118,11 @@ case "${1:-}" in
         as_db_root php tests/Support/score-screens-world.php
         as_db_root php tests/Support/config-screens-world.php
         as_db_root php tests/Support/teams-screens-world.php
+        # Races under way, and the keys with which their test goes on with them.
+        lap_counting_tokens="$(as_db_root php tests/Support/lap-counting-world.php)"
         # 26BR's Almanaque, from its menu, as will be done once in production.
         as_db_root php scripts/importar-links-dos-menus.php --apply
-        compose run --rm browser npx playwright test "$@"
+        compose run --rm -e LAP_COUNTING_TOKENS="$lap_counting_tokens" -e REVIEW_SCREENSHOTS browser npx playwright test "$@"
         ;;
     php)
         shift

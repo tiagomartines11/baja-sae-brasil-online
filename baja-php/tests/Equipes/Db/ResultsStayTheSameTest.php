@@ -6,6 +6,7 @@ namespace Baja\Tests\Equipes\Db;
 use Baja\Api\Resultados\Endpoint;
 use Baja\Api\Resultados\EquipesEndpoint;
 use Baja\Api\Resultados\EventoEndpoint;
+use Baja\Api\Resultados\Response;
 use Baja\Api\Resultados\ResultadoEndpoint;
 use Baja\Api\Resultados\TorneioEndpoint;
 use Baja\Equipes\Import\CarList;
@@ -21,6 +22,9 @@ use Baja\Results\ResultsConfig;
  * database is asked before and after an import that links EVERY car, and they
  * must be equal to the letter. The names in the registry are made different
  * from the events' on purpose: if one of them ever got into a result, this fails.
+ *
+ * One field is there to change, and is left out of the comparison: which
+ * permanent team each car is of, in the list of teams (PublicTeamsTest).
  *
  * All in one transaction that is undone at the end, so nothing stays.
  */
@@ -71,6 +75,13 @@ final class ResultsStayTheSameTest extends EquipesDbTestCase
         return TopProgram::tree()->topOf($programs[$event]);
     }
 
+    private static function teamsWithoutTheLink(array $params): Response
+    {
+        $answer = EquipesEndpoint::handle($params);
+        $teams = array_map(static fn(array $team): array => array_diff_key($team, ['permanent_team_id' => 0]), $answer->body['teams']);
+        return new Response(['teams' => $teams] + $answer->body, $answer->cacheSeconds);
+    }
+
     /** @return array<string, string> what the public API answers, by address */
     private function results(): array
     {
@@ -85,7 +96,7 @@ final class ResultsStayTheSameTest extends EquipesDbTestCase
         };
         foreach (array_column($this->rows('SELECT DISTINCT evento_id FROM equipe ORDER BY 1'), 'evento_id') as $event) {
             $ask('evento', EventoEndpoint::handle(...), ['evt' => $event]);
-            $ask('equipes', EquipesEndpoint::handle(...), ['evt' => $event]);
+            $ask('equipes', self::teamsWithoutTheLink(...), ['evt' => $event]);
         }
         foreach (ResultadoQuery::create()->orderByEventoId()->orderByResultadoId()->find() as $result) {
             $isBracket = ResultsConfig::fromColunas($result->getColunas())->type == 'tournament';

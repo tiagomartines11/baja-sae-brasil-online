@@ -29,8 +29,9 @@
 	const eventId = $derived(screen.eventIdFor(browser ? page.url.searchParams.get('evt') : null));
 	const hasNoEvents = $derived(eventId === null && screen.eventList !== null);
 	const years = $derived(screen.eventList ? buildEventsMenu(screen.eventList, site.regionalStages) : null);
-	/** The site's other pages for who is at an event. "Evento" is this one. */
-	const pages = $derived(siteLinks(site.menuLinks, browser ? window.location : null).filter((link) => link.address !== '/evento'));
+	/** Menu links that are not for who is at an event: this page itself, and the teams of every year. */
+	const notDuringTheEvent = ['/evento', '/equipes'];
+	const pages = $derived(siteLinks(site.menuLinks, browser ? window.location : null).filter((link) => !notDuringTheEvent.includes(link.address)));
 
 	$effect(() => {
 		const cancel = new AbortController();

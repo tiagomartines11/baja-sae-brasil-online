@@ -270,7 +270,12 @@ function figuraDaEntrada(entrada) {
 
 // Said where the buttons are, since they wait for it: the timeline above
 // says the same, with its "Tentar de novo".
+// On a phone it is in the line above the buttons, whose space is reserved
+// (textoDoRodape).
 function esperaPelaLinha(contexto) {
+  if (contexto.barraDecisao) {
+    return null;
+  }
   if (contexto.erroDaJanela) {
     return el('p', { class: 'contagem-dica' }, 'A linha do tempo não carregou (veja acima): as decisões esperam por ela.');
   }
@@ -328,6 +333,15 @@ function partesDoAlertaIlegivel(contexto, alerta) {
   ];
 }
 
+// What the line above the decision buttons of a phone says: why they wait,
+// or which flag they are about.
+export function textoDoRodape({ alerta, estado, janela, erroDaJanela }) {
+  if (erroDaJanela) {
+    return 'A linha do tempo não carregou: as decisões esperam por ela.';
+  }
+  return janela ? `${tituloDoAlerta(alerta, estado)} · ${quandoDoAlerta(alerta, estado.corrida.largada_ms)}` : 'Carregando a linha do tempo…';
+}
+
 // The title of a flag: its kind and its cars; for a "??" the cars it may have been.
 function tituloDoAlerta(alerta, estado) {
   const ilegivel = nomeDoAlertaIlegivel(alerta, estado);
@@ -338,6 +352,8 @@ function tituloDoAlerta(alerta, estado) {
   return `${NOMES_DE_ALERTA[alerta.tipo] ?? alerta.tipo} · carro ${listaDeCarros(alerta.carros)}`;
 }
 
+// `contexto.barraDecisao`: on a phone, where the decision buttons go, always
+// at the bottom of the screen; null on a computer, where they are in the panel.
 export function desenharDetalheDeAlerta(container, contexto) {
   const { alerta, estado, acoes, ocupado } = contexto;
   const ilegivel = ['numero_ilegivel', 'numero_atribuido'].includes(alerta.tipo);
@@ -375,12 +391,41 @@ export function desenharDetalheDeAlerta(container, contexto) {
     type: 'button', class: tempo.voltas > 0 ? 'soma-volta usar-tempo' : 'usar-tempo', disabled: semDecisao, onclick: () => acoes.usarTempo(indice),
   }, `${[tempo.rotulo, efeitoDeUsarTempo(tempo)].filter(Boolean).join(' ')} `, el('kbd', {}, tempo.tecla)));
 
+  const decisoes = alerta.auto_resolvido ? null : el('div', { class: 'botoes botoes-decisao' },
+    // On a "??" the candidates above are the choices, the suggested
+    // one marked A; a second button saying the same would only confuse.
+    ilegivel ? null : el('button', {
+      type: 'button', class: aceitar?.pergunta ? 'primario soma-volta' : 'primario', disabled: semDecisao || !aceitar, onclick: acoes.aceitar,
+    }, `${aceitar?.rotulo ?? 'Aceitar sugestão'} `, el('kbd', {}, 'A')),
+    // No K on a repeat: "keep both" would count the car twice.
+    confirmar
+      ? el('button', {
+        type: 'button', class: confirmar.maisUmaPassagem ? 'soma-volta' : '', disabled: semDecisao, onclick: acoes.confirmarAlerta,
+      }, `${confirmar.rotulo} `, el('kbd', {}, 'K'))
+      : null,
+    alerta.tipo === 'repetida'
+      ? el('button', { type: 'button', disabled: semDecisao || !sugereAnular, onclick: () => acoes.eraOutroCarro(alerta.sugestao.passagem_id) },
+        'Era outro carro…')
+      : null,
+    tempos,
+    extras,
+    el('button', { type: 'button', disabled: semDecisao || semEntradas, onclick: acoes.anular },
+      `${ilegivel ? (sensor ? 'Anular a marca (não foi passagem)' : 'Anular (não passou carro)') : 'Anular registro'} `, el('kbd', {}, 'V')),
+    // On an entry of unknown time the form is opened by "Adicionar passagem…" above.
+    semHorario ? null : el('button', { type: 'button', class: contexto.modoManual ? 'ativo' : '', onclick: acoes.alternarManual },
+      'Editar manualmente'));
+  if (contexto.barraDecisao) {
+    substituir(contexto.barraDecisao, decisoes);
+  }
+  const quemOlha = olhando.length > 0 ? `${olhando.join(', ')} também está olhando este alerta.` : null;
+
   substituir(container,
     el('header', { class: 'detalhe-titulo' },
       el('h2', {}, tituloDoAlerta(alerta, estado)),
       el('span', { class: 'quando' }, quandoDoAlerta(alerta, estado.corrida.largada_ms)),
       el('button', { type: 'button', class: 'fechar', onclick: acoes.fechar }, 'Fechar')),
-    olhando.length > 0 ? el('p', { class: 'olhando' }, `${olhando.join(', ')} também está olhando este alerta.`) : null,
+    // On a phone its line is there even when empty: somebody opening the same flag moves nothing.
+    quemOlha !== null || contexto.barraDecisao ? el('p', { class: 'olhando' }, quemOlha) : null,
     // Said first and loud: a standings number may be wrong while this is open.
     duvida ? el('p', { class: 'contagem-em-duvida', role: 'alert' }, el('strong', {}, 'Contagem em dúvida: '), duvida) : null,
     el('p', { class: 'motivo' }, alerta.motivo),
@@ -392,29 +437,7 @@ export function desenharDetalheDeAlerta(container, contexto) {
       : null,
     alerta.auto_resolvido && alerta.tipo === 'numero_atribuido' ? null : alerta.auto_resolvido
       ? el('p', { class: 'vazio' }, 'Resolvido automaticamente. Use os registros abaixo se quiser mudar o resultado.')
-      : el('div', { class: 'botoes botoes-decisao' },
-        // On a "??" the candidates above are the choices, the suggested
-        // one marked A; a second button saying the same would only confuse.
-        ilegivel ? null : el('button', {
-          type: 'button', class: aceitar?.pergunta ? 'primario soma-volta' : 'primario', disabled: semDecisao || !aceitar, onclick: acoes.aceitar,
-        }, `${aceitar?.rotulo ?? 'Aceitar sugestão'} `, el('kbd', {}, 'A')),
-        // No K on a repeat: "keep both" would count the car twice.
-        confirmar
-          ? el('button', {
-            type: 'button', class: confirmar.maisUmaPassagem ? 'soma-volta' : '', disabled: semDecisao, onclick: acoes.confirmarAlerta,
-          }, `${confirmar.rotulo} `, el('kbd', {}, 'K'))
-          : null,
-        alerta.tipo === 'repetida'
-          ? el('button', { type: 'button', disabled: semDecisao || !sugereAnular, onclick: () => acoes.eraOutroCarro(alerta.sugestao.passagem_id) },
-            'Era outro carro…')
-          : null,
-        tempos,
-        extras,
-        el('button', { type: 'button', disabled: semDecisao || semEntradas, onclick: acoes.anular },
-          `${ilegivel ? (sensor ? 'Anular a marca (não foi passagem)' : 'Anular (não passou carro)') : 'Anular registro'} `, el('kbd', {}, 'V')),
-        // On an entry of unknown time the form is opened by "Adicionar passagem…" above.
-        semHorario ? null : el('button', { type: 'button', class: contexto.modoManual ? 'ativo' : '', onclick: acoes.alternarManual },
-          'Editar manualmente')),
+      : (contexto.barraDecisao ? null : decisoes),
     campoDeMotivo(contexto),
     esperaPelaLinha(contexto),
     el('p', { class: 'contagem-dica' }, alerta.tipo === 'numero_ilegivel'
@@ -447,7 +470,7 @@ export function desenharDetalheDeCarro(container, contexto) {
       el('h2', {}, `Carro ${carro.carro}${carro.equipe ? ` · ${carro.equipe}` : ''}`),
       el('span', { class: 'quando' }, carro.escola ?? ''),
       el('button', { type: 'button', class: 'fechar', onclick: acoes.fechar }, 'Fechar')),
-    el('p', { class: 'motivo' },
+    el('p', { class: 'motivo numeros-do-carro' },
       `${carro.voltas} voltas${passagemZero} · ${NOMES_DE_STATUS[carro.status] ?? carro.status}`,
       ' · ',
       el('span', { class: 'com-dica', title: AVISO_TEMPO_DE_VOLTA },

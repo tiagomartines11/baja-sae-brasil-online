@@ -77,6 +77,12 @@ ok "/resultados/eventos.php answers 200" "$(has "$h" '^HTTP/[0-9.]* 200')"
 ok "/resultados/eventos.php is JSON" "$(has "$h" '^Content-Type: application/json')"
 ok "/resultados/eventos.php is cacheable by Cloudflare" "$(has "$h" '^Cache-Control: public, max-age=\(5\|300\), s-maxage=\(5\|300\)$')"
 ok "/resultados/eventos.php allows any origin" "$(has "$h" '^Access-Control-Allow-Origin: \*$')"
+# The permanent teams. A new database has none yet, so only the list can be asked.
+h=$(headers_of "$BASE/resultados/equipespermanentes.php")
+ok "/resultados/equipespermanentes.php answers 200" "$(has "$h" '^HTTP/[0-9.]* 200')"
+ok "/resultados/equipespermanentes.php is cacheable by Cloudflare" "$(has "$h" '^Cache-Control: public, max-age=300, s-maxage=300$')"
+ok "/resultados/equipespermanentes.php sets no cookie" "$(lacks "$h" '^Set-Cookie:')"
+
 ok "/resultados/eventos.php lists 26BR" "$(has "$(body_of "$EVENTOS")" '"id":"26BR"')"
 
 # This address is Baja's, so everything it lists is of Baja or of one of its
@@ -109,7 +115,9 @@ ok "the same body whoever asks" "$(is "$a" "$b")"
 for case in "400|$RESULTADO&junk=1" "400|$RESULTADO&display=0" "400|$RESULTADO&evt=26BR" \
             "400|$BASE/resultados/resultado.php?evt=26BR" "404|$BASE/resultados/resultado.php?evt=26BR&id=26BR_ZZZ" \
             "404|$BASE/resultados/evento.php?evt=26br" "404|$BASE/resultados/corrida.php?evt=26BR&p=SGE" \
-            "404|$BASE/resultados/evento.php/x?evt=26BR" "400|$EVENTOS?evt=26BR"; do
+            "404|$BASE/resultados/evento.php/x?evt=26BR" "400|$EVENTOS?evt=26BR" \
+            "400|$BASE/resultados/equipespermanentes.php?evt=26BR" "404|$BASE/resultados/equipepermanente.php?id=999999999" \
+            "400|$BASE/resultados/equipepermanente.php?id=012"; do
     want="${case%%|*}"
     url="${case#*|}"
     name="${url#"$BASE"}"

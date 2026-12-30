@@ -379,6 +379,10 @@ and the rules; the pieces are:
 the same pieces. `cars.ts` has what it works out: what a new car starts with, and
 which numbers are in conflict.
 
+`src/lib/screens/equipes-publicas/` has the pages anybody can open, `/equipes` and
+`/equipe`, on both sites. They use the table and the search of the above, and
+nothing of the login. `publicTeams.ts` has the filters and the addresses.
+
 ## Entering scores, `/notas`
 
 `src/lib/screens/notas/`. [docs/notas.md](../docs/notas.md#the-app-notas)
