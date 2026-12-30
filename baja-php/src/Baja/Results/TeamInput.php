@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Results;
 
+use Baja\Configuracao\EventEntries;
 use Baja\Model\Input;
 use Baja\Model\InputQuery;
 use Baja\Model\Resultado;
@@ -38,9 +39,13 @@ final class TeamInput
      * The inputs of every prova the resultado is made of ("inputs"), in the
      * order the database returns them.
      *
+     * @param array<string, list<Input>> $workedOut entries by prova whose vars
+     *        and pontos are taken instead of the stored ones, for whoever worked
+     *        them out in memory (Configuracao\EventCalculation); an entry that
+     *        the database does not have yet comes last
      * @return list<self>
      */
-    public static function forResultado(Resultado $resultado): array
+    public static function forResultado(Resultado $resultado, array $workedOut = []): array
     {
         $inputs = InputQuery::create()
             ->filterByEventoId($resultado->getEventoId())
@@ -53,14 +58,26 @@ final class TeamInput
             ->withColumn('Equipe.Desclassificado')
             ->find();
 
+        $instead = [];
+        foreach (array_intersect_key($workedOut, array_flip(array_map('strval', (array) $resultado->getInputs()))) as $provaId => $entries) {
+            foreach ($entries as $entry) {
+                $instead[$provaId . '/' . $entry->getEquipeId()] = $entry;
+            }
+        }
+
         $teamInputs = [];
         foreach ($inputs as $input) {
-            $teamInputs[] = self::fromInput($input);
+            $key = $input->getProvaId() . '/' . $input->getEquipeId();
+            $teamInputs[] = self::fromInput($input, $instead[$key] ?? $input);
+            unset($instead[$key]);
+        }
+        foreach ($instead as $entry) {
+            $teamInputs[] = EventEntries::teamInput($entry);
         }
         return $teamInputs;
     }
 
-    private static function fromInput(Input $input): self
+    private static function fromInput(Input $input, Input $worked): self
     {
         return new self(
             $input->getEquipeId(),
@@ -70,8 +87,8 @@ final class TeamInput
             $input->getEquipeEstado(),
             $input->getEquipeDesclassificado(),
             $input->getDados(),
-            $input->getVars(),
-            $input->getPontos(),
+            $worked->getVars(),
+            $worked->getPontos(),
         );
     }
 }

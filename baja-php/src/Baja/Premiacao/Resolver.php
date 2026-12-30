@@ -20,9 +20,11 @@ class Resolver
      * Resolve todas as categorias de uma premiação.
      *
      * @param Premiacao $premiacao
+     * @param array $workedOut pontos calculados na memória, no lugar dos guardados (TeamInput::forResultado());
+     *                         quem usa chama forget() antes e depois
      * @return array
      */
-    public static function resolve(Premiacao $premiacao)
+    public static function resolve(Premiacao $premiacao, array $workedOut = array())
     {
         $raw = $premiacao->getCategorias();
         if (!$raw) {
@@ -40,10 +42,16 @@ class Resolver
             if (!is_array($categoria)) {
                 continue;
             }
-            $resolved[] = self::resolveCategoria($premiacao->getEventoId(), $categoria, $config);
+            $resolved[] = self::resolveCategoria($premiacao->getEventoId(), $categoria, $config, $workedOut);
         }
 
         return $resolved;
+    }
+
+    /** Esquece as tabelas já montadas: a próxima categoria lê o banco de novo. */
+    public static function forget(): void
+    {
+        self::$datasetCache = array();
     }
 
     /**
@@ -52,9 +60,10 @@ class Resolver
      * @param string $eventoId
      * @param array  $categoria
      * @param array  $config
+     * @param array  $workedOut
      * @return array
      */
-    public static function resolveCategoria($eventoId, array $categoria, array $config = array())
+    public static function resolveCategoria($eventoId, array $categoria, array $config = array(), array $workedOut = array())
     {
         $modo = isset($categoria['modo']) ? strtolower(trim((string)$categoria['modo'])) : 'result_top';
 
@@ -67,7 +76,7 @@ class Resolver
             return self::buildError($categoria, 'resultado_id não informado.');
         }
 
-        $dataset = self::getResultDataset($eventoId, $resultadoId);
+        $dataset = self::getResultDataset($eventoId, $resultadoId, $workedOut);
         if (!empty($dataset['error'])) {
             return self::buildError($categoria, $dataset['error']);
         }
@@ -100,7 +109,9 @@ class Resolver
 
         $headers = self::resolveHeaders($dataset['headers'], $categoria);
         $displayRows = array();
+        $teams = array();
         foreach ($rows as $row) {
+            $teams[] = $row->team->number;
             $row = self::legacyRow($row);
             $displayRow = array();
             foreach ($headers as $header) {
@@ -113,6 +124,7 @@ class Resolver
             'config'  => $categoria,
             'headers' => $headers,
             'rows'    => $displayRows,
+            'teams'   => $teams,
             'error'   => null,
         );
     }
@@ -124,7 +136,7 @@ class Resolver
      * builder (the same rows as the results page, in position order).
      * Cached per request: several categories usually share one resultado.
      */
-    private static function getResultDataset($eventoId, $resultadoId)
+    private static function getResultDataset($eventoId, $resultadoId, array $workedOut)
     {
         $cacheKey = $eventoId . ':' . $resultadoId;
         if (isset(self::$datasetCache[$cacheKey])) {
@@ -161,7 +173,7 @@ class Resolver
         }
 
         $resultsConfig = ResultsConfig::fromColunas($config);
-        $table = ResultsBuilder::buildFor($resultado, $resultsConfig, ViewerContext::premiacao());
+        $table = ResultsBuilder::buildFor($resultado, $resultsConfig, ViewerContext::premiacao(), $workedOut);
 
         self::$datasetCache[$cacheKey] = array(
             'headers'       => array_map(function (Column $column) { return $column->key(); }, $resultsConfig->columns),
@@ -293,6 +305,7 @@ class Resolver
             'config'  => $categoria,
             'headers' => $headers,
             'rows'    => $displayRows,
+            'teams'   => array_column($rows, '__TEAM_NUM'),
             'error'   => null,
         );
     }
@@ -362,6 +375,7 @@ class Resolver
             'config'  => $categoria,
             'headers' => array(),
             'rows'    => array(),
+            'teams'   => array(),
             'error'   => $message,
         );
     }
