@@ -262,7 +262,8 @@ account may call them; none needs a permission.
 | `POST event/signups`, `event/signups/export` | `manage` | who signed up, and the same list as a spreadsheet |
 | `POST event/audience`; `GET event/exceptions?event=`, `POST event/exceptions/add`, `remove` | `manage` | who the event is for; who HR let in from another audience |
 | `GET duplicates`, `duplicate?pair=` | `manage` | records that may be one person, and two of them side by side |
-| `POST duplicate/decide` | `approve` | the same person, or two people |
+| `POST duplicate/decide` | `approve` | the same person, or two people. With `waits_for_person` in the answer, a link went to the person, and nothing is joined yet |
+| `POST duplicate/send-again`, `correct-email`, `give-up` | `approve` | a pair that waits: the link again, another address, or back to the list |
 
 - **The permission is not enough.** `HrArea::registration()` checks that the
   registration is of that program, or of the one above a regional, and

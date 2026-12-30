@@ -269,6 +269,8 @@ the CPFs are lost**: people have to give them again.
    | `1798773000` | which one, for "Outra atividade" | |
    | `1798773001` | which e-mail goes first, and whether the service runs | |
    | `1798773002` | the limit of e-mails in a day | |
+   | `1798775000` | the address on a record: who brought it, and its corrections | |
+   | `1798775100` | two records that wait for the person to say they are one | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -1413,7 +1415,7 @@ There are twelve, and their texts are in the JSON file:
 | Text | When it goes |
 |---|---|
 | `convite` | HR invites |
-| `link_conta` | somebody asks for the link that finds their old record |
+| `link_conta` | somebody asks for the link that finds their old record, or HR says that [two records are one person](#the-person-confirms) |
 | `conta_ligada` | an account was connected to a record |
 | `cadastro_novidade` | HR answered a registration |
 | `inscricao_recebida` | they signed up |
@@ -1608,7 +1610,9 @@ Every change leaves who, when and what. Where, depends on what changed.
 - what a person, or HR for them, changes on the profile, their days and
   preferences, and each time a form is sent. The answers sent before stay in
   `voluntario_envio`;
-- two records joined, or told apart, and what the retention deleted;
+- two records joined, or told apart, a pair that waits for the person
+  (`pessoa.pedir_uniao`) and one that HR gave up on (`pessoa.desistir_uniao`), and what
+  the retention deleted;
 - each search for somebody to include, and each link sent again;
 - each time somebody sees the caterer's list, or gives a food answer a name for
   the kitchen. Never the name.
@@ -2040,10 +2044,50 @@ the final states first. Importing sends no e-mail.
 
 Somebody who was imported may come back with another address and say "I am
 new". The system notices the same name, e-mail, CPF or forum username, and
-lists the pair. **It never joins them by itself.**
+lists the pair. **It never joins them by itself.** HR decides in "Repetidos" or
+with the command below, which has the same rules. Seeing the list needs
+`voluntario.manage`, and deciding needs `voluntario.approve`: joining somebody to
+an approved record approves them.
 
-Seeing the list needs `voluntario.manage`, and deciding needs
-`voluntario.approve`: joining somebody to an approved record approves them.
+A CPF counts as a sign also when the person only typed it. Then the page says,
+beside the sign, that nobody checked it.
+
+### The person confirms
+
+After a join, whoever has the account reads both records. So when the account
+would get to a record that it did not have, **the person confirms first**, with a
+link sent to an address of that record:
+
+| | What happens when HR says "same person" |
+|---|---|
+| neither record has an account | joined at once |
+| that account already proved an address of the other record | joined at once |
+| anything else | the link goes, and the pair waits |
+
+- **Proved** means that the account opened a link sent to that record, or that
+  it confirmed, since it was connected, the same address on its own record. It stops
+  counting when the account is taken off, or when the other record gets another
+  address.
+- The link is the e-mail `link_conta`, and only goes to an address that was
+  already on the other record, never to one that the account brought.
+- **While the pair waits** it stays on the list, with "Esperando a pessoa confirmar" and
+  the date. The records are still two: neither HR nor the person sees more than before.
+- **The person** opens the link, signed in with the account of the record that
+  stays, and presses "Sou eu". The two are joined then, as HR decided.
+- **HR may** send the link again, correct the address with "Corrigir o e-mail"
+  ([the same rules](#sign-up)), or give up: the link stops working, and
+  the pair goes back to the list. A record with no address gets one the same way.
+  At most 3 links in 24 hours for one address.
+- **The link has a term.** When it is over, the pair says so.
+- **If the person confirms before HR decides,** nothing is joined, and the page
+  tells them that HR will look. HR's decision then joins at once.
+- If something that stops a join appeared while the pair waited, such as a second
+  CPF, or whoever decided may not decide any more, the pair goes back to HR.
+
+Everything that stops a join is checked before the link goes, so nobody is asked
+to confirm what would be refused.
+
+### With the command
 
 1. Make the list. The file has personal data, so it goes to the folder of
    [Files and the container](#files-and-the-container):
@@ -2052,7 +2096,8 @@ Seeing the list needs `voluntario.manage`, and deciding needs
    docker compose exec baja-app php scripts/pessoa-duplicatas.php --autor=<your username> --detalhes=/tmp/vol/pares.csv
    ```
 
-   Expected: `12 par(es) para decidir.`, or `Nenhum par para você decidir.`
+   Expected: `12 par(es) para decidir.`, or `Nenhum par para você decidir.` In
+   the file, `espera desde` has a date when the pair waits for the person.
 2. Each pair has two rows, one for each record. Compare them and fill in
    `decisao` on **one** of the two:
 
@@ -2073,7 +2118,8 @@ Seeing the list needs `voluntario.manage`, and deciding needs
    ```
 
    It prints one line for each pair, with codes and no names. One that is
-   refused does not stop the others.
+   refused does not stop the others. When some of them wait for the person, the
+   last line says how many: `Dos feitos, 2 espera(m) a pessoa confirmar pelo link: só então os cadastros se juntam.`
 4. Delete the files.
 
 What a person can have only one of is settled when joining:
@@ -2084,6 +2130,9 @@ What a person can have only one of is settled when joining:
 - **Round:** if both signed up to the same round, the one with a place counts,
   or else the last one sent. The other is withdrawn, and the reason is written
   down. If both have a place, it is refused: withdraw one first.
+- **Answers kept for the next event** ("guardar para o próximo evento"), such as
+  the diet: the ones of both are deleted, and the result says so. The
+  person answers again at the next event.
 
 ### Undoing
 
@@ -2094,7 +2143,8 @@ docker compose exec baja-app php scripts/pessoa-duplicatas.php --autor=<your use
 The code is the one of the record that was joined to the other: step 3 printed
 it. Joining moves nothing, so each record has again what was its own. What does
 not come back by itself: a withdrawn sign-up, a deleted CPF, and a forum
-account that was let go (the person asks for a link on the sign-up page).
+account that was let go (the person asks for a link on the sign-up page), and
+the kept answers. To join the two again, the person confirms again.
 Anything written after the join stays on the record that stayed.
 
 ## An account on the wrong record
@@ -2881,7 +2931,7 @@ needs `voluntario.read` ([who only reads](#who-only-reads)), preparing needs
 | the standing in force today | `analiseCadastros->situacao($pessoaId, $programa, $user)`. The reason: `ficha->lerMotivoDaSituacao` |
 | from the people of a list to their registrations | `analiseCadastros->cadastrosDe($pessoaIds, $programa, $user)` |
 | the address on file is old, and there is no account | `correcaoEmail->corrigir($pessoaId, $email, $motivo, $user, $programa)`. No service connects an account for HR |
-| two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar` |
+| two records of one person | `duplicatas->pendentes`, `comparar`, `decidir`, `separar`. When `decidir` gives `espera`, nothing was joined yet: `confirmacao($par)` says how it is going, and there are `reenviar`, `corrigirEmail` and `desistir` |
 | "is this CPF this person's?" | `mesmaPessoa->conferir($pessoaId, $cpf)`: `mesma`, `outra` or `nao_sei`. It checks no permission. Never show `outra` to a visitor |
 | identity was checked | `cpf->conferirIdentidade($pessoaId, $meio, $userId)` |
 | the campaigns of a program | `analiseInscricoes->campanhas($programa, $user)` |
@@ -3066,7 +3116,7 @@ which keeps them from stopping each other. `BancoTest` and
 
 The tables are written in three places that must agree: `schema.xml`, the
 migrations `17984000*`, `17985000*`, `17986000*`, `17986500*`, `17987000*`,
-`17987500*`, `17987700*`, `1798771000`, `1798772000` and `17987730*`, and `baja-infra/mysql/init/15-*.sql` to `23-*.sql`.
+`17987500*`, `17987700*`, `1798771000`, `1798772000`, `17987730*` and `17987750*`, and `baja-infra/mysql/init/15-*.sql` to `26-*.sql`.
 (`1798772100` and `24-*.sql` only add a role, and no table.)
 `EsquemaTest` compares the database with `schema.xml`. A new table about a
 person must be deleted with the person, and the same test checks it.

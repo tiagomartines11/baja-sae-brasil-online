@@ -258,6 +258,17 @@ export class Cadastro {
     diario.feito('cadastros corrigidos a pedido do RH')
   }
 
+  /** The e-mail asks whether the old record is theirs too. Opening the link changes nothing: only the button does. */
+  async dizerSouEu(): Promise<void> {
+    const { conta, email_no_cadastro } = this.#pessoa
+    const secret = await this.#cena.correio.segredo(email_no_cadastro!, '/voluntarios/entrar')
+    if (secret === null) this.#sessao.parar('esperar o e-mail que pergunta se a ficha é sua', 'o e-mail não chegou em 2 minutos')
+    const { dados } = await this.#sessao.pedir<{ has_record: boolean }>('abrir o link', 'POST', 'volunteer/read-link', { secret })
+    this.#cena.diario.conferir('uniao_confirmada', conta, 'abrir o link', dados.has_record, 'a página não disse que ela já tem um cadastro')
+    const { dados: feito } = await this.#sessao.pedir<{ waits_for_hr: boolean }>('usar o link', 'POST', 'volunteer/use-link', { secret })
+    this.#cena.diario.conferir('uniao_confirmada', conta, 'dizer "Sou eu"', !feito.waits_for_hr, 'o RH já tinha decidido, e as fichas não foram juntadas')
+  }
+
   /** HR removed the photo and wrote why. `velha` is the code it had. */
   async mandarOutraFoto(velha: string): Promise<void> {
     const { privacy } = await this.#perfil()
