@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Contagem\Service;
 
+use Baja\Evento\EventLock;
 use Baja\Model\Log;
 use Baja\Model\Map\InputTableMap;
 use Baja\Model\Prova;
@@ -43,6 +44,7 @@ final class ClassificationWriter
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold((string) $prova->getEventoId());
             foreach ($blank as $car) {
                 // Only this one key changes: the row also holds the lap count
                 // and fields typed by judges. It is locked while it is read

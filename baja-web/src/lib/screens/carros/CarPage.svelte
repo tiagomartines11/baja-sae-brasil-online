@@ -1,7 +1,12 @@
-<!-- One car of the event: its data, its team, deleting it, and its history. -->
+<!--
+	One car of the event: its data, its team, deleting it, and its history.
+	After the event ends only the team can still be changed.
+-->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import type { EventCarPage, EventCars } from '#lib/api/appClient.ts';
+	import EventEnded from '#lib/components/EventEnded.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { askBeforeLosing } from '#lib/screens/configurar/unsaved.ts';
 	import type { Loaded } from '#lib/screens/equipes/loaded.svelte.ts';
 	import { FIELD_NAMES, storedText, timeText } from '#lib/screens/equipes/registry.ts';
@@ -10,7 +15,6 @@
 	import CarFields from './CarFields.svelte';
 	import { carActionText, carForm, carSave } from './cars.ts';
 	import { carsAddress } from './place.ts';
-	import ReasonField from './ReasonField.svelte';
 	import TeamChooser from './TeamChooser.svelte';
 
 	let {
@@ -33,7 +37,6 @@
 	let form = $state(carForm(opened.car));
 	// svelte-ignore state_referenced_locally
 	const saving = new Saving(opened.car.version);
-	let reason = $state('');
 	let asksToDelete = $state(false);
 
 	/** The form as it was opened or last saved. */
@@ -41,20 +44,20 @@
 	let saved = $state.raw(JSON.stringify(form));
 	askBeforeLosing(() => JSON.stringify(form) !== saved);
 
+	const isLocked = $derived(page.event.finished);
 	const address = $derived(`/car?evt=${event}&car=${opened.car.number}`);
 
 	async function save(submit?: SubmitEvent) {
 		submit?.preventDefault();
 		const sent = JSON.stringify(form);
-		if ((await saving.send('PUT', address, { ...carSave(form, reason) })) === null) return;
+		if ((await saving.send('PUT', address, { ...carSave(form) })) === null) return;
 		saved = sent;
-		reason = '';
 		onchange();
 		saving.said = { kind: 'info', text: 'Carro salvo.' };
 	}
 
 	async function remove() {
-		if ((await saving.send('DELETE', address, { reason: reason.trim() || null })) !== null) {
+		if ((await saving.send('DELETE', address, {})) !== null) {
 			saved = JSON.stringify(form);
 			await goto(carsAddress(event), { replaceState: true });
 		}
@@ -63,12 +66,13 @@
 </script>
 
 <h1>Carro {opened.car.number}</h1>
-<p class="event">{page.event.title} ({event})</p>
+<p class="event">{page.event.title} ({event}) <TestMark event={page.event} /></p>
+{#if isLocked}<EventEnded>Só a equipe permanente do carro ainda pode mudar.</EventEnded>{/if}
 <form onsubmit={save} aria-label="Carro">
-	<label class="check"><input type="checkbox" bind:checked={form.present} /> Presente</label>
-	<label class="check"><input type="checkbox" bind:checked={form.disqualified} /> Desclassificado</label>
-	<p class="help">Desclassificado, ele sai da classificação. Os pontos dos outros carros só mudam quando a prova for calculada de novo.</p>
-	<CarFields bind:form storedState={opened.car.state} wrong={saving.wrong} />
+	<label class="check"><input type="checkbox" bind:checked={form.present} disabled={isLocked} /> Presente</label>
+	<label class="check"><input type="checkbox" bind:checked={form.disqualified} disabled={isLocked} /> Desclassificado</label>
+	{#if !isLocked}<p class="help">Desclassificado, ele sai da classificação. Os pontos dos outros carros só mudam quando a prova for calculada de novo.</p>{/if}
+	<CarFields bind:form {isLocked} storedState={opened.car.state} wrong={saving.wrong} />
 	<TeamChooser
 		{page}
 		{form}
@@ -81,9 +85,8 @@
 		}}
 	/>
 	<p class="help">Mudar a equipe não muda o nome nem a escola do carro neste evento.</p>
-	{#if page.event.finished}<ReasonField bind:reason wrong={saving.wrong.reason} />{/if}
 	<SaveBar {saving}>
-		{#if opened.kept_by.length === 0}
+		{#if opened.kept_by.length === 0 && !isLocked}
 			{#if asksToDelete}
 				<button type="button" class="button" disabled={saving.isSending} onclick={remove}>Apagar mesmo</button>
 			{:else}
@@ -93,7 +96,7 @@
 	</SaveBar>
 </form>
 
-{#if opened.kept_by.length > 0}
+{#if opened.kept_by.length > 0 && !isLocked}
 	<section aria-label="Apagar o carro">
 		<h2>Este carro não pode ser apagado</h2>
 		<p>Ele tem neste evento:</p>

@@ -123,6 +123,27 @@ final class InterruptedRecalculationTest extends JudgeWorldTestCase
         $this->assertCount(1, $this->systemLines('NOR'));
     }
 
+    /** After the event ends nothing in it changes, by the check either. The mark stays, for the day it is opened again. */
+    public function testAnEndedEventIsLeftAloneUntilItIsOpenedAgain(): void
+    {
+        $this->killARecalculationHalfWay();
+        $this->aMinutePasses();
+        $points = $this->world->points('NOR');
+        $this->world->execute('UPDATE evento SET finalizado = 1 WHERE evento_id = ?', [self::EVENT]);
+
+        [$status, $printed] = $this->runTheMinuteCheck();
+        $this->assertSame(0, $status, $printed);
+        $this->assertStringNotContainsString(self::EVENT, $printed);
+        $this->assertSame($points, $this->world->points('NOR'));
+        $this->assertTrue($this->world->isOutdated('NOR'));
+
+        $this->world->execute('UPDATE evento SET finalizado = 0 WHERE evento_id = ?', [self::EVENT]);
+        [$status, $printed] = $this->runTheMinuteCheck();
+        $this->assertSame(0, $status, $printed);
+        $this->assertFalse($this->world->isOutdated('NOR'));
+        $this->assertEquals([1 => 49.98, 2 => 24.99, 3 => 100], $this->roundedPoints());
+    }
+
     /** A judge saves in ANOTHER prova of the event: that finishes it too. */
     public function testTheNextSaveFinishesIt(): void
     {

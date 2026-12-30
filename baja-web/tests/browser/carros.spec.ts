@@ -11,7 +11,7 @@
  * own, because the tests run side by side.
  */
 import type { Page, TestInfo } from '@playwright/test';
-import { expect, logIn, test } from './fixtures';
+import { expect, logIn, slowServer, test } from './fixtures';
 
 const device = (info: TestInfo) => (info.project.name === 'celular' ? 1 : 2);
 /** 13C1 on the phone and 13C2 on the computer, and so on. */
@@ -143,11 +143,18 @@ test('two people change the same car', async ({ page, browser }, info) => {
 	await expect(other.getByText('Carro salvo.')).toBeVisible();
 	await context.close();
 
+	await slowServer(page);
 	await page.getByLabel('Desclassificado').check();
 	await save(page);
-	await expect(page.getByText(`${ofTheEvent(info)} salvou este carro`)).toBeVisible();
-	await expect(page.getByRole('listitem').filter({ hasText: 'Cidade: Outra Cidade' })).toBeVisible();
+	const conflict = page.getByRole('dialog', { name: 'Outra pessoa salvou antes' });
+	await expect(conflict).toContainText(`${ofTheEvent(info)} salvou este carro`);
+	await expect(conflict.getByRole('listitem').filter({ hasText: 'Cidade: Outra Cidade' })).toBeVisible();
+	await conflict.getByRole('button', { name: 'Voltar' }).click();
 	await expect(page.getByLabel('Desclassificado')).toBeChecked();
+	// It can be read again, to copy from it.
+	await page.getByRole('button', { name: 'Ver o que mudou' }).click();
+	await expect(conflict).toBeVisible();
+	await page.keyboard.press('Escape');
 	await page.getByLabel('Cidade').fill('Outra Cidade');
 	await save(page);
 	await expect(page.getByText('Carro salvo.')).toBeVisible();
@@ -182,20 +189,17 @@ test('a team that is not in the registry yet', async ({ page }, info) => {
 	await expect(row(page, team)).toContainText('50');
 });
 
-test('a finished event asks why', async ({ page }, info) => {
+test('in a finished event only the team can change', async ({ page }, info) => {
 	const evt = event(info, 'F');
 	await logIn(page, manager(info));
 	await page.goto(`/gestao/carros?evt=${evt}`);
-	await expect(page.getByText('O evento terminou')).toBeVisible();
+	await expect(page.getByText('Este evento terminou: nada mais pode ser alterado nele')).toBeVisible();
 	await expect(page.getByRole('checkbox')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Do Passado' }).click();
-	await page.getByLabel('Presente').uncheck();
-	await save(page);
-	await expect(page.getByText('Este evento terminou. Diga por que está mudando.')).toBeVisible();
-	await page.getByLabel('Motivo').fill('Não veio');
-	await save(page);
-	await expect(page.getByText('Carro salvo.')).toBeVisible();
-	await expect(page.getByText('Motivo: Não veio')).toBeVisible();
+	await expect(page.getByText('Só a equipe permanente do carro ainda pode mudar.')).toBeVisible();
+	await expect(page.getByLabel('Nome no evento')).not.toBeEditable();
+	await expect(page.getByLabel('Presente')).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Escolher a equipe' })).toBeEnabled();
 });
 
 test('nobody else gets in', async ({ page }, info) => {

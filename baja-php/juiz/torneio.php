@@ -2,6 +2,7 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Evento\EventLock;
 use Baja\Model\EventoQuery;
 use Baja\Model\EquipeQuery;
 use Baja\Model\LogQuery;
@@ -18,6 +19,7 @@ use Baja\Model\ResultadoQuery;
 use Baja\Model\InputQuery;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
+use Propel\Runtime\Propel;
 
 if (!isset($_REQUEST['id'])) { header("Location: index.php"); exit; }
 
@@ -29,6 +31,7 @@ Authorization::require(Permission::PROVA_CONFIGURE, Authorization::prova($_page)
 // token, which also refuses a GET link carrying one (Baja\Auth\Csrf).
 if (isset($_REQUEST['freeze']) || isset($_REQUEST['unfreeze']) || isset($_REQUEST['destroybracket']) || isset($_REQUEST['createbracket'])) {
     Csrf::enforce();
+    EndedEvent::refuse(true);
 }
 
 $currentEventId = EventoQuery::getCurrentEvent()->getEventoId();
@@ -60,8 +63,12 @@ if (isset($_REQUEST['unfreeze'])) {
 }
 
 if (isset($_REQUEST['destroybracket'])) {
-    
-    TournamentQuery::create()->filterByEventoId($currentEventId)->filterByProvaId($_page)->delete();
+    // Many rows at once: Tournament's own question to the lock is not asked.
+    $connection = Propel::getWriteConnection('resultados');
+    $connection->transaction(static function () use ($connection, $currentEventId, $_page): void {
+        EventLock::hold((string) $currentEventId);
+        TournamentQuery::create()->filterByEventoId($currentEventId)->filterByProvaId($_page)->delete($connection);
+    });
 
     header("Location: torneio.php?id=".$_page); exit;
 
@@ -149,6 +156,8 @@ if (isset($_REQUEST['createbracket'])) {
             return $item[1] <= $rounds;
         });
 
+        // All the matches, or none.
+        $saving = EndedEvent::begin();
         foreach($brackets as $b) {
             $match = new Tournament();
             $match->setEventoId($currentEventId);
@@ -163,6 +172,7 @@ if (isset($_REQUEST['createbracket'])) {
             }
             $match->save();
         }
+        $saving->commit();
     }
     
     header("Location: torneio.php?id=".$_page); exit;
@@ -170,6 +180,7 @@ if (isset($_REQUEST['createbracket'])) {
 }
 
 Template::printHeader("Detalhes de Prova", false);
+echo EndedEvent::hideButtons();
 ?>
     
     <div style="max-width: 600px; margin: 0 auto;">

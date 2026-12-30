@@ -73,6 +73,9 @@ final class PlaceInUsePageTest extends RbacPageTestCase
             'atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', 'BAJA', 'zz-portaria'), 'certeza' => 'alocado', 'evento_id' => '96BR', 'ano' => 2099,
         ], null);
 
+        // Only a test event is deleted on this page (BAJAAPP-160).
+        $this->con->exec("UPDATE evento SET teste = 1 WHERE evento_id = '96BR'");
+
         $page = $this->submitAs('admin', '96BR', 'evento.php', ['id' => '96BR'], ['act' => 'Deletar Evento']);
 
         $this->assertExplained($page, 'Este evento não pode ser apagado', 'rodada "Presencial" da campanha "Campanha <b>2099</b>"', 'histórico de participações (1)');

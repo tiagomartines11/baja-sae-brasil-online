@@ -129,7 +129,7 @@ final class Devices
             return;
         }
         if (!$this->canBeFollowed($eventId)) {
-            throw new Refused('Este evento já terminou, ou não existe.');
+            throw new Refused('Este evento não pode ser seguido: já terminou, é de teste ou não existe.');
         }
         if ($team !== Audience::EVENT_IN_GENERAL && $this->rows('SELECT 1 FROM equipe WHERE evento_id = ? AND equipe_id = ?', [$eventId, $team]) === []) {
             throw new Refused('Esta equipe não é deste evento.');
@@ -153,17 +153,18 @@ final class Devices
 
     /**
      * The events of this site that can be followed now, the one under way first.
+     * Never a test event: nothing is sent about one.
      *
      * @param ?string $asked one more, that is not listed on the site
-     * @return list<array{id: string, title: string}>
+     * @return list<array{id: string, title: string, test: false}>
      */
     public function events(?string $asked = null): array
     {
         [$in, $programs] = $this->programs();
         return array_map(
-            static fn(array $row): array => ['id' => $row['evento_id'], 'title' => (string) $row['titulo']],
+            static fn(array $row): array => ['id' => $row['evento_id'], 'title' => (string) $row['titulo'], 'test' => false],
             $this->rows(
-                'SELECT e.evento_id, e.titulo FROM evento e WHERE NOT COALESCE(' . FollowPeriod::IS_OVER . ", 0) AND e.programa_id IN ($in)
+                'SELECT e.evento_id, e.titulo FROM evento e WHERE NOT COALESCE(' . FollowPeriod::IS_OVER . ", 0) AND e.teste = 0 AND e.programa_id IN ($in)
                   AND (e.ativo = 1 OR e.em_andamento = 1 OR e.evento_id = ?) ORDER BY e.em_andamento DESC, e.data_inicio IS NULL, e.data_inicio, e.evento_id",
                 [FollowPeriod::today($this->nowMs), ...$programs, $asked ?? '']
             )
@@ -183,7 +184,7 @@ final class Devices
     {
         [$in, $programs] = $this->programs();
         return $this->rows(
-            'SELECT 1 FROM evento e WHERE e.evento_id = ? AND NOT COALESCE(' . FollowPeriod::IS_OVER . ", 0) AND e.programa_id IN ($in)",
+            'SELECT 1 FROM evento e WHERE e.evento_id = ? AND NOT COALESCE(' . FollowPeriod::IS_OVER . ", 0) AND e.teste = 0 AND e.programa_id IN ($in)",
             [$eventId, FollowPeriod::today($this->nowMs), ...$programs]
         ) !== [];
     }

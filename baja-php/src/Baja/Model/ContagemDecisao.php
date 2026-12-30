@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\ContagemDecisao as BaseContagemDecisao;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\ContagemDecisao as BaseContagemDecisao;
  */
 class ContagemDecisao extends BaseContagemDecisao
 {
-
+    use HeldByItsEvent;
 }

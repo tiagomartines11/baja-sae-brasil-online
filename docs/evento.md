@@ -61,6 +61,59 @@ with `tipo = 'links'`: `salvar`, `conferir` (copied links saved as they were),
 `evento_link.tipo` is always `link` today. It is there for files kept here, such
 as maps (BAJAAPP-150).
 
+## Depois do fim
+
+"Finalizado", on the event's page in the back office, ends the event. From then
+on its scores, configs, cars, brackets, lap counts, queues, timers and own
+details don't change, whoever asks and from wherever: `Baja\Evento\EventLock`
+refuses it. Still open are what the certificates read (the president, the term,
+the hours and "Tem certificado?"), whether the event is listed, and whether it
+is the default one (`Baja\Model\Evento`).
+
+- **It ends when nothing is half done.** If a lap counting is still saving after
+  a short wait, or points are still to be worked out, the page says so and the
+  event goes on.
+- **To open it again** whoever may finish it unticks "Finalizado" and gives the
+  reason, up to 500 characters. The page shows the last time, who and why. It is
+  a line of `config_historico` with `tipo = 'evento'`, `acao = 'reabrir'`.
+- **A page left open** from before the event ended, or was opened again, does
+  not undo it: its form is refused.
+
+## Evento de teste
+
+For training and for trying things out. It works as any other event, but the
+public is not led to it.
+
+- **Marked when it is created**, on the new event's page or when cloning. The
+  mark never comes off, and a real event never gets it.
+- **"Evento de teste" is on each of its pages**, in the back office, in the app
+  and on the results site. In lists for the staff its name ends in "(teste)".
+- **Left out of** the results site's menu, `eventos.php`, the site's default
+  event, the volunteers' campaigns and history, the teams' history, and the
+  events and queues to follow. No notification is sent from it. Its own address
+  still works for whoever has it.
+- **Cloning into one** may also copy the cars, the scores, the brackets and the
+  awards, to train with real data. Passes and lap counts are not copied, and
+  the copied lap countings do not publish. The copied cars are of no permanent
+  team.
+- **It can be deleted**, with everything in it, on its own page. A real event
+  cannot, there.
+
+Two scripts, from `baja-infra/`. Both only show what they would do until they get
+`--apply`. To mark events made before the mark existed, once, all of them or
+none:
+
+```
+docker compose exec baja-app php scripts/marcar-eventos-teste.php --apply 24ZZ 25TT
+```
+
+To delete an event that is not a test. It asks for the code again, and there is
+no way back but a backup. `NAME` is the user name of who decided it:
+
+```
+docker compose exec baja-app php scripts/apagar-evento.php --apply --user=NAME 24ZZ
+```
+
 ## Bringing the links of the old menus, once
 
 After the migration, from `baja-infra/`. First a trial, which writes nothing:
@@ -171,6 +224,8 @@ dc up -d --no-deps --force-recreate nginx
 | What may be a link, the order, hidden and copied ones, reading a menu | `baja-php/tests/Unit/EventLinks/EventLinksTest.php` |
 | Saving, two people, history, cloning, importing twice, permissions | `baja-php/tests/Prova/Db/EventLinksTest.php` |
 | The clone page | `baja-php/tests/Rbac/Db/EventoPageTest.php` |
+| Ending, opening again, deleting, cloning into a test event, the two scripts | `baja-php/tests/Evento/Db/EventPagesTest.php` |
+| Where a test event is not listed | `baja-php/tests/Evento/Db/TestEventListsTest.php`, `baja-php/tests/Voluntario/Db/EventoDeTesteTest.php` |
 | The buttons of the screen, and a change told in words | `baja-web/src/lib/screens/configurar/links/links.spec.ts` |
 | Which queues it shows | `baja-web/src/lib/screens/evento/queues.spec.ts` |
 | The page on each site, on a phone and a computer | `baja-web/tests/browser/evento.spec.ts` |

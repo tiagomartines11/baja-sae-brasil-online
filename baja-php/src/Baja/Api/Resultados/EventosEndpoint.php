@@ -17,12 +17,13 @@ use Baja\Programa\SitePrograma;
  * The events are those of the site's program, by the address asked
  * (SitePrograma): Baja's on api.<domain>, its regional events included.
  *
- * Two kinds of event are left out:
+ * Three kinds of event are left out:
  *
  *   - those not listed (evento.ativo off), which the results site's archive
  *     menu leaves out too. They are still public at their own address, as
  *     on the site: this list is not where they are announced.
- *   - those of type "Outro", for now: test and side events, which are not
+ *   - test events (evento.teste), open at their own address as well;
+ *   - those of type "Outro", for now: side events, which are not
  *     the competitions a consumer of this list is after. An event with no
  *     type at all is kept; it is not "Outro".
  */
@@ -55,6 +56,7 @@ final class EventosEndpoint
         return array_values(array_filter(
             $eventos,
             static fn(Evento $evento) => $evento->getAtivo()
+                && !$evento->isTeste()
                 && $evento->getTipo() !== EventoTableMap::COL_TIPO_OUTRO
         ));
     }

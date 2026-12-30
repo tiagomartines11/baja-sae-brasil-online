@@ -3,7 +3,9 @@
 	import { site } from '#site';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import EventEnded from '#lib/components/EventEnded.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { session } from '#lib/session/session.svelte.ts';
 	import { CarList } from './carList.svelte.ts';
 	import CarTable from './CarTable.svelte';
@@ -79,8 +81,12 @@
 {:else}
 	<div class="title">
 		<h1>{layout.name}</h1>
+		<TestMark event={{ test: model.isTest }} />
 		<a href={layout.oldPageUrl}>{layout.kind === 'laps' ? 'Contagem de voltas' : 'Página da área do juiz'}</a>
 	</div>
+	{#if model.hasEnded}
+		<EventEnded>{model.saves.length > 0 ? 'O que você salvou e não foi enviado continua neste aparelho: depois que o evento for reaberto, toque em "Tentar de novo".' : ''}</EventEnded>
+	{/if}
 	{#if layout.kind === 'rolling'}
 		{#key `${car}`}
 			<RollingView {model} onlyCar={car} {solving} {address} />

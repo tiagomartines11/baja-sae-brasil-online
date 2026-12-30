@@ -122,7 +122,7 @@ final class NotificationSendingEndpoints
     {
         $event = EventoQuery::create()->findPk($request->query['evt']) ?? throw ApiError::forbidden();
         return [
-            'event' => ['id' => (string) $event->getEventoId(), 'title' => (string) $event->getTitulo()],
+            'event' => ['id' => (string) $event->getEventoId(), 'title' => (string) $event->getTitulo(), 'test' => $event->isTeste()],
             'capture' => !Settings::fromEnv()->isReal(),
         ];
     }

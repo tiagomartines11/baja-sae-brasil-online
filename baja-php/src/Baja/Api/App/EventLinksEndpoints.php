@@ -37,9 +37,10 @@ final class EventLinksEndpoints
     private static function page(string $eventId): array
     {
         $stored = LinkStore::read($eventId);
+        $event = EventoQuery::create()->findPk($eventId);
         return $stored->toArray() + [
             'version' => $stored->version,
-            'event' => ['id' => $eventId, 'title' => (string) EventoQuery::create()->findPk($eventId)->getTitulo()],
+            'event' => ['id' => $eventId, 'title' => (string) $event->getTitulo(), 'test' => $event->isTeste()],
             'history' => array_map(
                 static fn(array $line): array => array_intersect_key($line, ['id' => 0, 'action' => 0, 'username' => 0, 'at' => 0, 'origin' => 0]),
                 LinkStore::history($eventId)

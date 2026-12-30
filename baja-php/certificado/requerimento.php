@@ -67,7 +67,7 @@ $e = static fn (string $v): string => Template::e($v);
  * @var array<string, string> $eventos
  */
 $eventos = [];
-foreach (EventoQuery::create()->orderByAno('desc')->orderByEventoId('desc')->find() as $evento) {
+foreach (EventoQuery::create()->filterByTeste(false)->orderByAno('desc')->orderByEventoId('desc')->find() as $evento) {
     $eventos[(string) $evento->getEventoId()] = html_entity_decode(
         (string) ($evento->getTitulo() ?: $evento->getNome()),
         ENT_QUOTES | ENT_HTML5,

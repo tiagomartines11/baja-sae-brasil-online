@@ -45,6 +45,9 @@ function checkBlocked($match, $currentEventId, $_page) {
 
 if (isset($_REQUEST['reset'])) {
 
+    // The match and those that depend on it, or nothing.
+    $saving = EndedEvent::begin();
+
     $match = TournamentQuery::create()->filterByEventoId($currentEventId)->filterByProvaId($_page)->filterByMatchId($_REQUEST['reset'])->findOne();
 
     $match->setWinner(null);
@@ -76,11 +79,14 @@ if (isset($_REQUEST['reset'])) {
             }
         }
     }
+    $saving->commit();
 
     header("Location: tournament_entry.php?p=".$_page.(isset($_REQUEST['round'])?'&round='.$_REQUEST['round']:'')); exit;
 }
 
 if (isset($_REQUEST['setwinner']) && isset($_REQUEST['match'])) {
+
+    $saving = EndedEvent::begin();
 
     $match = TournamentQuery::create()->filterByEventoId($currentEventId)->filterByProvaId($_page)->filterByMatchId((int)$_REQUEST['match'])->findOne();
 
@@ -147,6 +153,7 @@ if (isset($_REQUEST['setwinner']) && isset($_REQUEST['match'])) {
 
     $match->setDados(json_encode($match_dados));
     $match->save();
+    $saving->commit();
 
     header("Location: tournament_entry.php?p=".$_page.(isset($_REQUEST['round'])?'&round='.$_REQUEST['round']:'')); exit;
 }
@@ -161,6 +168,7 @@ $prova = ProvaQuery::create()->filterByEventoId($currentEventId)->findOneByProva
 
 
 Template::printHeader($prova->getNome(), true);
+echo EndedEvent::hideButtons();
 
 $rounds = [-1=>"Disputa 3° lugar", 0=>"Final", 1=>"Semifinais", 2=>"Quartas de final", 3=>"Oitavas de Final",4=>"16 avos de Final",5=>"32 avos de Final",6=>"64 avos de Final"];
 
@@ -232,7 +240,7 @@ foreach($matches as $m) {
             }
         } else {
             $qtd = 1;
-            $dados = json_decode($m->getDados());
+            $dados = json_decode($m->getDados() ?? '');
             if (isset($dados->bestof)) {
                 $qtd = $dados->bestof;
             }

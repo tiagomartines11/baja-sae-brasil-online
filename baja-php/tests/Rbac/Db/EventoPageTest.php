@@ -361,7 +361,8 @@ final class EventoPageTest extends RbacPageTestCase
     }
 
     /**
-     * SITUATION: a platform admin deletes 96SE, where Joana is a judge.
+     * SITUATION: a platform admin deletes 96SE, a test event (the only ones
+     * deleted here, BAJAAPP-160), where Joana is a judge.
      * EXPECTED: the event is gone, Joana's grant is revoked (it would
      * otherwise come back if 96SE were created again), and the audit trail
      * has the revoke and the evento.delete.
@@ -370,6 +371,7 @@ final class EventoPageTest extends RbacPageTestCase
     {
         $this->giveDirectly($this->user('joana'), 'judge', ScopeNode::prova('96SE', 'ZZA'));
 
+        $this->con->exec("UPDATE evento SET teste = 1 WHERE evento_id = '96SE'");
         $deleted = $this->submitAs('admin', '96SE', 'evento.php', ['id' => '96SE'], ['act' => 'Deletar Evento']);
 
         $this->assertSame(302, $deleted['status']);

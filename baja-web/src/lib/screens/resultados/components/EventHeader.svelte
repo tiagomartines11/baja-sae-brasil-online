@@ -45,7 +45,10 @@
 		<div class="facts">
 			<!-- The flag comes first: its place then does not depend on how wide
 			     the text after it is (which changes a little when the font loads). -->
-			{#if event.status.finished}
+			{#if event.event.test}
+				<!-- In place of the other, or the block could get taller. -->
+				<StatusFlag kind="warn" text={event.status.finished ? 'Evento de teste, encerrado' : 'Evento de teste'} />
+			{:else if event.status.finished}
 				<StatusFlag kind="done" text="Encerrado" />
 			{:else}
 				<StatusFlag kind="ok" text="Em andamento" />

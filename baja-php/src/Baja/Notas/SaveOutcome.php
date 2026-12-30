@@ -18,6 +18,8 @@ final class SaveOutcome
     public const CONFLICT = 'conflict';
     /** The prova's fields are not the ones the form was opened with; see ScoreSaver::fieldsMark(). */
     public const FORM_CHANGED = 'form_changed';
+    /** The event has ended: nothing in it changes any more (Baja\Evento\EventLock). */
+    public const EVENT_ENDED = 'event_ended';
     /** The lap counting kept its lock for too long. */
     public const BUSY = 'busy';
     /** Something broke. Nothing was stored. */
@@ -62,6 +64,11 @@ final class SaveOutcome
         return new self(self::FORM_CHANGED);
     }
 
+    public static function eventEnded(bool $clearing): self
+    {
+        return new self(self::EVENT_ENDED, clearing: $clearing);
+    }
+
     public static function busy(bool $clearing): self
     {
         return new self(self::BUSY, clearing: $clearing);
@@ -83,7 +90,7 @@ final class SaveOutcome
     {
         return match ($this->status) {
             self::INVALID => 422,
-            self::CONFLICT, self::FORM_CHANGED => 409,
+            self::CONFLICT, self::FORM_CHANGED, self::EVENT_ENDED => 409,
             self::BUSY => 503,
             self::FAILED => 500,
             default => 200,

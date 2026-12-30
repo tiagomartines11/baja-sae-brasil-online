@@ -2,6 +2,8 @@
 namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use Baja\Model\EventoQuery;
 use Baja\Model\TimerQuery;
 use Baja\Programa\SitePrograma;
@@ -129,6 +131,7 @@ elseif (!$timer && isset($_REQUEST['id'])) $erro = $usuario ? 'Timer não encont
     </style>
 </head>
 <body<?= $somenteLeitura ? ' class="leitura"' : '' ?>>
+<?= \Baja\Evento\TestMark::band() ?>
 <?php if (!$timer) { ?>
 
 <header>
@@ -199,6 +202,7 @@ elseif (!$timer && isset($_REQUEST['id'])) $erro = $usuario ? 'Timer não encont
         'chave' => $timer->getEventoId() . '_' . $timer->getTimerId() . ($somenteLeitura ? '_leitura' : ''),
         'endpoint' => 'timer_action.php?' . ($porChave ? 'k=' . urlencode($somenteLeitura ? $timer->getViewKey() : $timer->getAccessKey()) : 'id=' . $timer->getTimerId()),
         'somenteLeitura' => $somenteLeitura,
+        'terminou' => EventLock::isLocked((string) $timer->getEventoId()) ? EventLocked::MESSAGE : null,
         'config' => $timer->getConfig(),
         'hash' => md5(json_encode($timer->getConfig())),
         'state' => $timer->getState(),
@@ -347,6 +351,7 @@ elseif (!$timer && isset($_REQUEST['id'])) $erro = $usuario ? 'Timer não encont
             headers: CSRF ? { "X-CSRF-Token": CSRF } : {},
         }).then((r) => {
             if (r.status === 403) { revogado(); throw 0; }
+            if (r.status === 409) return r.json().then((d) => { terminou(d.mensagem); throw 0; });
             if (!r.ok) throw 0;
             return r.json();
         }).then((d) => {
@@ -384,6 +389,16 @@ elseif (!$timer && isset($_REQUEST['id'])) $erro = $usuario ? 'Timer não encont
     function revogado() {
         acessoRevogado = true;
         aviso("revogado", "O acesso a este timer foi revogado." + (BOOT.somenteLeitura ? " O que aparece aqui não é mais atualizado." : " As ações feitas aqui não são mais enviadas."));
+    }
+
+    // The event has ended: the timer is only shown. What was done here and not
+    // sent is not kept, or it would be tried for ever.
+    function terminou(mensagem) {
+        BOOT.somenteLeitura = true;
+        outbox = [];
+        store.set("outbox", outbox);
+        document.body.classList.add("leitura");
+        aviso("terminou", mensagem);
     }
 
     window.addEventListener("online", sincronizar);
@@ -545,6 +560,7 @@ elseif (!$timer && isset($_REQUEST['id'])) $erro = $usuario ? 'Timer não encont
     carregarSons();
     tick();
     setInterval(tick, 200);
+    if (BOOT.terminou) terminou(BOOT.terminou);
     sincronizar();
 
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("timer_sw.js").catch(() => {});

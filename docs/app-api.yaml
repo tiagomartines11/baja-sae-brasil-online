@@ -654,8 +654,8 @@ paths:
     put:
       summary: Change a car, or its team
       description: >-
-        In a finished event it takes a reason (422 in "fields" without one),
-        unless only the team changes.
+        After the event ends only the team changes: anything else is 409,
+        event_finished.
       operationId: saveCar
       x-access: permission:equipe.manage
       parameters:
@@ -857,10 +857,11 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [id, title]
+                      required: [id, title, test]
                       properties:
                         id: { type: string }
                         title: { type: string }
+                        test: { type: boolean, description: 'A test event: nothing in it counts' }
         default: { $ref: '#/components/responses/Error' }
   /api/app/queue:
     get:
@@ -1155,10 +1156,11 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [queues, defaults]
+                required: [queues, defaults, finished]
                 properties:
                   queues: { type: array, items: { $ref: '#/components/schemas/QueueSettings' } }
                   defaults: { $ref: '#/components/schemas/QueueValues' }
+                  finished: { type: boolean, description: 'The event has ended: every change is refused with event_finished' }
         default: { $ref: '#/components/responses/Error' }
     post:
       summary: Create a queue
@@ -5948,7 +5950,7 @@ components:
     ScoreSheet:
       type: object
       additionalProperties: false
-      required: [name, kind, old_page_url, form, fields, passes, cars]
+      required: [name, kind, old_page_url, form, finished, test, fields, passes, cars]
       properties:
         name: { type: string }
         kind:
@@ -5959,6 +5961,8 @@ components:
             counting ("counted")
         old_page_url: { type: string, description: Today's page of the judge area }
         form: { type: string, description: 'Changes when the fields do. Send it back with each save.' }
+        finished: { type: boolean, description: 'The event has ended: a save would be 409, event_finished' }
+        test: { type: boolean, description: 'A test event: nothing in it counts' }
         fields:
           type: array
           items: { $ref: '#/components/schemas/ScoreField' }
@@ -6129,11 +6133,12 @@ components:
     HomeEvent:
       type: object
       additionalProperties: false
-      required: [id, title, year]
+      required: [id, title, year, test]
       properties:
         id: { type: string }
         title: { type: string }
         year: { type: integer }
+        test: { type: boolean, description: 'A test event: nothing in it counts' }
     ConfigItem:
       type: object
       additionalProperties: false
@@ -6144,11 +6149,12 @@ components:
     ConfigEvent:
       type: object
       additionalProperties: false
-      required: [id, title, finished]
+      required: [id, title, finished, test]
       properties:
         id: { type: string }
         title: { type: string }
-        finished: { type: boolean, description: 'Then every save asks for a reason' }
+        finished: { type: boolean, description: 'Then nothing can be saved: 409, event_finished' }
+        test: { type: boolean, description: 'A test event: nothing in it counts' }
     ConfigList:
       type: object
       additionalProperties: false
@@ -6313,7 +6319,7 @@ components:
           description: 'The one the editor was opened with. Required with save; with check, another one is answered with "conflict"'
           type: [string, 'null']
           pattern: '^[0-9a-f]{16}$'
-        reason: { type: [string, 'null'], maxLength: 500, description: 'With save, in a finished event' }
+        reason: { deprecated: true, type: [string, 'null'], description: 'Older apps send it. Not looked at' }
         restored: { type: [string, 'null'], maxLength: 60, description: 'With save: the older version the text came from, for the history' }
         backup: { type: [string, 'null'], description: 'The name of the backup, up to 60 characters' }
     ConfigNew:
@@ -6329,7 +6335,7 @@ components:
         name: { type: string, maxLength: 200 }
         provas: { type: array, items: { type: string } }
         text: { type: string }
-        reason: { type: [string, 'null'], maxLength: 500 }
+        reason: { deprecated: true, type: [string, 'null'], description: 'Older apps send it. Not looked at' }
         preview: { $ref: '#/components/schemas/ConfigPreviewAsked' }
         copied_from:
           description: Its own errors do not stop the copy
@@ -6347,11 +6353,10 @@ components:
       required: [result, problems, changes, preview, conflict, page, recalculated]
       properties:
         result:
-          enum: [checked, saved, unchanged, conflict, refused, reason_needed, exists]
+          enum: [checked, saved, unchanged, conflict, refused, exists]
           description: >-
             conflict, somebody changed it since it was opened; refused, it has
-            new errors; reason_needed, the event is finished; exists, the id of
-            a new one is taken
+            new errors; exists, the id of a new one is taken
         problems: { type: array, items: { $ref: '#/components/schemas/ConfigProblem' } }
         changes:
           description: 'With check, when asked for, and when nothing is so wrong that it cannot be worked out'
@@ -6644,10 +6649,11 @@ components:
         event:
           type: object
           additionalProperties: false
-          required: [id, title]
+          required: [id, title, test]
           properties:
             id: { type: string }
             title: { type: string }
+            test: { type: boolean, description: 'A test event: nothing in it counts' }
         links: { $ref: '#/components/schemas/EventLinks' }
         copied_from: { $ref: '#/components/schemas/EventLinksCopiedFrom' }
         version: { $ref: '#/components/schemas/ConfigVersionId' }
@@ -10113,11 +10119,12 @@ components:
         event:
           type: object
           additionalProperties: false
-          required: [id, title, finished]
+          required: [id, title, finished, test]
           properties:
             id: { type: string }
             title: { type: string }
             finished: { type: boolean }
+            test: { type: boolean, description: 'A test event: nothing in it counts' }
         id: { type: integer }
         name: { type: string }
         open: { type: boolean }
@@ -10549,14 +10556,14 @@ components:
     CarsToAdd:
       type: object
       additionalProperties: false
-      required: [cars, reason]
+      required: [cars]
       properties:
         cars: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/NewCar' } }
-        reason: { type: [string, 'null'], maxLength: 500, description: 'Why, which a finished event asks for' }
+        reason: { deprecated: true, type: [string, 'null'], description: 'Older apps send it. Not looked at' }
     CarSave:
       type: object
       additionalProperties: false
-      required: [name, short_name, school, short_school, city, state, team_id, present, disqualified, version, reason]
+      required: [name, short_name, school, short_school, city, state, team_id, present, disqualified, version]
       properties:
         name: { type: [string, 'null'] }
         short_name: { type: [string, 'null'], description: For the live broadcast }
@@ -10568,13 +10575,12 @@ components:
         present: { type: boolean }
         disqualified: { type: boolean }
         version: { $ref: '#/components/schemas/ConfigVersionId' }
-        reason: { type: [string, 'null'], maxLength: 500, description: 'Why, which a finished event asks for' }
+        reason: { deprecated: true, type: [string, 'null'], description: 'Older apps send it. Not looked at' }
     CarDelete:
       type: object
       additionalProperties: false
-      required: [reason]
       properties:
-        reason: { type: [string, 'null'], maxLength: 500, description: 'Why, which a finished event asks for' }
+        reason: { deprecated: true, type: [string, 'null'], description: 'Older apps send it. Not looked at' }
     FilledCar:
       type: object
       description: >-
@@ -10613,12 +10619,13 @@ components:
         event:
           type: object
           additionalProperties: false
-          required: [id, title, year, finished]
+          required: [id, title, year, finished, test]
           properties:
             id: { type: string }
             title: { type: string }
             year: { type: [integer, 'null'] }
-            finished: { type: boolean, description: A change then asks for a reason }
+            finished: { type: boolean, description: Then only the team of a car can be changed }
+            test: { type: boolean, description: 'A test event: nothing in it counts' }
         program: { $ref: '#/components/schemas/TeamProgram' }
         cars: { type: array, description: By number, items: { $ref: '#/components/schemas/EventCar' } }
         teams: { type: array, description: By name, items: { $ref: '#/components/schemas/CarTeam' } }
@@ -10729,10 +10736,11 @@ components:
     NotificationEvent:
       type: object
       additionalProperties: false
-      required: [id, title]
+      required: [id, title, test]
       properties:
         id: { type: string }
         title: { type: string }
+        test: { type: boolean, description: 'A test event: nothing is sent about it, and nobody can follow it' }
     NotificationTeam:
       type: object
       additionalProperties: false
@@ -10840,6 +10848,7 @@ components:
         - too_large             # 413, over the endpoint's limit (BodySize), or 1 MB (nginx)
         - json_required         # 415
         - closed                # 409, sign-up for the event is not open
+        - event_finished        # 409, the event has ended: nothing was stored, "error" says who can reopen it
         - registration_closed   # 409, nobody may register yet: /voluntarios says so
         - unknown_person        # 409, go to /voluntarios, which asks who they are
         - account_in_use        # 409

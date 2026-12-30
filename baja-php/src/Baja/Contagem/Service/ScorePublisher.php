@@ -8,6 +8,7 @@ use Baja\Contagem\Engine\Data\EngineResult;
 use Baja\Contagem\Engine\PublishedValues;
 use Baja\Contagem\Engine\RaceTimeline;
 use Baja\Contagem\Engine\Settings;
+use Baja\Evento\EventLock;
 use Baja\Model\Map\InputTableMap;
 use Baja\Model\Prova;
 use Baja\Notas\Recalculations;
@@ -323,7 +324,10 @@ final class ScorePublisher
     {
         Recalculations::whileHoldingIfFree(
             $this->prova,
-            fn(bool $mayWorkOut) => Propel::getWriteConnection('resultados')->transaction(fn() => $work($mayWorkOut)),
+            fn(bool $mayWorkOut) => Propel::getWriteConnection('resultados')->transaction(function () use ($work, $mayWorkOut): void {
+                EventLock::hold((string) $this->prova->getEventoId());
+                $work($mayWorkOut);
+            }),
         );
         $toWorkOut = $this->toWorkOut;
         $this->toWorkOut = [];

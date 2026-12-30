@@ -26,13 +26,13 @@ use Baja\Rbac\Scope\ScopeNode;
  *   PUT    car          changes it, with its team
  *   DELETE car          only one that has nothing in the event
  *
- * The rules are in Baja\Equipes\Cars.
+ * The rules are in Baja\Equipes\Cars. Older apps still send "reason", why they
+ * change a finished event: it is accepted and not looked at.
  */
 final class EventCarEndpoints
 {
     /** A number that a car has. A new one is from 1 to 999, but older cars may have others. */
     private const NUMBER = '/^(0|[1-9][0-9]{0,5})$/';
-    private const LONGEST_REASON = 500;
 
     /** @return Endpoint[] */
     public static function all(): array
@@ -92,9 +92,8 @@ final class EventCarEndpoints
         if (!$isList || array_diff_key($request->body, ['cars' => 0, 'reason' => 0]) !== []) {
             throw ApiError::invalidFields(['cars' => 'Valor inválido.']);
         }
-        $reason = self::reason($request);
-        return RegistryOutcome::of(Kind::CAR, [], static function () use ($request, $cars, $reason): null {
-            Cars::add($request->query['evt'], $cars, $reason, self::username($request));
+        return RegistryOutcome::of(Kind::CAR, [], static function () use ($request, $cars): null {
+            Cars::add($request->query['evt'], $cars, self::username($request));
             return null;
         });
     }
@@ -116,19 +115,17 @@ final class EventCarEndpoints
     private static function save(Request $request): array
     {
         [$sent, $opened] = RegistryOutcome::opened($request);
-        $reason = self::reason($request);
         $typed = array_diff_key($sent, ['reason' => 0]);
         return RegistryOutcome::of(Kind::CAR, $typed, static fn(): string
-            => Cars::save($request->query['evt'], (int) $request->query['car'], $typed, $opened, $reason, self::username($request)));
+            => Cars::save($request->query['evt'], (int) $request->query['car'], $typed, $opened, self::username($request)));
     }
 
     /** @return array<string, mixed> schema TeamRegistryOutcome */
     private static function delete(Request $request): array
     {
-        $reason = self::reason($request);
-        return RegistryOutcome::of(Kind::CAR, [], static function () use ($request, $reason): null {
+        return RegistryOutcome::of(Kind::CAR, [], static function () use ($request): null {
             $eventId = $request->query['evt'];
-            foreach (Cars::delete($eventId, (int) $request->query['car'], $reason, self::username($request)) as $provaId) {
+            foreach (Cars::delete($eventId, (int) $request->query['car'], self::username($request)) as $provaId) {
                 $request->afterAnswer(static fn() => Recalculations::afterAnswer($eventId, $provaId));
             }
             return null;
@@ -152,16 +149,6 @@ final class EventCarEndpoints
     {
         $user = $request->caller()->user;
         return static fn(string $eventId): bool => self::mayManage($user, $eventId);
-    }
-
-    /** Why, which only a finished event needs. Null when nothing was typed. */
-    private static function reason(Request $request): ?string
-    {
-        $reason = $request->body['reason'] ?? null;
-        if ($reason !== null && (!is_string($reason) || !mb_check_encoding($reason, 'UTF-8') || mb_strlen($reason) > self::LONGEST_REASON)) {
-            throw ApiError::invalidFields(['reason' => 'Use até ' . self::LONGEST_REASON . ' letras.']);
-        }
-        return $reason === null || trim($reason) === '' ? null : trim($reason);
     }
 
     private static function username(Request $request): string

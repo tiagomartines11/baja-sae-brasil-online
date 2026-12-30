@@ -41,7 +41,7 @@ final class GrantableNodes
         foreach ($con->query('SELECT evento_id, fila_id, nome FROM fila ORDER BY fila_id')->fetchAll(PDO::FETCH_NUM) as [$ev, $id, $nome]) {
             $filas[(string) $ev][] = [(int) $id, (string) $nome];
         }
-        foreach ($con->query('SELECT evento_id, nome FROM evento ORDER BY evento_id DESC')->fetchAll(PDO::FETCH_NUM) as [$ev, $nome]) {
+        foreach ($con->query("SELECT evento_id, IF(teste, CONCAT(nome, ' (teste)'), nome) FROM evento ORDER BY evento_id DESC")->fetchAll(PDO::FETCH_NUM) as [$ev, $nome]) {
             $ev = (string) $ev;
             $group = 'Evento ' . $ev;
             $candidates[] = [ScopeNode::evento($ev), "Evento $ev — " . html_entity_decode((string) $nome, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $group];

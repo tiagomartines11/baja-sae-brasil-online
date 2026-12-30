@@ -1,6 +1,6 @@
 <!--
 	The last step before a save: what was changed in the config, what the check
-	says, and what changes in the results. In a finished event it asks why.
+	says, and what changes in the results.
 -->
 <script lang="ts">
 	import Dialog from '#lib/screens/notas/Dialog.svelte';
@@ -14,8 +14,6 @@
 		kind,
 		before,
 		after,
-		finished,
-		reason = $bindable(),
 		busy,
 		error,
 		onsave,
@@ -27,9 +25,6 @@
 		/** Null for a new config. */
 		before: Content | null;
 		after: Content;
-		finished: boolean;
-		/** Why a finished event is changed. Whoever saves empties it: it is for one save. */
-		reason: string;
 		busy: boolean;
 		/** Why the save did not happen. */
 		error: string;
@@ -37,17 +32,11 @@
 		onclose: () => void;
 	} = $props();
 
-	let reasonMissing = $state(false);
-	let reasonField = $state<HTMLTextAreaElement>();
-	const id = $props.id();
-
 	const nothingTyped = $derived(before !== null && before.name === after.name && before.text === after.text && before.provas.join() === after.provas.join());
 
 	function save(event: SubmitEvent) {
 		event.preventDefault();
-		reasonMissing = finished && reason.trim() === '';
-		if (reasonMissing) reasonField?.focus();
-		else if (!busy) onsave();
+		if (!busy) onsave();
 	}
 </script>
 
@@ -81,14 +70,7 @@
 				<Changes changes={answer.changes} />
 			{/if}
 
-			{#if !nothingTyped}
-				{#if finished}
-					<h3><label for="{id}-reason">Por que mudar um evento finalizado?</label></h3>
-					<textarea id="{id}-reason" rows="2" maxlength="500" bind:value={reason} bind:this={reasonField} aria-describedby="{id}-reason-help" aria-invalid={reasonMissing}></textarea>
-					<p class="reason-help" class:missing={reasonMissing} id="{id}-reason-help">{reasonMissing ? 'Escreva o motivo para salvar.' : 'O motivo fica no histórico.'}</p>
-				{/if}
-				<p class="save-error" role="alert">{error}</p>
-			{/if}
+			{#if !nothingTyped}<p class="save-error" role="alert">{error}</p>{/if}
 			<div class="buttons">
 				{#if !nothingTyped}
 					<button type="submit" class="button primary" aria-disabled={busy}>{busy ? 'Salvando…' : before === null ? 'Criar' : 'Salvar'}</button>
@@ -107,8 +89,7 @@
 	h3:first-child {
 		margin-top: 0;
 	}
-	.muted,
-	.reason-help {
+	.muted {
 		color: var(--ink-muted);
 		font-size: 15px;
 	}
@@ -119,22 +100,8 @@
 	li {
 		overflow-wrap: anywhere;
 	}
-	textarea {
-		display: block;
-		width: 100%;
-		padding: var(--space-2) var(--space-3);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		background: var(--surface);
-		color: var(--ink);
-		font: 400 16px/24px var(--font-body);
-		resize: none;
-	}
-	.missing,
 	.save-error {
 		color: var(--danger);
-	}
-	.save-error {
 		min-height: 48px;
 		padding-top: var(--space-3);
 	}

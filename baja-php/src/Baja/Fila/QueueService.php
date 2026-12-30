@@ -235,9 +235,7 @@ final class QueueService
 
     private function requireEventRunning(QueueChange $change): void
     {
-        if ($change->queue->eventFinished) {
-            throw new Refused(Refused::EVENT_FINISHED, 'Este evento já terminou.');
-        }
+        $change->holdEvent();
     }
 
     private function requireOpen(QueueChange $change): void

@@ -3,6 +3,8 @@ namespace Baja\Juiz;
 
 use Baja\Auth\Csrf;
 use Baja\EventLinks\LinkStore;
+use Baja\Evento\EventCopy;
+use Baja\Evento\TestMark;
 use Baja\Model\EventoQuery;
 use Baja\Model\Evento;
 use Baja\Model\ProvaQuery;
@@ -39,7 +41,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $cloneProvas    = !empty($_POST['clone_provas']);
     $cloneResultados= !empty($_POST['clone_resultados']);
     $autoUpdateAno   = !empty($_POST['auto_update_ano']);
-    
+    // A test event may come with the cars and scores, and then with the provas
+    // and resultados they need (BAJAAPP-160). A real one never does.
+    $teste           = !empty($_POST['teste']);
+    $copiaNotas      = !empty($_POST['copia_notas']);
+    if ($copiaNotas && !$teste) {
+        die('Só um evento de teste pode copiar equipes e notas. Volte e marque "Evento de teste".');
+    }
+    $cloneProvas     = $cloneProvas || $copiaNotas;
+    $cloneResultados = $cloneResultados || $copiaNotas;
 
     if (!$refEventoId || !$novoEventoId) {
         die("Falta ID novo evento e/ou evento referência.");
@@ -63,12 +73,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             fn() => $con->transaction(function() use (
             $refEventoId, $novoEventoId,
             $cloneProvas, $cloneResultados,
-            $autoUpdateAno, $con
+            $autoUpdateAno, $teste, $copiaNotas, $con
         ) {
 
             // Para presidente e mandato, copia do último evento tipo=0 (nacional)
             // do mesmo programa (Baja, Fórmula...): cada um tem o seu
             $refEventoPresidente = SitePrograma::doEvento((string) $refEventoId)->eventos()
+                ->filterByTeste(false)
                 ->filterByTipo('Nacional')
                 ->orderByAno('desc')
                 ->findOne($con);
@@ -125,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $novoEvento->setData(null);            
             $novoEvento->setLocal($refEvento->getLocal());
             $novoEvento->setEmAndamento(false);
+            $novoEvento->setTeste($teste);
             $novoEvento->save($con);
 
             // The public only sees them after somebody has checked them.
@@ -169,6 +181,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $newR->save($con);
                 }
             }
+
+            if ($copiaNotas) {
+                EventCopy::carsAndScores((string) $refEventoId, (string) $novoEventoId);
+            }
         }),
             (string) $refEventoId
         );
@@ -189,7 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $eventos = EventoQuery::create()->orderByEventoId('desc')->find();
 
-Template::printHeader("Detalhes do Evento", false);
+Template::printHeader("Clonar Evento", false, false);
 
 ?>
 <div style="max-width: 1000px; margin: 0 auto; height:100vh;">
@@ -215,7 +231,7 @@ Template::printHeader("Detalhes do Evento", false);
                         <select name="ref_evento_id">
                             <option disabled selected value> -- Selecione -- </option>
             <?php foreach ($eventos as $ev) { ?>
-                            <option value="<?= Html::field($ev->getEventoId()) ?>" ><?= Html::e($ev->getEventoId()) ?></option>
+                            <option value="<?= Html::field($ev->getEventoId()) ?>" ><?= Html::e($ev->getEventoId() . TestMark::suffix($ev)) ?></option>
             <?php } ?>
                         </select>
                     </td>
@@ -231,6 +247,23 @@ Template::printHeader("Detalhes do Evento", false);
                 <tr>
                     <td>Atualizar ano automaticamente?</td>
                     <td><input type="checkbox" name="auto_update_ano" value="1" /></td>
+                </tr>
+                <tr>
+                    <td>Evento de teste?</td>
+                    <td><input type="checkbox" name="teste" id="teste" value="1" />
+                        <span style="font-size: 12px; margin-left: 8px;">Para experimentar. Não aparece para o público, não envia notificações e pode ser apagado depois. Não dá para mudar depois de criar.</span></td>
+                </tr>
+                <tr>
+                    <td>Copiar também equipes e notas?</td>
+                    <td><input type="checkbox" name="copia_notas" id="copia_notas" value="1" disabled />
+                        <span style="font-size: 12px; margin-left: 8px;">Só para evento de teste. Copia equipes, provas, notas, chaves, resultados e premiações. As voltas da contagem não vêm, e ela começa sem enviar para as notas.</span>
+                        <script>
+                            document.getElementById('teste').addEventListener('change', function () {
+                                var copia = document.getElementById('copia_notas');
+                                copia.disabled = !this.checked;
+                                if (!this.checked) copia.checked = false;
+                            });
+                        </script></td>
                 </tr>
                 <tr>
                     <td colspan="2">⚠️ ATENÇÃO!!<br/>Revise com atenção todos os dados do evento, provas e resultados após a clonagem.<br/>Os links da página do evento também são copiados, e só aparecem para o público depois de conferidos em Configurar.</td>                    

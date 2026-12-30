@@ -118,7 +118,7 @@ if ($erroCsrf): ?>
                         <option value="<?= $e((string) $evento->getEventoId()) ?>"
                             <?= $enviado['evento'] === (string) $evento->getEventoId() ? 'selected' : '' ?>>
                             <?= $e((string) $evento->getEventoId()) ?> —
-                            <?= $e(html_entity_decode((string) $evento->getNome(), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?>
+                            <?= $e(html_entity_decode((string) $evento->getNome(), ENT_QUOTES | ENT_HTML5, 'UTF-8') . \Baja\Evento\TestMark::suffix($evento)) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>

@@ -69,7 +69,7 @@ $loginRedirect = Url::subdomain('juiz', EventoDoPedido::caminho('index.php'));
 // and a browser preserves an action's query string on a POST.
 $loginAction   = Url::forum('/app.php/baja/login?redirect=' . urlencode($loginRedirect));
 
-Template::printHeader("Login", false);
+Template::printHeader("Login", false, false);
 
 echo '
 <div style="max-width:400px; margin: 0 auto">

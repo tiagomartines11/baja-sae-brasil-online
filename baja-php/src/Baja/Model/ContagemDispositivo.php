@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\ContagemDispositivo as BaseContagemDispositivo;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\ContagemDispositivo as BaseContagemDispositivo;
  */
 class ContagemDispositivo extends BaseContagemDispositivo
 {
-
+    use HeldByItsEvent;
 }

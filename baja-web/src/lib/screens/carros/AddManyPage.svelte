@@ -4,6 +4,8 @@
 -->
 <script lang="ts">
 	import type { EventCars, FilledCar } from '#lib/api/appClient.ts';
+	import TestMark from '#lib/components/TestMark.svelte';
+	import EventEnded from '#lib/components/EventEnded.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import FormField from '#lib/screens/equipes/FormField.svelte';
 	import { Loaded } from '#lib/screens/equipes/loaded.svelte.ts';
@@ -15,7 +17,6 @@
 	import { session } from '#lib/session/session.svelte.ts';
 	import { carsToAdd, countText, HIGHEST_NUMBER, numberProblems, problemsByRow, rowsToRepeat, type Row } from './cars.ts';
 	import { carsAddress } from './place.ts';
-	import ReasonField from './ReasonField.svelte';
 
 	let { event }: { event: string } = $props();
 
@@ -27,7 +28,6 @@
 	let rows = $state<Row[]>([]);
 	let isLoading = $state(false);
 	let failed = $state<string | null>(null);
-	let reason = $state('');
 	/** How many were added, when it is done. */
 	let added = $state<number | null>(null);
 	/** Of the last attempt, until something is changed. */
@@ -77,7 +77,7 @@
 	async function save(submit: SubmitEvent) {
 		submit.preventDefault();
 		const cars = carsToAdd(rows);
-		if ((await saving.send('POST', `/cars?evt=${event}`, { cars, reason: reason.trim() || null })) === null) {
+		if ((await saving.send('POST', `/cars?evt=${event}`, { cars })) === null) {
 			refused = problemsByRow(saving.wrong, rows);
 			// Somebody may have added cars since: the numbers they took are shown.
 			page.again();
@@ -92,10 +92,13 @@
 	<LoadFailed title="Adicionar vários carros" error={page.error} refused="Você não cuida dos carros deste evento" help="Se deveria, fale com quem organiza o evento." onretry={() => page.again()} />
 {:else}
 	<h1>Adicionar vários carros</h1>
+	<TestMark event={page.answer?.event} />
 	{#if page.answer === null}
 		<div role="status" aria-label="Carregando"><span class="placeholder" style="height: 400px"></span></div>
 	{:else if added !== null}
 		<Notice kind="info" title={added === 1 ? '1 carro adicionado' : `${added} carros adicionados`}><a href={carsAddress(event)}>Ver os carros do evento</a></Notice>
+	{:else if page.answer.event.finished}
+		<EventEnded />
 	{:else if page.answer.sources.length === 0}
 		<Notice kind="warn" title="Nenhum outro evento deste programa tem carros">Adicione os carros um a um.</Notice>
 	{:else}
@@ -131,7 +134,6 @@
 						{/if}
 					{/snippet}
 				</RegistryTable>
-				{#if page.answer.event.finished}<ReasonField bind:reason wrong={saving.wrong.reason} />{/if}
 				<p class="ready" role="status">
 					{#if problems.size > 0}<span class="problem">Falta corrigir: {toCorrect.slice(0, 5).join(', ')}{toCorrect.length > 5 ? ` e mais ${toCorrect.length - 5}` : ''}.</span>{:else}{saving.said?.text ?? ''}{/if}
 				</p>

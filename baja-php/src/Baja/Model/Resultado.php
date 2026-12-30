@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\Resultado as BaseResultado;
 
 /**
@@ -16,6 +17,8 @@ use Baja\Model\Base\Resultado as BaseResultado;
  */
 class Resultado extends BaseResultado
 {
+    use HeldByItsEvent;
+
     /**
      * @return object
      */

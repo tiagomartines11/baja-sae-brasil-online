@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Notas;
 
+use Baja\Evento\EventLock;
 use Propel\Runtime\Propel;
 use Throwable;
 
@@ -80,6 +81,7 @@ final class ScoreRows
      */
     public static function write(ScoreRow $read, array $values): void
     {
+        EventLock::hold($read->eventId);
         $key = [$read->eventId, $read->provaId, $read->car];
         $json = (string) json_encode($values);
         if ($read->exists) {
@@ -107,6 +109,7 @@ final class ScoreRows
     /** Removes the car's score. Its version goes on in nota_apagada. */
     public static function delete(ScoreRow $read): void
     {
+        EventLock::hold($read->eventId);
         $key = [$read->eventId, $read->provaId, $read->car];
         if (self::execute('DELETE FROM input WHERE evento_id = ? AND prova_id = ? AND equipe_id = ? AND versao = ?', [...$key, $read->rowVersion]) !== 1) {
             throw new RowMoved();
@@ -121,6 +124,7 @@ final class ScoreRows
     public static function deleteAll(string $eventId, string $provaId): void
     {
         self::step(function () use ($eventId, $provaId): void {
+            EventLock::hold($eventId);
             self::execute(
                 'INSERT INTO nota_apagada (evento_id, prova_id, equipe_id, versao)
                  SELECT evento_id, prova_id, equipe_id, input.versao + 1 FROM input WHERE evento_id = ? AND prova_id = ?

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Baja\Fila;
 
+use Baja\Evento\EventLock;
+use Baja\Evento\EventLocked;
 use PDO;
 use PDOException;
 use Propel\Runtime\Connection\ConnectionInterface;
@@ -58,6 +60,26 @@ final class QueueChange
                 }
                 throw $error;
             }
+        }
+    }
+
+    /**
+     * Nothing about a queue changes after its event ends (Baja\Evento\EventLock).
+     *
+     * @throws Refused
+     */
+    public function holdEvent(): void
+    {
+        self::holdEventOf($this->queue->eventoId);
+    }
+
+    /** @throws Refused */
+    public static function holdEventOf(string $eventoId): void
+    {
+        try {
+            EventLock::hold($eventoId);
+        } catch (EventLocked) {
+            throw new Refused(Refused::EVENT_FINISHED, 'Este evento já terminou.');
         }
     }
 

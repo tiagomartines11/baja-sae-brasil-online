@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\Configuracao;
 
+use Baja\Evento\EventLock;
 use Baja\Model\Map\EventoTableMap;
 use Baja\Model\Map\ProvaTableMap;
 use Baja\Model\Map\ResultadoTableMap;
@@ -57,6 +58,7 @@ final class ConfigStore
         if ($backups !== null && $kind->backupColumn() !== null) {
             $values[$kind->backupColumn()] = $backups;
         }
+        EventLock::hold($draft->eventId);
         $sets = array_map(static fn(string $column): string => "$column = :$column", array_keys($values));
         self::connection()
             ->prepare('UPDATE ' . $kind->table() . ' SET ' . implode(', ', $sets) . ' WHERE ' . self::where($kind))
@@ -67,6 +69,7 @@ final class ConfigStore
     /** Stores a new prova or resultado. The table refuses an id that is taken (an exception). */
     public static function create(Draft $draft): void
     {
+        EventLock::hold($draft->eventId);
         $values = ['evento_id' => $draft->eventId, $draft->kind->idColumn() => $draft->id, 'nome' => $draft->name, $draft->kind->textColumn() => self::json($draft)];
         if ($draft->kind === ConfigKind::Resultado) {
             $values['inputs'] = self::inputs($draft->provas);
@@ -80,6 +83,7 @@ final class ConfigStore
     /** Stores only the backups. */
     public static function writeBackups(ConfigKind $kind, string $eventId, string $id, string $backups): void
     {
+        EventLock::hold($eventId);
         self::connection()
             ->prepare('UPDATE ' . $kind->table() . ' SET ' . $kind->backupColumn() . ' = :backups WHERE ' . self::where($kind))
             ->execute(['backups' => $backups] + self::key($kind, $eventId, $id));

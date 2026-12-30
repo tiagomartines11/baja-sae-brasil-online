@@ -14,9 +14,10 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import Notice from '#lib/components/Notice.svelte';
 	import PickerSheet from '#lib/components/PickerSheet.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { carsAddress } from '#lib/screens/carros/place.ts';
 	import { registryAddress } from '#lib/screens/equipes/place.ts';
-	import { eventGroups, homeView } from '#lib/screens/inicio/homeView.ts';
+	import { eventGroups, eventLabel, homeView } from '#lib/screens/inicio/homeView.ts';
 	import { VOLUNTEER_PATH } from '#lib/screens/voluntarios/nextStep.ts';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { FRONT_PAGE_PATH, RESULTS_PATH } from '#lib/site/navigation.ts';
@@ -106,11 +107,12 @@
 		<PickerSheet
 			name="event"
 			label="Evento"
-			selectedLabel={event.title}
+			selectedLabel={eventLabel(event)}
 			groups={eventGroups(events)}
 			selectedValue={event.id}
 			addressFor={(id) => `?evt=${id}`}
 		/>
+		<TestMark {event} />
 		{#each SECTIONS as section (section.id)}
 			{@const links = items.filter((item) => item.section === section.id)}
 			{@const own = ofVolunteers.filter((page) => page.section === section.id)}

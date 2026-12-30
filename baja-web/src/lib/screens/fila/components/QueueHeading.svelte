@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import type { Queue } from '#lib/api/types.ts';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { clockTime, clockTimeWithSeconds, openingText } from '../texts.ts';
 
 	let {
@@ -27,7 +28,7 @@
 		<span class="placeholder" style="width: 240px; height: 40px"></span>
 		<span class="placeholder" style="width: 200px; height: 24px"></span>
 	{:else}
-		<p class="event">{queue.event.title}</p>
+		<p class="event" class:marked={queue.event.test}><TestMark event={queue.event} /><span>{queue.event.title}</span></p>
 		<h1>{queue.name}</h1>
 		<p class="state">
 			{#if isCurrent}
@@ -57,6 +58,18 @@
 	.event {
 		color: var(--ink-muted);
 		font: 600 14px/20px var(--font-data);
+	}
+	/* The mark is taller than the line, which keeps its height. */
+	.marked {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		overflow: visible;
+	}
+	.marked span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	h1 {
 		font: 700 32px/40px var(--font-display);

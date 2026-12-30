@@ -287,6 +287,7 @@ jobs:
       #   32  the phone notifications (BAJAAPP-153)
       #   33  schools and permanent teams, empty (BAJAAPP-13)
       #   34  the forum account of each user (BAJAAPP-161)
+      #   35  test events (BAJAAPP-160)
       # 03 and 04 are the forum databases, which SKIP_AUTH pages never read.
       - name: Load the dev seed
         working-directory: baja-infra/mysql/init
@@ -333,6 +334,7 @@ jobs:
           mysql -uroot -proot < 32-notificacoes.sql
           mysql -uroot -proot < 33-equipes.sql
           mysql -uroot -proot < 34-user-conta-forum.sql
+          mysql -uroot -proot < 35-evento-teste.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition
@@ -393,6 +395,18 @@ jobs:
           BAJA_TEST_DB_USER: root
           BAJA_TEST_DB_PASS: root
         run: vendor/bin/phpunit --testsuite prova-db --fail-on-skipped
+
+      # An event after its end, and test events (BAJAAPP-160): every way of
+      # writing to an ended event is refused and leaves its tables as they
+      # were. The lap counting is among them, hence Redis.
+      - name: PHPUnit (ended events and test events)
+        env:
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: '6380'
+          BAJA_TEST_DB: '1'
+          BAJA_TEST_DB_USER: root
+          BAJA_TEST_DB_PASS: root
+        run: vendor/bin/phpunit --testsuite evento-db --fail-on-skipped
 
       # The event archive queue (BAJAAPP-67): marking an event finalizado
       # records exactly one pending archive, and the nightly job consumes

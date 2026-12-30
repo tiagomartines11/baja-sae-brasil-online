@@ -131,7 +131,8 @@ No `try`/`catch` can stop it, and nothing after it runs. In production:
   saving runs the prova's formulas.
 
 The usual cause is a formula PHP 8 refuses to compile. That is what stopped
-the check itself on a copy of production (BAJAAPP-63), in 18SU's APR prova:
+the check itself on the test data (BAJAAPP-63), in 18SU's APR prova. It does not
+fail in production:
 
 ```
 ($DTA == 1 ?  0 : ($DTA == 2 ?  -30 : $DTA == 3 ?  -45 : -90))

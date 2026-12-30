@@ -70,8 +70,9 @@ new car starts with in [`EventCars.php`](../baja-php/src/Baja/Equipes/EventCars.
   offers "Marcar ausente". The empty entries that a calculated prova makes for
   every car are not scores: they go with the car, and that prova is recalculated.
 - **Disqualifying** recalculates nothing by itself.
-- **A finished event asks why**, and the reason goes to the history. Linking a car
-  to a team doesn't ask.
+- **After the event ends nothing of a car changes**, and none is added or deleted.
+  Only its link to a team still changes: it changes no result. Old lines of the
+  history keep the reason that used to be asked.
 - **An event the public doesn't see** is offered as a start only to who manages
   its cars.
 - **An old value that would be refused today** may stay, until somebody changes

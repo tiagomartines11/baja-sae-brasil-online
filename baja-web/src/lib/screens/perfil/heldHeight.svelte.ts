@@ -42,6 +42,20 @@ export class HeldHeight {
 	noFloor(): void {
 		this.#floor = 0;
 	}
+	/**
+	 * For content that may also get taller: call it before the change, and what
+	 * it returns after it. The page scrolls by as much as the box grew, so what
+	 * is below stays where it was on the screen. Right after a press it does nothing.
+	 */
+	holdBelow(): () => Promise<void> {
+		const isLate = performance.now() - this.#pressedAt > ANSWER_MS;
+		const bottom = this.element?.getBoundingClientRect().bottom ?? 0;
+		return async () => {
+			await tick();
+			const grown = (this.element?.getBoundingClientRect().bottom ?? 0) - bottom;
+			if (isLate && grown > 0) window.scrollBy({ top: grown, behavior: 'instant' });
+		};
+	}
 	async settle(): Promise<void> {
 		const box = this.element;
 		if (!box) return; // the box itself went away with the change

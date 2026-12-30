@@ -25,7 +25,7 @@ final class ConfigHistory
     /**
      * Adds a line. Call it in the transaction that stores the config.
      *
-     * @param ?string $reason why, asked for a finished event
+     * @param ?string $reason null today. Lines from before BAJAAPP-160 say why a finished event was changed
      * @param ?string $origin what it was copied from, or the backup put back
      */
     public static function add(string $action, string $user, ?string $reason, ?string $origin, ?StoredConfig $before, StoredConfig $after): void

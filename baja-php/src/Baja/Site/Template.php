@@ -31,6 +31,7 @@ class Template
         </head>
         <body class="body-blue">
         <?php
+        echo \Baja\Evento\TestMark::band();
         self::printMenu();
     }
 
@@ -100,7 +101,7 @@ class Template
                 <li><a id="relogio" href="clock.php">Relógio Oficial</a></li>
                 <li><a id="Arquivo" href="#">Arquivo</a><ul>
                 <?php
-                $eventos = SitePrograma::doPedido()->eventos()->filterByAtivo(1)->orderByTipo()->orderByAno()->find();
+                $eventos = SitePrograma::doPedido()->eventos()->filterByAtivo(1)->filterByTeste(false)->orderByTipo()->orderByAno()->find();
                 $tipo = -1;
                 foreach ($eventos as $evento) {
                     if ($tipo != $evento->getTipo()) {

@@ -116,6 +116,16 @@
             <directory>tests/Push/Db</directory>
         </testsuite>
         <!--
+          An event after its end, and test events (BAJAAPP-160,
+          docs/evento.md): every way of writing to an ended event is refused
+          and leaves every table as it was, and works while it runs. Writes
+          made-up events, so it needs BAJA_TEST_DB set to 1 and the app's
+          database variables; skipped without them. MySQL and Redis.
+        -->
+        <testsuite name="evento-db">
+            <directory>tests/Evento/Db</directory>
+        </testsuite>
+        <!--
           The permanent teams (BAJAAPP-13, docs/equipes.md): the rules of the
           registry, who may change what, the import run twice, the migrations
           there and back, and every result of the dev seed the same with every

@@ -68,7 +68,7 @@ final class QueueEndpoints
         $configurable = [];
         foreach ($user === null ? [] : EventoQuery::create()->filterByFinalizado(false)->orderByAno('desc')->orderByTitulo()->find() as $evento) {
             if (Authorization::can($user, Permission::FILA_MANAGE, ScopeNode::evento((string) $evento->getEventoId()))) {
-                $configurable[] = ['id' => (string) $evento->getEventoId(), 'title' => (string) $evento->getTitulo()];
+                $configurable[] = ['id' => (string) $evento->getEventoId(), 'title' => (string) $evento->getTitulo(), 'test' => $evento->isTeste()];
             }
         }
         return ['managed' => $managed, 'teams' => $teams, 'configurable_events' => $configurable];

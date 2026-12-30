@@ -24,7 +24,7 @@ $eventos = array_filter(
     fn($ev) => Authorization::can($usuario, Permission::EVENTO_MANAGE, ScopeNode::evento((string) $ev->getEventoId()))
 );
 
-Template::printHeader("Admin");
+Template::printHeader("Eventos", true, false);
 
 ?>
 
@@ -51,7 +51,7 @@ Template::printHeader("Admin");
 <?php foreach ($eventos as $ev) { ?>
             <tr>
                 <td><a href="/<?= Html::e($ev->getEventoId()) ?>/admin.php"><?= Html::e($ev->getEventoId()) ?></a></td>
-                <td><?= ($ev->isEmAndamento()?'<b>':'') . Html::e($ev->getNome()) . ($ev->isEmAndamento()?'</b>':'') ?></td>
+                <td><?= ($ev->isEmAndamento()?'<b>':'') . Html::e($ev->getNome() . \Baja\Evento\TestMark::suffix($ev)) . ($ev->isEmAndamento()?'</b>':'') ?></td>
                 <td><?= Html::e($ev->getTipo()) ?></td>
                 <td><?= Html::e($ev->getAno()) ?></td>
                 <td><a href='evento.php?id=<?= Html::e($ev->getEventoId()) ?>'>&nbsp;✏️&nbsp;</a></td>

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/client.ts';
 import { eventGroups, homeView } from './homeView';
 
-const EVENT = { id: '26BR', title: 'Baja 2026', year: 2026 };
+const EVENT = { id: '26BR', title: 'Baja 2026', year: 2026, test: false };
 const NO_ROLES = { event: null, events: [], items: [], can_configure: false, can_notify: false, can_manage_cars: false, teams_program: null };
 
 describe('homeView', () => {
@@ -38,10 +38,15 @@ describe('homeView', () => {
 
 describe('eventGroups', () => {
 	it('puts the events under their years, in the order they came', () => {
-		const events = [EVENT, { id: '25BR', title: 'Baja 2025', year: 2025 }, { id: '25SE', title: 'Sudeste 2025', year: 2025 }];
+		const events = [EVENT, { id: '25BR', title: 'Baja 2025', year: 2025, test: false }, { id: '25SE', title: 'Sudeste 2025', year: 2025, test: false }];
 		expect(eventGroups(events).map((group) => [group.title, group.entries.map((entry) => entry.value)])).toEqual([
 			['2026', ['26BR']],
 			['2025', ['25BR', '25SE']]
 		]);
+	});
+
+	it('says which events are tests, and only those', () => {
+		const events = [EVENT, { id: '26TT', title: 'Treino', year: 2026, test: true }];
+		expect(eventGroups(events)[0].entries.map((entry) => entry.label)).toEqual(['Baja 2026', 'Treino (teste)']);
 	});
 });

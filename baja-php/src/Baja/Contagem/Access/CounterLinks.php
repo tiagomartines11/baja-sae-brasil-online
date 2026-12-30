@@ -7,6 +7,7 @@ use Baja\Auth\UserAccounts;
 use Baja\Contagem\Engine\Data\Source;
 use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Sync\DeviceTokens;
+use Baja\Evento\EventLock;
 use Baja\Model\ContagemFonte;
 use Baja\Model\ContagemFonteUsuario;
 use Baja\Model\ContagemFonteUsuarioQuery;
@@ -48,6 +49,7 @@ final class CounterLinks
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold((string) $fonte->getEventoId());
             $user = UserAccounts::forRequest()->rowNamed($username, $connection);
             ContagemRoles::give(ContagemRoles::COUNTER, (string) $fonte->getEventoId(), (string) $fonte->getProvaId(), $user, $addedBy);
 
@@ -93,6 +95,7 @@ final class CounterLinks
         $connection = Propel::getWriteConnection('resultados');
         $connection->beginTransaction();
         try {
+            EventLock::hold((string) $fonte->getEventoId());
             $link = ContagemFonteUsuarioQuery::create()->findPk([$fonte->getFonteId(), $username]);
             if ($link !== null) {
                 $link->delete();

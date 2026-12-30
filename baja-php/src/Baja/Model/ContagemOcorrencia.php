@@ -2,6 +2,7 @@
 
 namespace Baja\Model;
 
+use Baja\Evento\HeldByItsEvent;
 use Baja\Model\Base\ContagemOcorrencia as BaseContagemOcorrencia;
 
 /**
@@ -15,5 +16,5 @@ use Baja\Model\Base\ContagemOcorrencia as BaseContagemOcorrencia;
  */
 class ContagemOcorrencia extends BaseContagemOcorrencia
 {
-
+    use HeldByItsEvent;
 }

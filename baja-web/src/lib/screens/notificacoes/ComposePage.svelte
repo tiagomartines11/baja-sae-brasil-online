@@ -9,6 +9,7 @@
 	import { ApiError, fetchEvent } from '#lib/api/client.ts';
 	import type { ResultadoSummary } from '#lib/api/types.ts';
 	import Notice from '#lib/components/Notice.svelte';
+	import TestMark from '#lib/components/TestMark.svelte';
 	import { OTHER_PERSON, session } from '#lib/session/session.svelte.ts';
 	import { eventPageAddress, eventResultsAddress } from '#lib/site/navigation.ts';
 	import { findTeams } from './teams.ts';
@@ -153,7 +154,8 @@
 	</div>
 {:else}
 	<h1>Enviar notificação</h1>
-	<p class="event">{answer.event.title}</p>
+	<p class="event">{answer.event.title} <TestMark event={answer.event} /></p>
+	{#if answer.event.test}<p class="help">Nada é enviado de um evento de teste.</p>{/if}
 	{#if answer.capture}{@render captureNotice()}{/if}
 	<form onsubmit={review}>
 		<label class="field" for="title">Título</label>

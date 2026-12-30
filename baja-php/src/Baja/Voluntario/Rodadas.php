@@ -91,9 +91,9 @@ final class Rodadas
         $rodada = $this->rodadaDe($rodadaId, $leitor);
         $programas = [$rodada['programa_id'], ...$this->cadastros->programasAbaixo((string) $rodada['programa_id'])];
         return array_map(static fn(array $e) => [
-            'evento_id' => $e['evento_id'], 'nome' => NomeEvento::de($e, $e['evento_id']), 'ano' => $e['ano'] === null ? null : (int) $e['ano'], 'atual' => $e['evento_id'] === $rodada['evento_id'],
+            'evento_id' => $e['evento_id'], 'nome' => NomeEvento::de($e, $e['evento_id']) . ($e['teste'] ? ' (teste)' : ''), 'ano' => $e['ano'] === null ? null : (int) $e['ano'], 'atual' => $e['evento_id'] === $rodada['evento_id'],
         ], $this->banco->linhas(
-            'SELECT evento_id, titulo, nome, ano FROM evento WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY evento_id <=> ? DESC, ano <=> ? DESC, ano DESC, evento_id DESC',
+            'SELECT evento_id, titulo, nome, ano, teste FROM evento WHERE programa_id IN (' . Banco::marcas($programas) . ') ORDER BY evento_id <=> ? DESC, ano <=> ? DESC, ano DESC, evento_id DESC',
             [...$programas, $rodada['evento_id'], (int) substr((string) $rodada['inicio'], 0, 4)]
         ));
     }

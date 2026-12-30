@@ -12,12 +12,15 @@
 	let {
 		text = $bindable(),
 		problems,
-		describedBy
+		describedBy,
+		isLocked = false
 	}: {
 		text: string;
 		problems: Problem[];
 		/** The id of what says how many problems there are. */
 		describedBy: string;
+		/** It can be read, searched and copied, and not changed. */
+		isLocked?: boolean;
 	} = $props();
 
 	let field = $state<HTMLTextAreaElement>();
@@ -63,6 +66,7 @@
 			{id}
 			bind:this={field}
 			bind:value={text}
+			readonly={isLocked}
 			onscroll={() => (scrolled = field?.scrollTop ?? 0)}
 			aria-describedby={describedBy}
 			wrap="off"

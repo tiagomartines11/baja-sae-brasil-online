@@ -39,6 +39,8 @@ failure. The handler runs last, so it never repeats any of this.
   `Session::getCurrentUser()` here.
 - Errors are `{"success": false, "error": "<Portuguese>", "code": "<stable word>"}`,
   plus `"fields": {"<field>": "<what is wrong>"}` with `invalid_fields` (422).
+- An event in an answer has `test`: true for a
+  [test event](evento.md#evento-de-teste), which every screen has to say.
 - JSON keys are in English. **No personal data in an address**, not even as a
   parameter: addresses end up in logs. Send it in a body.
 
@@ -109,6 +111,13 @@ An endpoint that is worth abusing, such as one that sends an e-mail, has a
 stricter limit of its own, per hour: `limit: new StricterLimit('name',
 perAccount: 5, perAddress: 20)`.
 
+### An event that has ended
+
+Every save in it is answered 409 `event_finished`, whatever the endpoint, with a
+message for the person. The `Dispatcher` does it for whatever throws
+`Baja\Evento\EventLocked`; an endpoint needs nothing of its own. A `reason` from
+an older app is accepted and not looked at.
+
 ## The endpoints of the login
 
 **`GET /api/app/session`** answers everybody: who is logged in, hints for the
@@ -169,8 +178,8 @@ and check it, save it or change its named backups (`POST`, with `action`).
 **`.../history`** gives one line of the history, before and after, and
 **`.../new`** checks and creates a prova or a resultado, also as a copy.
 
-A refused save is a normal answer (200): `result` says `refused`, `conflict` or
-`reason_needed`. The rules are in [configuracao.md](configuracao.md).
+A refused save is a normal answer (200): `result` says `refused` or
+`conflict`. The rules are in [configuracao.md](configuracao.md).
 
 **`/api/app/event/links`** gives and stores the links of an event's page, as one
 list. Its results are `saved`, `unchanged`, `conflict` and `refused`. The rules

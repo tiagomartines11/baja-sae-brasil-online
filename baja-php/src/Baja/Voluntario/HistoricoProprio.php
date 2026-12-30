@@ -90,7 +90,7 @@ final class HistoricoProprio
         $hoje = $this->relogio->now();
         return $this->banco->linhas(
             'SELECT evento_id AS codigo, titulo, nome, ano FROM evento
-             WHERE programa_id IN (' . Banco::marcas($programas) . ') AND ano IS NOT NULL AND ano <= ? AND IF(data_inicio IS NULL, ano < ? OR finalizado = 1, data_inicio <= ?) ORDER BY ano DESC, data_inicio DESC, evento_id',
+             WHERE programa_id IN (' . Banco::marcas($programas) . ') AND teste = 0 AND ano IS NOT NULL AND ano <= ? AND IF(data_inicio IS NULL, ano < ? OR finalizado = 1, data_inicio <= ?) ORDER BY ano DESC, data_inicio DESC, evento_id',
             [...$programas, (int) $hoje->format('Y'), (int) $hoje->format('Y'), $hoje->format('Y-m-d')]
         );
     }

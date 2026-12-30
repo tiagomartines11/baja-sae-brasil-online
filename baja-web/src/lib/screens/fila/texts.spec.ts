@@ -13,7 +13,7 @@ const EIGHT = Date.parse('2027-03-31T08:00:00-03:00');
 const HOUR = 3_600_000;
 
 const queue = (values: Partial<Queue>): Queue => ({
-	event: { id: '27BR', title: 'Nacional 2027', finished: false },
+	event: { id: '27BR', title: 'Nacional 2027', finished: false, test: false },
 	id: 1,
 	name: 'ICTS',
 	open: false,
@@ -43,7 +43,7 @@ describe('openingText', () => {
 	});
 
 	it('says that the event is over', () => {
-		expect(openingText(queue({ event: { id: '26BR', title: '', finished: true } }), EIGHT)).toBe('Evento encerrado');
+		expect(openingText(queue({ event: { id: '26BR', title: '', finished: true, test: false } }), EIGHT)).toBe('Evento encerrado');
 	});
 });
 

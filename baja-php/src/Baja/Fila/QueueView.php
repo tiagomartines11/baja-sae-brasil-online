@@ -156,13 +156,13 @@ final class QueueView
         $now = $this->clock->now();
         [$where, $values] = $eventoId !== null
             ? ['f.evento_id = ?', [$eventoId]]
-            : ['f.status <> 0 AND COALESCE(e.finalizado, 0) = 0 AND e.programa_id IN (' . implode(',', array_fill(0, count($programas), '?')) . ')', $programas];
+            : ['f.status <> 0 AND COALESCE(e.finalizado, 0) = 0 AND e.teste = 0 AND e.programa_id IN (' . implode(',', array_fill(0, count($programas), '?')) . ')', $programas];
         $list = [];
         foreach ($this->select(
-            "SELECT f.*, e.titulo, e.finalizado FROM fila f JOIN evento e USING (evento_id) WHERE $where ORDER BY e.em_andamento DESC, e.ano DESC, e.titulo, f.evento_id, f.fila_id",
+            "SELECT f.*, e.titulo, e.finalizado, e.teste FROM fila f JOIN evento e USING (evento_id) WHERE $where ORDER BY e.em_andamento DESC, e.ano DESC, e.titulo, f.evento_id, f.fila_id",
             $values
         ) as $row) {
-            $queue = Queue::fromRow($row, (string) $row['titulo'], (bool) $row['finalizado']);
+            $queue = Queue::fromRow($row, (string) $row['titulo'], (bool) $row['finalizado'], (bool) $row['teste']);
             if ($eventoId !== null || $queue->isOpenAt($now) || $queue->schedule->willOpenAt($now) !== null) {
                 $list[] = $this->describe($queue, $now);
             }
@@ -202,7 +202,7 @@ final class QueueView
     {
         $ms = static fn(?DateTimeImmutable $time): ?int => $time === null ? null : QueueChange::milliseconds($time);
         return [
-            'event' => ['id' => $queue->eventoId, 'title' => $queue->eventTitle, 'finished' => $queue->eventFinished],
+            'event' => ['id' => $queue->eventoId, 'title' => $queue->eventTitle, 'finished' => $queue->eventFinished, 'test' => $queue->eventIsTest],
             'id' => $queue->id,
             'name' => $queue->name,
             'open' => $queue->isOpenAt($now),

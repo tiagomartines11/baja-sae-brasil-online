@@ -54,7 +54,7 @@ const values = (form: CarForm) => ({
 /** "number" is 0 when none was typed: PHP then says what to do beside the field, as with any other problem. */
 export const newCar = (form: CarForm): NewCar => ({ number: form.number ?? 0, ...values(form) });
 
-export const carSave = (form: CarForm, reason: string): Omit<CarSave, 'version'> => ({ ...values(form), name: orNull(form.name), disqualified: form.disqualified, reason: orNull(reason.trim()) });
+export const carSave = (form: CarForm): Omit<CarSave, 'version'> => ({ ...values(form), name: orNull(form.name), disqualified: form.disqualified });
 
 /** What a car of this team starts from: one of its last event, better one whose number is free here. */
 export function startOf(team: CarTeam, taken: ReadonlySet<number>): FilledCar {

@@ -10,11 +10,14 @@
 	let {
 		isOpen,
 		config,
+		isLocked = false,
 		onuse,
 		onclose
 	}: {
 		isOpen: boolean;
 		config: ConfigPage;
+		/** The event has ended: a version is only shown. */
+		isLocked?: boolean;
 		/** Puts a version in the editor. */
 		onuse: (content: Content, origin: string) => void;
 		onclose: () => void;
@@ -57,8 +60,8 @@
 							{@const { before, after } = line}
 							{#if before === null}<p>Foi a primeira versão.</p>{:else}<ContentDiff {before} {after} nothing="Só mudou a ordem dos itens." />{/if}
 							<div class="buttons">
-								<button type="button" class="button" onclick={() => onuse(after, `histórico, ${when(one.at)}`)}>Pôr no editor esta versão</button>
-								{#if before !== null}<button type="button" class="button" onclick={() => onuse(before, `histórico, antes de ${when(one.at)}`)}>Pôr no editor a de antes</button>{/if}
+								<button type="button" class="button" onclick={() => onuse(after, `histórico, ${when(one.at)}`)}>{isLocked ? 'Ver o texto desta versão' : 'Pôr no editor esta versão'}</button>
+								{#if before !== null}<button type="button" class="button" onclick={() => onuse(before, `histórico, antes de ${when(one.at)}`)}>{isLocked ? 'Ver o texto de antes' : 'Pôr no editor a de antes'}</button>{/if}
 							</div>
 						{:else}
 							<p role="status">{error || 'Carregando…'}</p>

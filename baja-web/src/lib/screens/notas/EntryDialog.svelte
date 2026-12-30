@@ -99,7 +99,7 @@
 		{/if}
 		<p class="message" role="status">{message}</p>
 		<div class="buttons">
-			<button type="submit" class="button primary" class:danger={isRemoving} disabled={isSaving}>{isRemoving ? 'Remover' : 'Salvar correção'}</button>
+			<button type="submit" class="button primary" class:danger={isRemoving} disabled={isSaving || model.hasEnded}>{isRemoving ? 'Remover' : 'Salvar correção'}</button>
 			{#if refused}
 				<button type="button" class="button" disabled={isSaving} onclick={keepStored}>Deixar como está gravado</button>
 			{/if}
