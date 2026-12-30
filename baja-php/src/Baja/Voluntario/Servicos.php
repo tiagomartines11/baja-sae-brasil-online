@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Voluntario;
 
 use Baja\Arquivo\Armazens;
+use Baja\Arquivo\Vagas;
 use Baja\Auth\PhpbbContas;
 use Baja\Perfil\CartaoContato;
 use Baja\Perfil\CartaoFormacao;
@@ -143,7 +144,7 @@ final class Servicos
         $porLugar = new SigilosasPorLugar($banco, $relogio);
         $nomesCozinha = new NomesCozinha($banco);
         $this->candidaturas = new Candidaturas($banco, $relogio, $porLugar);
-        $this->fotos = new Fotos($banco, $relogio, $this->pessoas, $this->acesso, new Armazens(), $this->registro);
+        $this->fotos = new Fotos($banco, $relogio, $this->pessoas, $this->acesso, new Armazens(), $this->registro, new Vagas($banco, 'foto', quantas: 2, esperar: 8));
         $this->exclusao = new ExclusaoPessoa($banco, $relogio, $this->fotos);
 
         $this->links = new Links($banco, $relogio);

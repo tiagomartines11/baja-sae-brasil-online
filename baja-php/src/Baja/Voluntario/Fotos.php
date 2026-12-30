@@ -5,6 +5,7 @@ namespace Baja\Voluntario;
 
 use Baja\Arquivo\Armazens;
 use Baja\Arquivo\FotoQuadrada;
+use Baja\Arquivo\Vagas;
 use Baja\Model\User;
 use Baja\Perfil\Entrada;
 use Baja\Pessoa\AcessoPessoa;
@@ -49,7 +50,7 @@ final class Fotos
     /** The clean-up stops when it would delete more files than this, and more than one in ten. */
     private const ESTRANHO = 20;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Armazens $armazens, private Registro $registro)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Armazens $armazens, private Registro $registro, private Vagas $vagas)
     {
     }
 
@@ -120,7 +121,10 @@ final class Fotos
      */
     public function salvar(int $pessoaId, #[\SensitiveParameter] string $arquivo): array
     {
-        $fotos = FotoQuadrada::fazer($arquivo);
+        $fotos = $this->vagas->usar(
+            static fn(): array => FotoQuadrada::fazer($arquivo),
+            static fn(): Throwable => Entrada::erro(self::CAMPO, 'Muitas pessoas estão enviando fotos agora. Espere um minuto e envie de novo.')
+        );
         $nova = ['armazem' => $this->armazens->para(self::CONTEUDO), 'codigo' => bin2hex(random_bytes(16))];
         try {
             foreach ($fotos as $tamanho => $conteudo) {
