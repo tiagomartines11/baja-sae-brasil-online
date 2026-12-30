@@ -202,8 +202,9 @@ export function inventarPlano(semente: number, quantos: number, naPilha = false)
     // Two newcomers, and one whose address is on file: connected only because the forum confirmed it.
     const quem = [...pessoas.filter((p) => p.chegada === 'nova').slice(0, 2), pessoas.find((p) => p.chegada === 'mesmo_email')!]
     for (const p of quem) p.cria_conta = true
-    // Every other one, so that there is always somebody the regional does not reach.
-    pessoas.filter((p) => p.historico === 'registrado').forEach((p, i) => { p.na_regional = i % 2 === 0 })
+    // Every other one, so that there is always somebody the regional does not reach. First those with an answer for its HR to evaluate.
+    const deixaAvaliar = (p: Pessoa): number => Number(p.rh.equipe !== null && p.rh.equipe !== 'restrito' && !p.faz.vira_nao && !p.faz.desiste_no_meio)
+    pessoas.filter((p) => p.historico === 'registrado').sort((a, b) => deixaAvaliar(b) - deixaAvaliar(a)).forEach((p, i) => { p.na_regional = i % 2 === 0 })
   }
   return { semente, pessoas, rh: RH, leitor: naPilha ? LEITOR : null, cozinha: COZINHA, regional: naPilha ? REGIONAL : null, incluida: quemNuncaVeio(semente) }
 }
