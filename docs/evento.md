@@ -86,7 +86,9 @@ to 10 seconds. Then (`ResultadoOficial\Finishing\Check`):
 
 - **Keeping the published points** lists every prova and car that it covers. The
   reason and the list are saved with the result, and the nightly check does not
-  report those differences again.
+  report those differences again. The list may take up to 4 MB. With 80 cars and
+  12 provas, all with other points, it takes 0.4 MB. A longer one is refused, and
+  the event stays open.
 - **Scores still on a phone** are refused after the end and stay on the phone. If
   the event is opened again, they can still be sent.
 - **Nothing on the screen changes by itself.** A new check that finds something
