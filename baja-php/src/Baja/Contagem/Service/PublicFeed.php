@@ -34,10 +34,20 @@ final class PublicFeed
      */
     public static function jsonFor(string $eventoId, string $provaId): ?string
     {
-        return self::cachedJson('feed', $eventoId, $provaId, function (Prova $prova) use ($eventoId, $provaId): array {
-            $settings = Settings::fromArray($prova->getParams()->contagem ?? null);
-            return self::assemble($eventoId, $provaId, (new SnapshotStore($prova))->getFeedPart(), $settings, Clock::nowMs());
-        });
+        return self::cachedJson('feed', $eventoId, $provaId, static fn(Prova $prova): array
+            => self::feedOf($prova, (new SnapshotStore($prova))->getFeedPart(), Clock::nowMs()));
+    }
+
+    /**
+     * The feed as an array, and never from the cache: for whoever keeps it.
+     *
+     * @param ?array $snapshotPart SnapshotStore::getFeedPart()
+     * @return array<string, mixed>
+     */
+    public static function feedOf(Prova $prova, ?array $snapshotPart, int $nowMs): array
+    {
+        $settings = Settings::fromArray($prova->getParams()->contagem ?? null);
+        return self::assemble((string) $prova->getEventoId(), (string) $prova->getProvaId(), $snapshotPart, $settings, $nowMs);
     }
 
     /**
@@ -50,17 +60,25 @@ final class PublicFeed
      */
     public static function paceHistoryJsonFor(string $eventoId, string $provaId): ?string
     {
-        return self::cachedJson('feed_ritmo', $eventoId, $provaId, function (Prova $prova) use ($eventoId, $provaId): array {
-            $snapshotPart = (new SnapshotStore($prova))->getFeedPart();
-            return [
-                'evento_id' => $eventoId,
-                'prova_id' => $provaId,
-                'gerado_em_ms' => Clock::nowMs(),
-                'calculado_em_ms' => $snapshotPart['gerado_em_ms'] ?? null,
-                'ritmo' => $snapshotPart['feed']['ritmo'] ?? null,
-                'ritmo_historico' => $snapshotPart['feed']['ritmo_historico'] ?? [],
-            ];
-        });
+        return self::cachedJson('feed_ritmo', $eventoId, $provaId, static fn(Prova $prova): array
+            => self::paceHistoryOf($prova, (new SnapshotStore($prova))->getFeedPart(), Clock::nowMs()));
+    }
+
+    /**
+     * paceHistoryJsonFor() as an array, and never from the cache.
+     *
+     * @return array<string, mixed>
+     */
+    public static function paceHistoryOf(Prova $prova, ?array $snapshotPart, int $nowMs): array
+    {
+        return [
+            'evento_id' => (string) $prova->getEventoId(),
+            'prova_id' => (string) $prova->getProvaId(),
+            'gerado_em_ms' => $nowMs,
+            'calculado_em_ms' => $snapshotPart['gerado_em_ms'] ?? null,
+            'ritmo' => $snapshotPart['feed']['ritmo'] ?? null,
+            'ritmo_historico' => $snapshotPart['feed']['ritmo_historico'] ?? [],
+        ];
     }
 
     /**

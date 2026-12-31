@@ -8,6 +8,7 @@ use Baja\Model\Evento;
 use Baja\Model\ProvaQuery;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\NodeLifecycle;
+use Baja\ResultadoOficial\OfficialResults;
 use PDO;
 use Propel\Runtime\Propel;
 
@@ -96,6 +97,8 @@ final class EventDeletion
             if ($event->isTeste()) {
                 $con->prepare('DELETE FROM contagem_arquivo WHERE evento_id = ?')->execute([$eventId]);
             }
+            // The database refuses to delete an event that has these.
+            OfficialResults::forApp()->deleteAll($eventId);
             $event->allowDeletion()->delete();
         });
         // Or a new event with this code would open with the laps of this one.

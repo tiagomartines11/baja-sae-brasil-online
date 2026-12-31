@@ -80,13 +80,38 @@ final class CorridaEndpoint
      */
     public static function shape(Evento $evento, Prova $prova, array $feed): array
     {
-        $race = $feed['corrida'] ?? [];
-        $tempo = $prova->getTempo();
+        return self::ofFeed(['event_id' => $evento->getEventoId()] + self::about($prova), $feed);
+    }
 
+    /**
+     * What the body says of the prova itself, which the feed does not have.
+     *
+     * @return array{prova_id: ?string, name: ?string, scoring_start_ms: ?int, prova_status: ?string}
+     */
+    public static function about(Prova $prova): array
+    {
+        $tempo = $prova->getTempo();
         return [
-            'event_id' => $evento->getEventoId(),
             'prova_id' => $prova->getProvaId(),
             'name' => $prova->getNome(),
+            'scoring_start_ms' => $tempo === null ? null : (int)$tempo * 1000,
+            'prova_status' => EventoEndpoint::provaStatus($prova),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $about event_id, and about()
+     * @param array<string, mixed> $feed
+     * @return array<string, mixed>
+     */
+    public static function ofFeed(array $about, array $feed): array
+    {
+        $race = $feed['corrida'] ?? [];
+
+        return [
+            'event_id' => $about['event_id'],
+            'prova_id' => $about['prova_id'],
+            'name' => $about['name'],
             // A race made of simulated passes, for testing: not to be shown
             // as a real one.
             'simulation' => (bool)($feed['simulacao'] ?? false),
@@ -108,8 +133,8 @@ final class CorridaEndpoint
                 // start the scoring has, in seconds, written by the lap
                 // counting when it publishes, or by the spreadsheet when it
                 // does not. The race clock above is the lap counting's own.
-                'scoring_start_ms' => $tempo === null ? null : (int)$tempo * 1000,
-                'prova_status' => EventoEndpoint::provaStatus($prova),
+                'scoring_start_ms' => $about['scoring_start_ms'],
+                'prova_status' => $about['prova_status'],
             ],
             'pace' => self::pace($feed['ritmo'] ?? null),
             'cars' => array_map([self::class, 'car'], $feed['carros'] ?? []),
