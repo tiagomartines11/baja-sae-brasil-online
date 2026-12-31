@@ -594,7 +594,7 @@ final class HttpJudgePagesTest extends DbTestCase
      *   submitInFooter   its <tfoot> holds an <input type="submit">
      *   fields           label => the control's tag, for each body row of
      *                    exactly two cells: text on the left, a control
-     *                    (input, select, textarea) on the right
+     *                    (input, select, textarea) on the right, or a link to where it is changed
      *   messages         the text of each body row of ONE cell spanning two
      *   otherRows        any body row that is neither (should be none)
      *
@@ -632,7 +632,7 @@ final class HttpJudgePagesTest extends DbTestCase
                 $layout['messages'][] = $normal($cells->item(0)->textContent);
                 continue;
             }
-            $control = $cells->length === 2 ? $xpath->query('.//input | .//select | .//textarea', $cells->item(1))->item(0) : null;
+            $control = $cells->length === 2 ? $xpath->query('.//input | .//select | .//textarea | .//a[@href]', $cells->item(1))->item(0) : null;
             $labelHasControl = $cells->length === 2 && $xpath->query('.//input | .//select | .//textarea', $cells->item(0))->length > 0;
             if ($control === null || $labelHasControl) {
                 $layout['otherRows'][] = $normal($row->textContent);

@@ -33,6 +33,12 @@ final class KnownDifferences
         ];
     }
 
+    /** Whether a version's warning is one of these lines, and not for people to read. */
+    public static function isOne(string $warning): bool
+    {
+        return str_starts_with($warning, self::STORED . ': ') || str_starts_with($warning, self::RECALCULATED . ': ');
+    }
+
     private static function line(string $when, Difference $difference): string
     {
         return $when . ': ' . $difference->item . '  ' . $difference->what;

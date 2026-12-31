@@ -21,6 +21,7 @@ use Baja\Premiacao\PlainText;
 use Baja\Premiacao\Resolver;
 use Baja\Results\ResultsConfig;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Everything an event's official result is made of, as the code shows it now:
@@ -45,6 +46,7 @@ final class Picture
     /**
      * @param array<string, list<Input>> $workedOut points worked out in memory
      *        (Configuracao\EventCalculation::entries()), instead of the stored ones
+     * @throws CannotBuild naming what could not be made
      */
     public static function of(string $eventId, array $workedOut = []): self
     {
@@ -63,11 +65,11 @@ final class Picture
                 $id = (string) $resultado->getResultadoId();
                 $isBracket = ResultsConfig::fromColunas($resultado->getColunas())->type == 'tournament';
                 $items[] = $isBracket
-                    ? Item::of(ItemKind::Bracket, $id, (string) $resultado->getNome(), TorneioEndpoint::forEvento($event, ['id' => $id])->body)
-                    : Item::of(ItemKind::Table, $id, (string) $resultado->getNome(), ResultadoEndpoint::forEvento($event, ['id' => $id, 'display' => '1'], $workedOut)->body);
+                    ? self::item(ItemKind::Bracket, $id, (string) $resultado->getNome(), static fn(): array => TorneioEndpoint::forEvento($event, ['id' => $id])->body)
+                    : self::item(ItemKind::Table, $id, (string) $resultado->getNome(), static fn(): array => ResultadoEndpoint::forEvento($event, ['id' => $id, 'display' => '1'], $workedOut)->body);
             }
             foreach (PremiacaoQuery::create()->filterByEventoId($eventId)->orderByPremiacaoId()->find() as $awards) {
-                $items[] = Item::of(ItemKind::Awards, (string) $awards->getPremiacaoId(), (string) $awards->getNome(), self::awards($awards, $workedOut));
+                $items[] = self::item(ItemKind::Awards, (string) $awards->getPremiacaoId(), (string) $awards->getNome(), static fn(): array => self::awards($awards, $workedOut));
             }
             foreach (ProvaQuery::create()->filterByEventoId($eventId)->orderByProvaId()->find() as $prova) {
                 if ($prova->getType() === 'laps') {
@@ -106,6 +108,19 @@ final class Picture
             }
         }
         return false;
+    }
+
+    /**
+     * @param callable(): array<string, mixed> $body
+     * @throws CannotBuild
+     */
+    private static function item(ItemKind $kind, string $id, string $name, callable $body): Item
+    {
+        try {
+            return Item::of($kind, $id, $name, $body());
+        } catch (Throwable $error) {
+            throw new CannotBuild($kind, $id, $name, $error);
+        }
     }
 
     /** @return array<string, mixed> */

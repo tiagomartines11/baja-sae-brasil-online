@@ -12,8 +12,8 @@
 #
 #   1. makes two age key pairs (inside the backup image, so this machine
 #      needs no age of its own);
-#   2. asks for an archive of event 22BR, as ticking "Finalizado?" in
-#      juiz/evento.php would (one pending row in evento_arquivamento);
+#   2. asks for an archive of event 22BR, as ending it on the screen
+#      "Finalizar evento" would (one pending row in evento_arquivamento);
 #   3. runs scripts/backup-run.sh: the nightly backup of the three
 #      databases, the forum files, the timer sounds and the erasure log,
 #      then the pending event archive;
@@ -130,7 +130,7 @@ KUMA_PUSH_URL_ARCHIVE=
 EOF
 export BAJA_ENV_FILE="${WORK}/test.env"
 
-say "asking for an archive of ${EVENT}, as ticking Finalizado? would"
+say "asking for an archive of ${EVENT}, as ending the event would"
 sql "SELECT 1 FROM evento_arquivamento LIMIT 1;" >/dev/null \
     || fail "no evento_arquivamento table — run the Propel migrations (see the header)"
 [[ "$(sql "SELECT finalizado FROM evento WHERE evento_id = '${EVENT}';")" == "1" ]] \

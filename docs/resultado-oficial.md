@@ -4,10 +4,10 @@ When an event ends, its result is worked out from the scores and the formulas
 each time somebody opens it. A new version of the code, or of PHP, can then
 change the result of an event of years ago. So the result is saved (BAJAAPP-160).
 
-**Today only a command saves one, and the public sees no difference.** There are
-the tables, the code that saves and reads, a command that loads the events that
-already ended, and one that checks. What comes next: saving when an event ends,
-and only then showing the saved result.
+**It is saved when somebody ends the event** on the screen "Finalizar evento"
+([evento.md](evento.md#depois-do-fim)). A command loads the events that ended
+before that, and another one checks. **The public sees no difference yet**:
+showing the saved result comes next.
 
 ## What is saved
 
@@ -68,6 +68,18 @@ FrozenView::of(function () use ($eventId, ...) {
   are lost, `Picture::$lostRaces` says which, and the race is not in `$items`.
   Opening its review page counts it again.
 - All of a version is saved, or none of it.
+
+`Finishing\Finishing` does it when an event ends, in the transaction that ends
+it. It works the result out while judges go on saving, then takes the event's row,
+which waits for whoever is saving and lets nobody else start. If a row of the
+event is not what it was (`EventDigest`), or the race changed, it undoes
+everything and starts again.
+
+**Which code made it.** `codigo_versao` is the commit the server runs. The
+servers get the code with `git pull`, and git writes each one in `.git/logs/HEAD`.
+That folder is mounted in `baja-app`, read-only, outside the web root and never in
+nginx (`docker-compose.prod.yml`, `CODE_LOG_DIR`). A server without it, such as a
+development machine, saves the result without the version, and the screen warns.
 
 ## Checking
 
@@ -200,6 +212,34 @@ Expected: `0 of them to look at`.
 delete its version first, in the database: `DELETE FROM resultado_oficial WHERE
 evento_id = '23BR' AND tipo = 'carga'`.
 
+## Runbook: the screen "Finalizar evento"
+
+After [the tables](#runbook). There is no migration. Same `dc` and `BRANCH`, from
+`baja-infra/`, on staging and on production. Not during an event: step 2 stops the
+app for some seconds.
+
+**1. The new code**, with `git pull`, and the app's new web version, as in any
+release.
+
+**2. Make the app's container again, once**, for it to get the new folder:
+
+```
+dc up -d baja-app
+dc restart nginx
+```
+
+**3. Check** that it knows its version. Both lines must be the same:
+
+```
+dc exec baja-app php -r 'require "vendor/autoload.php"; echo Baja\ResultadoOficial\CodeVersion::current(), "\n";'
+git rev-parse HEAD
+```
+
+If the first one is empty, the screen still works and warns. The container was not
+made again, or the folder is missing: `dc exec baja-app ls -l /run/baja-code`.
+
+**Going back.** Only the code goes back. The results that were saved stay.
+
 ## Runbook
 
 Same `dc` and `BRANCH` as in [notas.md](notas.md#runbook-1-saving-and-recalculating),
@@ -247,6 +287,9 @@ so leave them. While they are empty, nothing else is needed.
 |---|---|
 | Every event of the development database: what is saved is what the API answers | `baja-php/tests/ResultadoOficial/Db/SeedEventsTest.php` |
 | What the check finds and what it does not count, altered versions, the instant, saving, deleting | `baja-php/tests/ResultadoOficial/Db/OneEventTest.php` |
+| Ending an event: what stops it, what warns, a judge who saves at that moment, two people at once, a failure, reopening | `baja-php/tests/ResultadoOficial/Db/FinishingTest.php`, and with a race `FinishingRaceTest.php` |
+| The screen | `baja-web/tests/browser/finalizar.spec.ts` |
+| The version of the code | `baja-php/tests/Unit/ResultadoOficial/CodeVersionTest.php`, and the folder `baja-infra/tests/listen-modes` |
 | A lap-counted race | `baja-php/tests/ResultadoOficial/Db/RaceTest.php` |
 | Loading the old events, what stops it, running it twice | `baja-php/tests/ResultadoOficial/Db/LoadingTest.php`, `baja-php/tests/Unit/ResultadoOficial/LoadingTest.php` |
 | The migration, there and back | `baja-php/tests/ResultadoOficial/Db/OfficialResultMigrationTest.php` |

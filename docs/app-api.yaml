@@ -451,6 +451,88 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EventLinksLine' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/event/finish:
+    get:
+      summary: How the event stands, checked now when it is open
+      description: >-
+        May take ten seconds: it waits for points still being worked out. Like
+        the lap counting's review page, it counts a race again when needed.
+      operationId: getEventFinish
+      x-access: permission:evento.manage
+      parameters:
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      responses:
+        '200':
+          description: The event at one instant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventFinishPage' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: End the event and save its official result, all or nothing
+      description: >-
+        Checks everything again. A refusal is a normal answer, see "result".
+      operationId: finishEvent
+      x-access: permission:evento.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventFinish' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventFinishAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/event/finish/recalculate:
+    post:
+      summary: Work points out again, in place of the published ones
+      description: >-
+        The event is open, so the public sees the new points at once.
+      operationId: recalculateEvent
+      x-access: permission:evento.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventFinishRecalculate' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventFinishAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/event/reopen:
+    post:
+      summary: Open an event that ended
+      description: >-
+        The saved result stays. Ending the event again saves another version.
+      operationId: reopenEvent
+      x-access: permission:evento.manage
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: evt, in: query, required: true, schema: { type: string, pattern: '^[0-9A-Za-z]{4}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventReopen' }
+      responses:
+        '200':
+          description: What became of it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventFinishAnswer' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/teams:
     get:
       summary: The permanent teams of a program, and every school
@@ -6643,6 +6725,187 @@ components:
     EventLinksCopiedFrom:
       type: [string, 'null']
       description: The event they were cloned from, until somebody saves. The public does not see them before that
+    EventFinishContents:
+      type: object
+      additionalProperties: false
+      required: [tables, brackets, awards, races]
+      description: How many of each the official result has
+      properties:
+        tables: { type: integer }
+        brackets: { type: integer }
+        awards: { type: integer }
+        races: { type: integer }
+    EventFinishNotice:
+      type: object
+      additionalProperties: false
+      required: [code, text, details, fix]
+      properties:
+        code:
+          enum: [points_pending, config, cannot_build, count_lost, hidden, judges_phones, phones_unknown, counting_phones, not_final, no_ranking, no_winner, award_error, emptied, unlisted, no_results, no_code_version]
+        text: { type: string }
+        details:
+          type: array
+          description: 'One for each phone: whose it is and, on a second line, how long ago it was last heard from'
+          items: { type: string }
+        fix:
+          description: Where it is corrected, or looked into
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [kind, id]
+              properties:
+                kind: { enum: [prova, resultado, count, phones, provas], description: 'count: the review of the lap counting; phones: the scores of the prova; provas: the list where a prova is marked final, with "" as id' }
+                id: { type: string }
+            - { type: 'null' }
+    EventFinishCheck:
+      type: object
+      additionalProperties: false
+      required: [fingerprint, problems, warnings, points, laps, contents]
+      properties:
+        fingerprint: { type: string, pattern: '^[0-9a-f]{64}$', description: 'Of what is shown here. Ending the event says which one was read' }
+        problems: { type: array, description: These stop it, items: { $ref: '#/components/schemas/EventFinishNotice' } }
+        warnings: { type: array, description: These do not, items: { $ref: '#/components/schemas/EventFinishNotice' } }
+        points:
+          description: A new calculation gives another result. Null when it gives the same
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [cars, provas, groups]
+              properties:
+                cars: { type: integer, description: How many have a line below }
+                provas: { type: array, description: The ones to work out again, items: { type: string } }
+                groups:
+                  type: array
+                  description: 'Every prova and car, however many: first the points, then what they change'
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, id, name, rows]
+                    properties:
+                      kind: { enum: [prova, table, awards, other] }
+                      id: { type: string }
+                      name: { type: string }
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [car, what, published, calculated]
+                          properties:
+                            car: { type: [integer, 'null'] }
+                            what: { type: string, description: '"pontos", "posição", a column or an awards category' }
+                            published: { type: string }
+                            calculated: { type: string }
+            - { type: 'null' }
+        laps:
+          type: array
+          description: The provas whose scores are not what the lap counting has
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, cars, lines]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              cars: { type: array, items: { type: integer } }
+              lines: { type: array, description: One for each difference, items: { type: string } }
+        contents: { $ref: '#/components/schemas/EventFinishContents' }
+    EventFinishPage:
+      type: object
+      additionalProperties: false
+      required: [event, ended, reopened, saved_version, busy, check]
+      properties:
+        event:
+          type: object
+          additionalProperties: false
+          required: [id, title, test]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            test: { type: boolean, description: 'A test event: nothing in it counts' }
+        ended:
+          description: Null while the event is open
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [by, at, version]
+              properties:
+                by: { type: [string, 'null'], description: Null when it ended before this was recorded }
+                at:
+                  oneOf:
+                    - $ref: '#/components/schemas/LocalTime'
+                    - { type: 'null' }
+                version:
+                  description: The official result in force. Null when there is none
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [number, code, contents, reason, warnings]
+                      properties:
+                        number: { type: integer }
+                        code: { type: [string, 'null'], description: The commit of the code that made it }
+                        contents: { $ref: '#/components/schemas/EventFinishContents' }
+                        reason: { type: [string, 'null'], description: Why the published points stayed }
+                        warnings: { type: array, description: What the person read before ending it, items: { type: string } }
+                    - { type: 'null' }
+            - { type: 'null' }
+        reopened:
+          description: The last time it was opened again
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [by, at, reason]
+              properties:
+                by: { type: string }
+                at: { $ref: '#/components/schemas/LocalTime' }
+                reason: { type: string }
+            - { type: 'null' }
+        saved_version: { type: [integer, 'null'], description: 'The number of the last saved result, also while the event is open again' }
+        busy: { type: [string, 'null'], description: 'Why it could not be checked now, in Portuguese' }
+        check:
+          description: Null when the event ended, or could not be checked now
+          oneOf:
+            - $ref: '#/components/schemas/EventFinishCheck'
+            - { type: 'null' }
+    EventFinish:
+      type: object
+      additionalProperties: false
+      required: [fingerprint, keep, reason]
+      properties:
+        fingerprint: { type: string, pattern: '^[0-9a-f]{64}$' }
+        keep: { type: boolean, description: 'The published points, and the scores that are not the laps counted, stay as they are' }
+        reason: { type: string, maxLength: 500, description: 'Why they stay. "" when there is nothing to keep' }
+    EventFinishRecalculate:
+      type: object
+      additionalProperties: false
+      required: [provas, counts]
+      properties:
+        provas: { type: array, description: 'These, and the ones that read their positions', items: { type: string } }
+        counts: { type: array, description: The lap-counted provas whose scores become what was counted, items: { type: string } }
+    EventReopen:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    EventFinishAnswer:
+      type: object
+      additionalProperties: false
+      required: [result, message, page]
+      properties:
+        result:
+          enum: [done, refused, changed, already, busy, failed]
+          description: >-
+            refused: something stops it, or a choice is missing. changed: it is
+            not what the person read. already: somebody else did it first.
+            busy: trying again may be enough. failed: an error of ours. Only
+            with "done" anything was stored
+        message: { type: [string, 'null'], description: In Portuguese }
+        page:
+          description: How the event stands now. Null with "busy" and "failed"
+          oneOf:
+            - $ref: '#/components/schemas/EventFinishPage'
+            - { type: 'null' }
     EventLinksPage:
       type: object
       additionalProperties: false

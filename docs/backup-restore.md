@@ -846,8 +846,8 @@ own message:
 **The archive monitor** (`KUMA_PUSH_URL_ARCHIVE`) alerts when a pending
 event archive failed. The reason is on the event's page in the judge area,
 next to "Finalizado?", and in the `[backup-run] archive ...` lines of the
-log. The request stays pending and is retried every night; unmarking the
-event cancels it.
+log. The request stays pending and is retried every night; opening the
+event again cancels it.
 
 **4. If the backup is genuinely broken and an event is imminent**, take a
 manual dump to somewhere — anywhere — before debugging:
@@ -865,24 +865,24 @@ plaintext CPFs on a production host. Delete it once the real backup works.
 
 ## Event archives
 
-When an admin marks an event **Finalizado?** in `juiz/evento.php`, its
+When somebody ends an event on the screen "Finalizar evento"
+([evento.md](evento.md#depois-do-fim)), its
 published results are frozen in the backups, so that what was published
 can always be shown later — even after a correction, a code change that
 computes differently, or the event being deleted (BAJAAPP-67).
 
-**How it works.** The page does nothing slow. Saving the event adds one
-row to `evento_arquivamento` (estado `pendente`) right after the save;
-unticking the box before the night cancels it. The page shows the state
-next to the checkbox.
+**How it works.** The screen does nothing slow. Ending the event adds one
+row to `evento_arquivamento` (estado `pendente`); opening it again before
+the night cancels it. The event's page shows the state next to
+"Finalizado?".
 
-**Saving an event never depends on the queue.** If the row cannot be
-written — most likely because a deploy went out without its migration —
-the event is saved anyway, the error is logged (`docker compose logs
-baja-app`, "results archive request could not be recorded"), and the page
-tells the admin in orange that the archive was not queued. After the fix,
-unticking and ticking **Finalizado?** again queues it. A missing table is
-also caught at night: the job cannot read the queue, and the archive
-monitor alerts. At night `scripts/backup-run.sh`, after
+**It is all or nothing.** The event ends, its official result is saved and
+the row is written together. If the row cannot be written, most likely
+because a deploy went out without its migration, the event stays open, the
+screen says so and the error is logged (`docker compose logs baja-app`,
+"The event was not ended"). An event without results asks for no archive.
+
+At night `scripts/backup-run.sh`, after
 the backup:
 
 1. runs `php scripts/results-snapshot.php --update --dir <tmp>/snapshots --events <EVT>`
@@ -895,7 +895,7 @@ the backup:
 3. marks the row `arquivado` with that folder, or records the failure and
    leaves it pending for the next night.
 
-Unticking and ticking again later makes a new request and a new folder;
+Opening the event and ending it again makes a new request and a new folder;
 old archives are never replaced, and the pruner never looks at `events/`.
 A request whose event is no longer finalizado when the job runs is
 cancelled rather than archived.
@@ -1548,8 +1548,8 @@ By hand:
 13. **`shellcheck` is clean**, and no secret, dump or real personal data
     appears anywhere in branch history.
 
-14. **An event archive end to end.** Tick "Finalizado?" on a staging
-    event, run `scripts/backup-run.sh archives`, and check the event page
+14. **An event archive end to end.** End a staging event on "Finalizar
+    evento", run `scripts/backup-run.sh archives`, and check the event page
     says "Resultados arquivados em ...", then compare the archive with the
     live results as in [Event archives](#event-archives).
 

@@ -288,6 +288,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/event/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the event stands, checked now when it is open
+         * @description May take ten seconds: it waits for points still being worked out. Like the lap counting's review page, it counts a race again when needed.
+         */
+        get: operations["getEventFinish"];
+        put?: never;
+        /**
+         * End the event and save its official result, all or nothing
+         * @description Checks everything again. A refusal is a normal answer, see "result".
+         */
+        post: operations["finishEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/event/finish/recalculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Work points out again, in place of the published ones
+         * @description The event is open, so the public sees the new points at once.
+         */
+        post: operations["recalculateEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/event/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open an event that ended
+         * @description The saved result stays. Ending the event again saves another version.
+         */
+        post: operations["reopenEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/teams": {
         parameters: {
             query?: never;
@@ -4098,6 +4162,131 @@ export interface components {
         EventLinks: components["schemas"]["EventLink"][];
         /** @description The event they were cloned from, until somebody saves. The public does not see them before that */
         EventLinksCopiedFrom: string | null;
+        /** @description How many of each the official result has */
+        EventFinishContents: {
+            tables: number;
+            brackets: number;
+            awards: number;
+            races: number;
+        };
+        EventFinishNotice: {
+            /** @enum {unknown} */
+            code: "points_pending" | "config" | "cannot_build" | "count_lost" | "hidden" | "judges_phones" | "phones_unknown" | "counting_phones" | "not_final" | "no_ranking" | "no_winner" | "award_error" | "emptied" | "unlisted" | "no_results" | "no_code_version";
+            text: string;
+            /** @description One for each phone: whose it is and, on a second line, how long ago it was last heard from */
+            details: string[];
+            /** @description Where it is corrected, or looked into */
+            fix: {
+                /**
+                 * @description count: the review of the lap counting; phones: the scores of the prova; provas: the list where a prova is marked final, with "" as id
+                 * @enum {unknown}
+                 */
+                kind: "prova" | "resultado" | "count" | "phones" | "provas";
+                id: string;
+            } | null;
+        };
+        EventFinishCheck: {
+            /** @description Of what is shown here. Ending the event says which one was read */
+            fingerprint: string;
+            /** @description These stop it */
+            problems: components["schemas"]["EventFinishNotice"][];
+            /** @description These do not */
+            warnings: components["schemas"]["EventFinishNotice"][];
+            /** @description A new calculation gives another result. Null when it gives the same */
+            points: {
+                /** @description How many have a line below */
+                cars: number;
+                /** @description The ones to work out again */
+                provas: string[];
+                /** @description Every prova and car, however many: first the points, then what they change */
+                groups: {
+                    /** @enum {unknown} */
+                    kind: "prova" | "table" | "awards" | "other";
+                    id: string;
+                    name: string;
+                    rows: {
+                        car: number | null;
+                        /** @description "pontos", "posição", a column or an awards category */
+                        what: string;
+                        published: string;
+                        calculated: string;
+                    }[];
+                }[];
+            } | null;
+            /** @description The provas whose scores are not what the lap counting has */
+            laps: {
+                id: string;
+                name: string;
+                cars: number[];
+                /** @description One for each difference */
+                lines: string[];
+            }[];
+            contents: components["schemas"]["EventFinishContents"];
+        };
+        EventFinishPage: {
+            event: {
+                id: string;
+                title: string;
+                /** @description A test event: nothing in it counts */
+                test: boolean;
+            };
+            /** @description Null while the event is open */
+            ended: {
+                /** @description Null when it ended before this was recorded */
+                by: string | null;
+                at: components["schemas"]["LocalTime"] | null;
+                /** @description The official result in force. Null when there is none */
+                version: {
+                    number: number;
+                    /** @description The commit of the code that made it */
+                    code: string | null;
+                    contents: components["schemas"]["EventFinishContents"];
+                    /** @description Why the published points stayed */
+                    reason: string | null;
+                    /** @description What the person read before ending it */
+                    warnings: string[];
+                } | null;
+            } | null;
+            /** @description The last time it was opened again */
+            reopened: {
+                by: string;
+                at: components["schemas"]["LocalTime"];
+                reason: string;
+            } | null;
+            /** @description The number of the last saved result, also while the event is open again */
+            saved_version: number | null;
+            /** @description Why it could not be checked now, in Portuguese */
+            busy: string | null;
+            /** @description Null when the event ended, or could not be checked now */
+            check: components["schemas"]["EventFinishCheck"] | null;
+        };
+        EventFinish: {
+            fingerprint: string;
+            /** @description The published points, and the scores that are not the laps counted, stay as they are */
+            keep: boolean;
+            /** @description Why they stay. "" when there is nothing to keep */
+            reason: string;
+        };
+        EventFinishRecalculate: {
+            /** @description These, and the ones that read their positions */
+            provas: string[];
+            /** @description The lap-counted provas whose scores become what was counted */
+            counts: string[];
+        };
+        EventReopen: {
+            reason: string;
+        };
+        EventFinishAnswer: {
+            /**
+             * @description refused: something stops it, or a choice is missing. changed: it is not what the person read. already: somebody else did it first. busy: trying again may be enough. failed: an error of ours. Only with "done" anything was stored
+             * @enum {unknown}
+             */
+            result: "done" | "refused" | "changed" | "already" | "busy" | "failed";
+            /** @description In Portuguese */
+            message: string | null;
+            /** @description How the event stands now. Null with "busy" and "failed" */
+            page: components["schemas"]["EventFinishPage"] | null;
+        };
         EventLinksPage: {
             event: {
                 id: string;
@@ -8388,6 +8577,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventLinksLine"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventFinish: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event at one instant */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFinishPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    finishEvent: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventFinish"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFinishAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    recalculateEvent: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventFinishRecalculate"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFinishAnswer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reopenEvent: {
+        parameters: {
+            query: {
+                evt: string;
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventReopen"];
+            };
+        };
+        responses: {
+            /** @description What became of it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFinishAnswer"];
                 };
             };
             default: components["responses"]["Error"];

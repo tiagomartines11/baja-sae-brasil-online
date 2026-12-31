@@ -6,6 +6,7 @@ use Baja\Equipes\TopProgram;
 use Baja\Evento\EventCode;
 use Baja\Evento\EventDeletion;
 use Baja\Evento\EventEnding;
+use Baja\Evento\EventLocked;
 use Baja\Evento\NotATestEvent;
 use Baja\Evento\TestMark;
 use Baja\Model\EventoQuery;
@@ -24,6 +25,7 @@ use Baja\ResultsArchive\Queue;
 use Baja\Session;
 use Baja\Site\Html;
 use Baja\Site\MenuLink;
+use Baja\Url;
 use DateTimeZone;
 
 if (!isset($_REQUEST['id']) && !isset($_REQUEST['novo'])) { header("Location: admin_eventos.php"); exit; }
@@ -96,7 +98,7 @@ $confirmarMudanca = null;
 // would open that event. Nothing is saved.
 $erroCodigo = false;
 
-// Set when an event that ended was not saved, or one could not be ended
+// Set when the event ended, or was opened again, while this page was open
 // (BAJAAPP-160): the reason. Nothing is saved.
 $erroFim = null;
 
@@ -135,11 +137,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
                 $evento->setAtivo(false);
             }
 
-            if (isset($_POST['finalizado']) && $_POST['finalizado']=='1') {
-                $evento->setFinalizado(true);
-            } else {
-                $evento->setFinalizado(false);
-            }
+            // It always starts open: it ends in the app, where its result is saved.
+            $evento->setFinalizado(false);
 
             if (isset($_POST['spoilers']) && $_POST['spoilers']=='1') {
                 $evento->setSpoilers(true);
@@ -180,16 +179,9 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
 
                 $evento->setEmAndamento(false);
 
-                // A new event created already finalizado asks for an
-                // archive like any other (BAJAAPP-67). The event is saved
-                // even when the archive queue cannot be written; then the
-                // event's own page opens, to show why.
                 // Saved with its 'evento.create' audit row, in one transaction.
-                $arquivoOk = NodeLifecycle::forRequest()->createEvento($autorId, (string) $evento->getEventoId(), (string) $programaEscolhido->getProgramaId(),
-                    fn() => Queue::saveEvento($evento, false, Session::getCurrentUser()->getUsername()));
-                if (!$arquivoOk) {
-                    header("Location: evento.php?id=" . urlencode($evento->getEventoId()) . "&arquivo=falhou"); exit;
-                }
+                NodeLifecycle::forRequest()->createEvento($autorId, (string) $evento->getEventoId(), (string) $programaEscolhido->getProgramaId(),
+                    fn() => $evento->save());
 
                 header("Location: admin_eventos.php"); exit;
             }
@@ -201,8 +193,8 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
     $evento = EventoQuery::create()->findOneByEventoId($_REQUEST['id']);
     if (!$evento) { header("Location: admin_eventos.php"); exit; }
 
-    // As stored, before the form changes it: marking finalizado is what
-    // asks for the event's results to be archived (BAJAAPP-67).
+    // This page never changes it: the event ends, and is opened again, in the app
+    // (/configurar?tipo=finalizar, BAJAAPP-160).
     $eraFinalizado = (bool)$evento->getFinalizado();
     // The same for the default event: the form shows what is stored.
     $eraPadrao = (bool)$evento->getEmAndamento();
@@ -225,8 +217,6 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
     } elseif (@$_REQUEST['act'] == 'Atualizar' && $eraFinalizado) {
         // It ended: only what Baja\Model\Evento leaves open is read from the
         // form. The rest is not even set, or it would count as changed.
-        $reabrir = ($_POST['finalizado'] ?? null) !== '1';
-        $motivo = is_string($_POST['motivo_reabrir'] ?? null) ? trim($_POST['motivo_reabrir']) : '';
         $evento->setAtivo(($_POST['ativo'] ?? null) === '1');
         $evento->setTemCertificado(($_POST['certificado'] ?? null) === '1');
         // A page opened before this field stayed open does not send it.
@@ -236,21 +226,12 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
         if ($pediuPadrao && $podeMudarPadrao && !$evento->isTeste()) {
             $evento->setEmAndamento(true);
         }
-        $evento->setFinalizado(!$reabrir);
-        if ($reabrir && $motivo === '') {
-            $erroFim = 'Para reabrir o evento, escreva por quê.';
-        } elseif (mb_strlen($motivo) > EventEnding::LONGEST_REASON) {
-            $erroFim = 'O motivo para reabrir pode ter até ' . EventEnding::LONGEST_REASON . ' letras.';
-        } else {
-            $autor = (string) Session::getCurrentUser()->getUsername();
-            $salvar = fn() => Queue::saveEvento($evento, true, $autor);
-            $arquivoOk = $reabrir ? EventEnding::reopen((string) $evento->getEventoId(), $autor, $motivo, $salvar) : $salvar();
-            if ($evento->getEmAndamento() && !$eraPadrao) {
-                SitePrograma::desmarcarOutros((string) $evento->getEventoId());
-            }
-            $recusouPadrao = $pediuPadrao && !$evento->getEmAndamento();
-            header("Location: evento.php?id=".$_page . ($arquivoOk ? '' : '&arquivo=falhou') . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
+        $evento->save();
+        if ($evento->getEmAndamento() && !$eraPadrao) {
+            SitePrograma::desmarcarOutros((string) $evento->getEventoId());
         }
+        $recusouPadrao = $pediuPadrao && !$evento->getEmAndamento();
+        header("Location: evento.php?id=".$_page . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
     } elseif (@$_REQUEST['act'] == 'Atualizar') {
         $evento->setTitulo($_POST['titulo']);
         $evento->setNome($_POST['nome']);
@@ -267,12 +248,6 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
         // Only with authority on the platform (see $podeMudarPadrao above).
         if (!$evento->getEmAndamento() && $podeMudarPadrao && !$evento->isTeste()) {
             $evento->setEmAndamento($pediuPadrao);
-        }
-
-        if (isset($_POST['finalizado']) && $_POST['finalizado']=='1') {
-            $evento->setFinalizado(true);
-        } else {
-            $evento->setFinalizado(false);
         }
 
         if (isset($_POST['spoilers']) && $_POST['spoilers']=='1') {
@@ -340,18 +315,16 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
             $evento->setDataInicio($datas->inicio);
             $evento->setDataFim($datas->fim);
 
-            // Saves, then records or cancels the archive request a
-            // finalizado change asks for. The event is saved even when that
-            // second step fails; the page then says so (below).
-            $salvar = fn() => Queue::saveEvento($evento, $eraFinalizado, Session::getCurrentUser()->getUsername());
-            $salvarTudo = fn() => $programaAntes === (string) $evento->getProgramaId()
-                ? $salvar()
-                // A move: saved with its 'evento.move' audit row, in one transaction.
-                : NodeLifecycle::forRequest()->moveEvento($autorId, (string) $evento->getEventoId(), $programaAntes, (string) $evento->getProgramaId(), $salvar);
+            $salvar = fn() => $evento->save();
             try {
-                $arquivoOk = $evento->getFinalizado() ? EventEnding::end((string) $evento->getEventoId(), $salvarTudo) : $salvarTudo();
+                if ($programaAntes === (string) $evento->getProgramaId()) {
+                    $salvar();
+                } else {
+                    // A move: saved with its 'evento.move' audit row, in one transaction.
+                    NodeLifecycle::forRequest()->moveEvento($autorId, (string) $evento->getEventoId(), $programaAntes, (string) $evento->getProgramaId(), $salvar);
+                }
             } catch (\Throwable $e) {
-                $erroFim = EventEnding::refusal($e) ?? throw $e;
+                $erroFim = EventLocked::in($e)?->getMessage() ?? throw $e; // it ended at this very moment
             }
 
             if ($erroFim === null) {
@@ -361,7 +334,7 @@ if (isset($_REQUEST['novo']) && $_REQUEST['novo']=='true') {
 
                 // A tick on "Evento padrão site?" that was ignored is said on the page.
                 $recusouPadrao = $pediuPadrao && !$evento->getEmAndamento();
-                header("Location: evento.php?id=".$_page . ($arquivoOk ? '' : '&arquivo=falhou') . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
+                header("Location: evento.php?id=".$_page . ($recusouPadrao ? '&padrao=recusado' : '')); exit;
             }
         }
     }
@@ -413,11 +386,6 @@ if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($e
                     <td colspan="2" id="exclusao-recusada" style="color: red; font-weight: bold;"><?= Html::e($erroExclusao) ?></td>
                 </tr>
                 <?php } ?>
-                <?php if (@$_GET['arquivo'] === 'falhou') { ?>
-                <tr>
-                    <td colspan="2" style="color: #a60; font-weight: bold;">Evento salvo, mas o arquivamento dos resultados não foi registrado (erro no servidor, já anotado no log). Avise a equipe técnica. Depois que for corrigido, desmarque e marque "Finalizado?" de novo para pedir o arquivamento.</td>
-                </tr>
-                <?php } ?>
                 <?php if ($erroFim !== null) { ?>
                 <tr>
                     <td colspan="2" id="fim-recusado" style="color: red; font-weight: bold;">Nada foi salvo. <?= Html::e($erroFim) ?></td>
@@ -425,7 +393,7 @@ if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($e
                 <?php } ?>
                 <?php if (!$novo && $eraFinalizado) { ?>
                 <tr>
-                    <td colspan="2" id="evento-terminado">Este evento terminou: notas, equipes, configurações e os campos apagados abaixo não mudam mais. Para mudar, desmarque "Finalizado?" e diga por quê.</td>
+                    <td colspan="2" id="evento-terminado">Este evento terminou: notas, equipes, configurações e os campos apagados abaixo não mudam mais. Para mudar, reabra o evento na página "Finalizar evento".</td>
                 </tr>
                 <?php } ?>
                 <?php if ($erroCodigo) { ?>
@@ -551,15 +519,17 @@ if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($e
                         <span style="font-size: 12px; margin-left: 8px;">Só quem administra a plataforma pode mudar o evento padrão do site: é o que o site do programa abre quando o endereço não diz o evento.</span>
                         <?php } ?></td>
                 </tr>
+                <?php if (!$novo) { ?>
                 <tr>
                     <td>Finalizado?</td>
-                    <td><input type="checkbox" name="finalizado" value="1" <?= $novo?'':($evento->getFinalizado()?'checked':'') ?> />
+                    <td id="finalizado"><?= $eraFinalizado ? 'Sim' : 'Não' ?>.
+                        <a href="<?= Html::e(Url::subdomain('app', '/configurar?' . http_build_query(['evt' => $evento->getEventoId(), 'tipo' => 'finalizar']))) ?>"><?= $eraFinalizado ? 'Ver o resultado guardado, ou reabrir o evento' : 'Finalizar evento' ?></a>
                         <?php
                         // Where the archive of the published results stands (BAJAAPP-67).
                         // Only the display is forgiving: before the migration has run
                         // there is no table, and the page must still open.
                         try {
-                            $arquivamento = $novo ? null : Queue::forApp()->latestFor((string)$evento->getEventoId());
+                            $arquivamento = Queue::forApp()->latestFor((string)$evento->getEventoId());
                         } catch (\Throwable $e) {
                             $arquivamento = null;
                         }
@@ -577,24 +547,13 @@ if (!$novo && $evento->getEventoId() !== $currentEventId) echo TestMark::band($e
                             }
                             echo '<span style="font-size: 12px; margin-left: 8px;">' . htmlspecialchars($texto) . '</span>';
                         }
-                        $reabertura = $novo ? null : EventEnding::lastReopening((string) $evento->getEventoId());
+                        $reabertura = EventEnding::lastReopening((string) $evento->getEventoId());
                         if ($reabertura !== null) { ?>
                         <div id="ultima-reabertura" style="font-size: 12px;">Reaberto em <?= Html::e((new \DateTime($reabertura['at']))->format('d/m/Y H:i')) ?> por <?= Html::e($reabertura['username']) ?>: <?= Html::e($reabertura['reason']) ?></div>
-                        <?php }
-                        if (!$novo && $eraFinalizado) { ?>
-                        <div id="reabrir" <?= $evento->getFinalizado() ? 'hidden' : '' ?>>
-                            <label for="motivo_reabrir">Por que reabrir?</label><br />
-                            <textarea style="width:700px;" rows="3" name="motivo_reabrir" id="motivo_reabrir" maxlength="<?= EventEnding::LONGEST_REASON ?>"><?= Html::field(is_string($_POST['motivo_reabrir'] ?? null) ? $_POST['motivo_reabrir'] : '') ?></textarea>
-                        </div>
-                        <script>
-                            document.querySelector('[name=finalizado]').addEventListener('change', function () {
-                                document.getElementById('reabrir').hidden = this.checked;
-                                document.getElementById('motivo_reabrir').required = !this.checked;
-                            });
-                        </script>
                         <?php } ?>
                     </td>
                 </tr>
+                <?php } ?>
                 <tr>
                     <td>Spoilers?</td>
                     <td><input type="checkbox" name="spoilers" value="1" <?= $travado ?> <?= $novo?'':($evento->getSpoilers()?'checked':'') ?> /></td>

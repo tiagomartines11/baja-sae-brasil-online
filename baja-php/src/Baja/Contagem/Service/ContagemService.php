@@ -188,6 +188,18 @@ final class ContagemService
         return $this->snapshots->current();
     }
 
+    /** The snapshot of everything stored until now (SnapshotService::settled()). */
+    public function settledSnapshot(): RaceSnapshot
+    {
+        return $this->snapshots->settled();
+    }
+
+    /** False when the race changed after this snapshot was made. True when Redis can't say. */
+    public function isSettled(RaceSnapshot $snapshot): bool
+    {
+        return $this->snapshots->hasSeenAll($snapshot, true);
+    }
+
     /** The snapshot as stored, however old, without ever recalculating. Null when there is none. */
     public function storedSnapshot(): ?RaceSnapshot
     {
@@ -253,8 +265,19 @@ final class ContagemService
      */
     public function differencesLeftAlone(RaceSnapshot $snapshot): array
     {
+        return $this->eventHasEnded() ? $this->differencesFrom($snapshot) : [];
+    }
+
+    /**
+     * The published VOLTAS, LAST and BEST that differ from the count, whether
+     * the event ended or not. Empty when the count doesn't publish.
+     *
+     * @return array<int, array{carro: int, campo: string, publicado: mixed, calculado: int}>
+     */
+    public function differencesFrom(RaceSnapshot $snapshot): array
+    {
         $computed = $snapshot->dados['publicaveis'] ?? null;
-        if (!is_array($computed) || !$this->eventHasEnded()) {
+        if (!is_array($computed)) {
             return [];
         }
         $timeline = RaceContext::timelineOf($snapshot->dados['tempo_real']['corrida'] ?? []);
