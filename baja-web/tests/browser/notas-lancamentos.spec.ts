@@ -8,7 +8,7 @@
  */
 import { type Page } from '@playwright/test';
 import { expect, logIn, test } from './fixtures';
-import { address, carFor, judges, onServer, saveAs, statusBar } from './notas';
+import { address, carFor, hideAndShow, holdSaves, judges, onServer, openRefused, refuseSaves, saveAs, statusBar } from './notas';
 
 async function enter(page: Page, car: number, points: string, reason = 'Excesso') {
 	await page.getByLabel('Carro', { exact: true }).fill(String(car));
@@ -137,4 +137,92 @@ test('entries with the keyboard alone', async ({ page }, info) => {
 	await page.keyboard.press('Enter');
 	await expect(page.locator('.entry-form .message')).toContainText('salvo às');
 	expect(await pointsOf(page, car)).toEqual(['4']);
+});
+
+/*
+ * A refused entry comes back with "Abrir", in the form or in its window. From
+ * then on it is the judge's: only another press may put the refused values
+ * there again (BAJAAPP-171).
+ */
+test('a refused entry opens once for each "Abrir", and the correction being typed stays', async ({ page }, info) => {
+	const [car, another] = [carFor(info, 7), carFor(info, 8)];
+	const points = page.getByLabel('Pontos');
+	page.on('dialog', (dialog) => dialog.accept());
+	await logIn(page, judges(info).me);
+	const accept = await refuseSaves(page, car);
+	const release = await holdSaves(page, another);
+	await page.goto(address('ROL'));
+	await enter(page, car, '5');
+	await expect(statusBar(page)).toContainText('1 nota precisa de você');
+	await enter(page, another, '3');
+
+	await openRefused(page);
+	await expect(points).toHaveValue('5');
+	await points.fill('6');
+	await hideAndShow(page);
+	await expect(points).toHaveValue('6');
+	// Another entry reaches the server meanwhile.
+	release();
+	await expect(rowOf(page, another)).not.toContainText('não enviado');
+	await page.waitForTimeout(500);
+	await expect(points).toHaveValue('6');
+
+	await openRefused(page);
+	await expect(points).toHaveValue('5');
+	await expect(page.getByLabel('Carro', { exact: true })).toHaveValue(String(car));
+	await points.fill('6');
+	accept();
+	await page.getByRole('button', { name: 'Lançar' }).click();
+	await expect(statusBar(page)).toContainText('Tudo enviado');
+	expect(await pointsOf(page, car)).toEqual(['6']);
+});
+
+test('a refused correction, and a refused removal, open once for each "Abrir"', async ({ page, browser }, info) => {
+	const car = carFor(info, 10);
+	const other = await browser.newContext({ baseURL: 'http://app.baja.local' });
+	await logIn(await other.newPage(), judges(info).other);
+	await logIn(page, judges(info).me);
+	await page.goto(address('ROL'));
+	await enter(page, car, '5');
+	await enter(page, car, '7', 'Bandeira');
+	await expect(statusBar(page)).toContainText('Tudo enviado às');
+	const [first, second] = (await onServer(page, 'ROL', car)).entries.map(({ id }: { id: string }) => id);
+	const window_ = page.getByRole('dialog');
+	const back = () => window_.getByRole('button', { name: 'Voltar' }).click();
+
+	// Somebody else corrects each entry while its window is open here.
+	await rowOf(page, car).filter({ hasText: '5 · Excesso' }).getByRole('button', { name: 'Corrigir' }).click();
+	await saveAs(other, 'ROL', car, 'correct', { PTS: '8', MOT: 'Excesso' }, first);
+	await window_.getByLabel('Pontos').fill('6');
+	await window_.getByRole('button', { name: 'Salvar correção' }).click();
+	await expect(window_).toContainText(`${judges(info).other} salvou`);
+	await back();
+	await openRefused(page);
+	await expect(window_.getByLabel('Pontos')).toHaveValue('6');
+	await window_.getByLabel('Pontos').fill('9');
+	await hideAndShow(page);
+	await expect(window_.getByLabel('Pontos')).toHaveValue('9');
+	await back();
+	await hideAndShow(page);
+	await expect(window_, 'left for later').toHaveCount(0);
+	await openRefused(page);
+	await expect(window_.getByLabel('Pontos')).toHaveValue('6');
+	await window_.getByRole('button', { name: 'Deixar como está gravado' }).click();
+	await expect(statusBar(page)).toContainText('Tudo enviado');
+
+	await rowOf(page, car).filter({ hasText: '7 · Bandeira' }).getByRole('button', { name: 'Remover' }).click();
+	await saveAs(other, 'ROL', car, 'correct', { PTS: '4', MOT: 'Bandeira' }, second);
+	await window_.getByRole('button', { name: 'Remover', exact: true }).click();
+	await expect(window_).toContainText(`${judges(info).other} salvou`);
+	await back();
+	await openRefused(page);
+	await expect(window_).toContainText(`Remover o lançamento do carro ${car}?`);
+	await back();
+	await hideAndShow(page);
+	await expect(window_, 'left for later').toHaveCount(0);
+	await openRefused(page);
+	await window_.getByRole('button', { name: 'Remover', exact: true }).click();
+	await expect(statusBar(page)).toContainText('Tudo enviado');
+	expect(await pointsOf(page, car)).toEqual(['8']);
+	await other.close();
 });
