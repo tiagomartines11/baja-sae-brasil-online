@@ -30,8 +30,6 @@ async function admin(browser: Browser, info: TestInfo): Promise<Page> {
 	return page;
 }
 
-const save = (page: Page) => page.getByRole('button', { name: 'Atualizar' }).click();
-
 test('passes typed without signal stay on the phone when the event ends, and go up when it is reopened', async ({ page, browser }, info) => {
 	const event = isPhone(info) ? '15RD' : '15RE';
 	const waiting = page.locator('#st-pendentes');
@@ -58,8 +56,15 @@ test('passes typed without signal stay on the phone when the event ends, and go 
 	// Meanwhile the event ends.
 	const boss = await admin(browser, info);
 	await boss.goto(`${JUDGE_AREA}/evento.php?id=${event}`);
-	await boss.locator('[name=finalizado]').check();
-	await save(boss);
+	await boss.getByRole('link', { name: 'Finalizar evento' }).click();
+	// The three of the race, and this test's own.
+	await expect(boss.getByText('4 celulares da contagem de Enduro ainda estão com o turno aberto.')).toBeVisible();
+	await boss.getByRole('button', { name: 'Finalizar evento' }).click();
+	await boss.getByRole('dialog').getByRole('button', { name: 'Finalizar evento' }).click();
+	await boss.getByRole('button', { name: 'Pronto' }).click();
+	await expect(boss.getByRole('heading', { name: 'Evento finalizado' })).toBeVisible();
+	await expect(boss.getByText(/^Resultado guardado: .*1 corrida/)).toBeVisible();
+	await boss.goto(`${JUDGE_AREA}/evento.php?id=${event}`);
 	await expect(boss.locator('#evento-terminado')).toBeVisible();
 	await expect(boss.locator('[name=titulo]')).toBeDisabled();
 	for (const open of ['presidente', 'mandato', 'carga_horaria']) await expect(boss.locator(`[name=${open}]`)).toBeEnabled();
@@ -80,11 +85,13 @@ test('passes typed without signal stay on the phone when the event ends, and go 
 	await picture(page, info, 'contagem-guardados');
 
 	// Reopened, which asks why. Nobody touches the counter's phone.
-	await boss.locator('[name=finalizado]').uncheck();
+	await boss.getByRole('link', { name: 'Ver o resultado guardado, ou reabrir o evento' }).click();
 	await boss.getByLabel('Por que reabrir?').fill('Faltam passagens de um celular da contagem.');
-	await boss.locator('#reabrir').scrollIntoViewIfNeeded();
-	await picture(boss, info, 'reabrir');
-	await save(boss);
+	await boss.getByRole('button', { name: 'Reabrir o evento' }).click();
+	await boss.getByRole('dialog').getByRole('button', { name: 'Reabrir o evento' }).click();
+	await boss.getByRole('button', { name: 'Pronto' }).click();
+	await expect(boss.getByText('Reaberto em')).toBeVisible();
+	await boss.goto(`${JUDGE_AREA}/evento.php?id=${event}`);
 	await expect(boss.locator('#ultima-reabertura')).toContainText('Faltam passagens de um celular da contagem.');
 	await expect(waiting).toHaveText('0', { timeout: 30000 });
 	await expect(connection).toHaveText('Conectado');

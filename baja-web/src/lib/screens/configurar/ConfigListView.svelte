@@ -6,6 +6,7 @@
 	import TestMark from '#lib/components/TestMark.svelte';
 	import { eventGroups, eventLabel } from '#lib/screens/inicio/homeView.ts';
 	import { editAddress, newAddress, type ConfigList } from './configApi.ts';
+	import { finishAddress } from './finalizar/finishApi.ts';
 	import { linksAddress } from './links/linksApi.ts';
 
 	let { list }: { list: ConfigList } = $props();
@@ -41,6 +42,10 @@
 		<ul>
 			<li><a href={linksAddress(list.event.id)}>Links do evento</a></li>
 			<li><a href={editAddress(list.event.id, 'menu', '')}>Menu do evento</a></li>
+		</ul>
+		<h2>Fim do evento</h2>
+		<ul>
+			<li><a href={finishAddress(list.event.id)}>{list.event.finished ? 'Resultado guardado e reabrir' : 'Finalizar evento'}</a></li>
 		</ul>
 	{/if}
 	<p class="old">Excluir, clonar um evento e mudar os dados dele continuam nas páginas antigas, que estão no <a href="/?evt={list.event.id}">Início</a>.</p>

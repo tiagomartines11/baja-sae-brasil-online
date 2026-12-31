@@ -63,6 +63,7 @@ final class Endpoints
             ...NotificationEndpoints::all(),
             ...NotificationSendingEndpoints::all(),
             ...EventLinksEndpoints::all(),
+            ...EventFinishEndpoints::all(),
             ...TeamRegistryEndpoints::all(),
             ...EventCarEndpoints::all(),
         ];

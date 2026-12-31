@@ -63,21 +63,53 @@ as maps (BAJAAPP-150).
 
 ## Depois do fim
 
-"Finalizado", on the event's page in the back office, ends the event. From then
-on its scores, configs, cars, brackets, lap counts, queues, timers and own
-details don't change, whoever asks and from wherever: `Baja\Evento\EventLock`
-refuses it. Still open are what the certificates read (the president, the term,
-the hours and "Tem certificado?"), whether the event is listed, and whether it
-is the default one (`Baja\Model\Evento`).
+**"Finalizar evento"** ends the event and saves its
+[official result](resultado-oficial.md). It is a screen of the app, for whoever
+manages the event, under "Configurar" and linked from the event's page in the
+back office. From then on the event's scores, configs, cars, brackets, lap
+counts, queues, timers and own details don't change, whoever asks and from
+wherever: `Baja\Evento\EventLock` refuses it. Still open are what the
+certificates read (the president, the term, the hours and "Tem certificado?"),
+whether the event is listed, and whether it is the default one
+(`Baja\Model\Evento`).
 
-- **It ends when nothing is half done.** If a lap counting is still saving after
-  a short wait, or points are still to be worked out, the page says so and the
-  event goes on.
-- **To open it again** whoever may finish it unticks "Finalizado" and gives the
-  reason, up to 500 characters. The page shows the last time, who and why. It is
-  a line of `config_historico` with `tipo = 'evento'`, `acao = 'reabrir'`.
-- **A page left open** from before the event ended, or was opened again, does
-  not undo it: its form is refused.
+### What the screen checks
+
+It first counts the laps again and works out the points that are waiting, for up
+to 10 seconds. Then (`ResultadoOficial\Finishing\Check`):
+
+| | What | What the person does |
+|---|---|---|
+| **Problems** | Points that can't be worked out; a formula or config that can't be read; a table, bracket, awards list or lap count that can't be made | Corrects it and checks again. The event can't end before that |
+| **A choice** | A new calculation gives other points than the published ones, or a score is not what the lap counting has | Has it all calculated again, or keeps what is published and says why |
+| **Warnings** | Scores still on a judge's phone, or counting phones with their shift open: whose, and how long ago each was last heard from. A prova that is not final, hidden results, pages outside the menu or without a ranking, awards with an error, a bracket without a winner, empty cells where there is a 0 | Reads them. They are saved with the result |
+
+- **Keeping the published points** lists every prova and car that it covers. The
+  reason and the list are saved with the result, and the nightly check does not
+  report those differences again. The list may take up to 4 MB. With 80 cars and
+  12 provas, all with other points, it takes 0.4 MB. A longer one is refused, and
+  the event stays open.
+- **Scores still on a phone** are refused after the end and stay on the phone. If
+  the event is opened again, they can still be sent.
+- **Nothing on the screen changes by itself.** A new check that finds something
+  else says so, and shows it when the person presses the button.
+
+### Ending it is all or nothing
+
+`Finishing::finish` checks once more. If what the person read is not true any
+more, nothing is saved and the screen shows what there is now. The end, the
+result and the [archive](backup-restore.md#event-archives)'s request are saved
+together, or none of them. A judge who saves at that moment is either in the
+result or makes it start again. An event without results ends too, and nothing is
+saved for it.
+
+### Opening it again
+
+On the same screen, with a reason of up to 500 characters. The saved result
+stays, and ending the event again saves another version. Both ends and reopenings
+are lines of `config_historico` with `tipo = 'evento'` and `acao = 'finalizar'`
+or `'reabrir'`. **A page of the back office left open** from before does not undo
+it: its form is refused.
 
 ## Evento de teste
 

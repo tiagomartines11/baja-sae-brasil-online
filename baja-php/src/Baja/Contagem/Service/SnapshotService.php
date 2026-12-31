@@ -81,6 +81,27 @@ final class SnapshotService
         return $this->recalculationLock->run(fn() => $this->recalculate());
     }
 
+    /**
+     * The snapshot of everything stored until now, however recent the change:
+     * for the official result. Recalculates unless it is sure that nothing changed.
+     */
+    public function settled(): RaceSnapshot
+    {
+        $stored = $this->store->get();
+        return $stored !== null && ($stored->dados['formato'] ?? null) === SnapshotBuilder::FORMATO && $this->hasSeenAll($stored, false) ? $stored : $this->fresh();
+    }
+
+    /**
+     * Whether nothing changed in the race since this snapshot was made.
+     *
+     * @param bool $whenUnknown the answer while Redis can't say
+     */
+    public function hasSeenAll(RaceSnapshot $snapshot, bool $whenUnknown): bool
+    {
+        $changesNow = $this->changes->current();
+        return $changesNow === null || $snapshot->mudancas === null ? $whenUnknown : $changesNow === $snapshot->mudancas;
+    }
+
     /** The stored snapshot as it is, stale or not; null when there is none. Never recalculates. */
     public function stored(): ?RaceSnapshot
     {

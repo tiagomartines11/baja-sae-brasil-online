@@ -4,14 +4,11 @@ declare(strict_types=1);
 namespace Baja\Tests\Evento\Db;
 
 use Baja\Evento\EventEnding;
-use Baja\Evento\EventLocked;
-use Baja\Evento\PointsPending;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Rbac\Db\RbacPageTestCase;
-use Baja\Tests\Support\WritableTestDatabase;
 
 /**
- * Ending, reopening, copying and deleting an event, and the test events
+ * Changing, copying and deleting an event, also one that ended, and the test events
  * (BAJAAPP-160), through the real pages and commands.
  *
  * The made-up world is RbacDbTestCase's. 96BR, which runs, is a real event with
@@ -153,8 +150,9 @@ final class EventPagesTest extends RbacPageTestCase
         $this->con->exec("UPDATE evento SET finalizado = 1, menu = '[\"96BR_A\",  {\"X\": []}]' WHERE evento_id = '96BR'");
         $before = $this->event('96BR');
 
-        // A whole form, as an old page or a clever visitor would send it.
-        $saved = $this->save('96BR', self::form(['finalizado' => '1', 'ativo' => '1', 'certificado' => '1', 'spoilers' => '1']));
+        // A whole form, as an old page or a clever visitor would send it: without the
+        // box "Finalizado?" it once meant "open it again".
+        $saved = $this->save('96BR', self::form(['ativo' => '1', 'certificado' => '1', 'spoilers' => '1', 'motivo_reabrir' => 'Porque sim', 'era_finalizado' => '1']));
 
         $this->assertSame(302, $saved['status'], $saved['body']);
         $this->assertEquals(['ativo' => 1, 'tem_certificado' => 1, 'presidente' => 'Outra pessoa', 'mandato_presidente' => '2099', 'carga_horaria' => 12] + $before, $this->event('96BR'));
@@ -163,73 +161,46 @@ final class EventPagesTest extends RbacPageTestCase
         foreach (['titulo', 'nome', 'programa', 'ano', 'spoilers', 'data', 'data_inicio', 'data_fim', 'local', 'programa_id', 'menu'] as $field) {
             $this->assertMatchesRegularExpression('/name="' . $field . '"[^>]*\bdisabled\b/', $page, $field);
         }
-        foreach (['ativo', 'finalizado', 'certificado', 'presidente', 'mandato', 'carga_horaria'] as $field) {
+        $this->assertStringNotContainsString('name="finalizado"', $page);
+        foreach (['ativo', 'certificado', 'presidente', 'mandato', 'carga_horaria'] as $field) {
             $this->assertDoesNotMatchRegularExpression('/name="' . $field . '"[^>]*\bdisabled\b/', $page, $field);
         }
     }
 
-    public function testReopeningNeedsAReasonAndIsRecorded(): void
+    /** It ends, and is opened again, on the app's screen, where its result is saved (ResultadoOficial\Db\FinishingTest). */
+    public function testThePageLinksToTheScreenThatEndsTheEvent(): void
     {
-        $this->con->exec("UPDATE evento SET finalizado = 1 WHERE evento_id = '96BR'");
-        $before = $this->event('96BR');
-        foreach (['' => 'escreva por quê', '   ' => 'escreva por quê', str_repeat('é', 501) => 'até 500 letras'] as $reason => $message) {
-            $refused = $this->save('96BR', self::form(['motivo_reabrir' => (string) $reason]));
-            $this->assertStringContainsString($message, $refused['body']);
-            $this->assertSame($before, $this->event('96BR'));
-        }
-        $this->assertNull(EventEnding::lastReopening('96BR'));
-
-        $saved = $this->save('96BR', self::form(['motivo_reabrir' => 'Nota <b>errada</b> do #7', 'era_finalizado' => '1']));
-        $this->assertSame(302, $saved['status']);
-        $this->assertEquals(['finalizado' => 0, 'ativo' => 0, 'presidente' => 'Outra pessoa', 'mandato_presidente' => '2099', 'carga_horaria' => 12, 'tem_certificado' => 0] + $before, $this->event('96BR'), 'the title stays: it was not open in that save');
-        $this->assertSame(['zzrbac_admin', 'Nota <b>errada</b> do #7'], [EventEnding::lastReopening('96BR')['username'], EventEnding::lastReopening('96BR')['reason']]);
         $page = $this->openAs('admin', '96BR', 'evento.php', ['id' => '96BR'])['body'];
+        $this->assertMatchesRegularExpression('~<td id="finalizado">Não\.\s*<a href="[^"]*/configurar\?evt=96BR&amp;tipo=finalizar">Finalizar evento</a>~', $page);
+        $this->assertSame(302, $this->save('96BR', self::form(['finalizado' => '1']))['status']);
+        $this->assertSame(['Novo título', 0], [$this->event('96BR')['titulo'], (int) $this->event('96BR')['finalizado']], 'an old page with the box does not end it');
+
+        $this->con->exec("UPDATE evento SET finalizado = 1 WHERE evento_id = '96BR'");
+        EventEnding::recordReopening('96BR', 'zzrbac_admin', 'Nota <b>errada</b> do #7');
+        $page = $this->openAs('admin', '96BR', 'evento.php', ['id' => '96BR'])['body'];
+        $this->assertMatchesRegularExpression('~<td id="finalizado">Sim\.\s*<a href="[^"]*/configurar\?evt=96BR&amp;tipo=finalizar">Ver o resultado guardado, ou reabrir o evento</a>~', $page);
         $this->assertStringContainsString('por zzrbac_admin: Nota &lt;b&gt;errada&lt;/b&gt; do #7', $page);
+    }
+
+    public function testANewEventStartsOpen(): void
+    {
+        $page = $this->openAs('admin', '96BR', 'evento.php', ['novo' => 'true'])['body'];
+        $this->assertStringNotContainsString('Finalizado?', $page);
+        $this->submitAs('admin', '96BR', 'evento.php', ['novo' => 'true'], self::form(['act' => 'Salvar', 'evento_id' => self::COPY, 'finalizado' => '1']));
+        $this->assertSame(0, (int) $this->event(self::COPY)['finalizado']);
     }
 
     /** The page of somebody else was opened before it ended, or before it was opened again. */
     public function testAFormFromBeforeTheChangeSavesNothing(): void
     {
         $before = $this->event('96BR');
-        $this->assertStringContainsString('foi reaberto enquanto', $this->save('96BR', ['act' => 'Atualizar', 'finalizado' => '1', 'era_finalizado' => '1'])['body']);
+        $this->assertStringContainsString('foi reaberto enquanto', $this->save('96BR', ['act' => 'Atualizar', 'era_finalizado' => '1'])['body']);
         $this->assertSame($before, $this->event('96BR'));
 
         $this->con->exec("UPDATE evento SET finalizado = 1 WHERE evento_id = '96BR'");
         $before = $this->event('96BR');
         $this->assertStringContainsString('foi finalizado enquanto', $this->save('96BR', self::form(['era_finalizado' => '0']))['body']);
         $this->assertSame($before, $this->event('96BR'));
-    }
-
-    public function testEndingWaitsForThePointsAndKeepsWhatWasTyped(): void
-    {
-        $this->con->exec("INSERT INTO recalculo (evento_id, prova_id, pedido, feito) VALUES ('96BR', 'ZZB', 2, 1)");
-        $before = $this->event('96BR');
-        $refused = $this->save('96BR', self::form(['finalizado' => '1']));
-        $this->assertStringContainsString('ainda estão sendo calculados', $refused['body']);
-        $this->assertStringContainsString('value="Novo título"', $refused['body']);
-        $this->assertSame($before, $this->event('96BR'));
-
-        $this->con->exec("UPDATE recalculo SET feito = 2 WHERE evento_id = '96BR'");
-        $this->assertSame(302, $this->save('96BR', self::form(['finalizado' => '1']))['status']);
-        $this->assertSame(1, (int) $this->event('96BR')['finalizado']);
-    }
-
-    public function testEndingWaitsForTheLapCount(): void
-    {
-        $other = WritableTestDatabase::separatePdo();
-        $other->query("SELECT GET_LOCK('contagem_96BR_ZZA', 0)")->fetchAll();
-        $refused = $this->save('96BR', self::form(['finalizado' => '1']));
-        $this->assertStringContainsString('a contagem de voltas ainda está gravando', $refused['body']);
-        $this->assertSame(0, (int) $this->event('96BR')['finalizado']);
-        $other->query("SELECT RELEASE_LOCK('contagem_96BR_ZZA')")->fetchAll();
-        $this->assertSame(302, $this->save('96BR', self::form(['finalizado' => '1']))['status']);
-    }
-
-    public function testOnlyOurRefusalsHaveWords(): void
-    {
-        $this->assertSame(EventLocked::MESSAGE, EventEnding::refusal(new \RuntimeException('x', 0, new EventLocked('96BR'))));
-        $this->assertNull(EventEnding::refusal(new \RuntimeException('x')));
-        $this->assertTrue(is_a(PointsPending::class, \RuntimeException::class, true));
     }
 
     // --- Test events ------------------------------------------------------------------------

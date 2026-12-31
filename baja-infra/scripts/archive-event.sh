@@ -2,7 +2,7 @@
 # archive-event.sh — freeze one finished event's published results in the
 # backups (BAJAAPP-67).
 #
-# When an admin marks an event finalizado in juiz/evento.php, the page
+# When somebody ends an event on the app's screen "Finalizar evento", it
 # records a pending archive (table evento_arquivamento). The nightly
 # backup-run.sh picks it up: it has the baja-app container run
 #
@@ -16,7 +16,7 @@
 #         results.tar.gz.age   results.tar.gz.age.sha256
 #         manifest.json        <- uploaded LAST; its presence means complete
 #
-# Old archives are never replaced: unmarking and re-marking finalizado
+# Old archives are never replaced: opening the event and ending it again
 # makes a new request, and a new request makes a new folder. The pruner
 # does not look at events/ at all.
 #

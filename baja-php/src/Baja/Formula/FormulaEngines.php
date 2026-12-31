@@ -36,6 +36,12 @@ final class FormulaEngines
         return self::named(Env::get(self::SETTING), self::warnNowAndThen(...));
     }
 
+    /** The name of the engine whose answers the app uses: with "shadow", eval's. */
+    public static function answering(): string
+    {
+        return self::configured() instanceof SafeEngine ? self::SAFE : self::EVAL;
+    }
+
     /**
      * The engine for a setting's value; null and "" mean the default.
      *

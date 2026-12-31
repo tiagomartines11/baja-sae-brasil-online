@@ -49,8 +49,9 @@ final class ResultadoEndpoint
      * whose flags it changed in memory, as the snapshot tool does.
      *
      * @param array<string, string> $params
+     * @param array<string, list<\Baja\Model\Input>> $workedOut points to show instead of the stored ones, see TeamInput::forResultado()
      */
-    public static function forEvento(Evento $evento, array $params): Response
+    public static function forEvento(Evento $evento, array $params, array $workedOut = []): Response
     {
         $resultado = Lookup::resultado($evento, $params['id']);
         $config = ResultsConfig::fromColunas($resultado->getColunas());
@@ -59,7 +60,7 @@ final class ResultadoEndpoint
             throw new ApiError(404, ApiError::WRONG_TYPE, 'Este resultado é um torneio: use torneio.php.');
         }
 
-        $table = ResultsBuilder::buildFor($resultado, $config, self::publicViewer($evento));
+        $table = ResultsBuilder::buildFor($resultado, $config, self::publicViewer($evento), $workedOut);
         $body = self::shape($evento, $resultado, $config, $table, isset($params['display']), self::onlyProva($evento, $resultado), (int)(microtime(true) * 1000));
         return new Response($body, CachePolicy::forEvent($evento));
     }

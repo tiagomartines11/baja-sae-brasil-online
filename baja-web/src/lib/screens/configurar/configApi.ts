@@ -32,6 +32,8 @@ export type Screen =
 	| { name: 'new'; kind: NewKind; from: string | null }
 	/** The links of the event's page: links/LinksEditor.svelte. */
 	| { name: 'links' }
+	/** Ending the event: finalizar/FinishScreen.svelte. */
+	| { name: 'finish' }
 	| { name: 'unknown' };
 
 export function screenOf(parameters: URLSearchParams): Screen {
@@ -39,6 +41,7 @@ export function screenOf(parameters: URLSearchParams): Screen {
 	const id = parameters.get('id') ?? '';
 	if (kind === null) return { name: 'list' };
 	if (kind === 'links') return { name: 'links' };
+	if (kind === 'finalizar') return { name: 'finish' };
 	if (kind === 'menu') return { name: 'edit', kind, id: '' };
 	if (kind !== 'prova' && kind !== 'resultado') return { name: 'unknown' };
 	if (parameters.has('novo')) return { name: 'new', kind, from: parameters.get('de') };

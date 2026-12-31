@@ -6,8 +6,8 @@
 #   1. The nightly backup: `docker compose --profile tools run --rm backup`
 #      (scripts/backup-db.sh), which pings KUMA_PUSH_URL_BACKUP itself on
 #      success.
-#   2. The event archives (BAJAAPP-67): every request juiz/evento.php
-#      recorded when an admin marked an event finalizado. For each one:
+#   2. The event archives (BAJAAPP-67): every request recorded
+#      when somebody ended an event. For each one:
 #        a. the results-archive service (baja-app image) runs
 #           results-snapshot.php --update for that event, as the read-only
 #           MySQL account, into a fresh folder under BACKUP_HOST_WORK_DIR;
