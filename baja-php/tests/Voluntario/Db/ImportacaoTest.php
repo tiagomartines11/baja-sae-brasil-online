@@ -22,7 +22,7 @@ use PHPUnit\Framework\Attributes\Group;
  * here, and everyone in it is invented:
  *
  *     row 1, 2   the two header rows
- *     row 3      Ana Clara Exemplo    judge, two years of allocation, delivered a report
+ *     row 3      Ana Clara Exemplo    judge, two years of allocation, delivered a report; one of her areas is not in our list
  *     row 4      José Antônio Teste   applied, not selected; wrote his CPF with dots
  *     row 5      (empty)
  *     row 6      a journalist: out of scope
@@ -172,7 +172,7 @@ final class ImportacaoTest extends VoluntarioDbTestCase
     {
         $linhas ??= [
             ['nome' => 'Ana Clara Exemplo', 'apelido' => 'Aninha', 'cpf' => self::cpf('123123123'), 'email' => 'Ana@Exemplo.invalid', 'sae' => 'Sim', 'cargo' => 'Juiz', 'curso' => 'Engenharia', 'escola' => 'Escola Inventada',
-                'ano' => '2015', 'areas' => 'Eletrônica, Projeto mecânico', 'equipe' => 'Equipe Inventada', 'particips' => '7', 'a26_5' => 'SEG(1)', 'a26_s' => 'FIN/Proj (Sus)', 'a25_5' => 'ND', 'a25_s' => 'SEG', 'relatorio' => 'Entregue', 'selecao' => 'Sim', 'd5' => '1', 'ds' => '1', 'pseg' => '3', 'pproj' => '1'],
+                'ano' => '2015', 'areas' => 'Eletrônica, Projeto mecânico, Solda', 'equipe' => 'Equipe Inventada', 'particips' => '7', 'a26_5' => 'SEG(1)', 'a26_s' => 'FIN/Proj (Sus)', 'a25_5' => 'ND', 'a25_s' => 'SEG', 'relatorio' => 'Entregue', 'selecao' => 'Sim', 'd5' => '1', 'ds' => '1', 'pseg' => '3', 'pproj' => '1'],
             ['nome' => 'José Antônio Teste', 'cpf' => preg_replace('/(...)(...)(...)(..)/', '$1.$2.$3-$4', self::cpf('321321321')), 'email' => 'jose@exemplo.invalid', 'cargo' => 'Assessor Técnico', 'selecao' => 'Não', 'd5' => '0', 'ds' => '1'],
             [],
             ['nome' => 'Jornalista Inventado', 'tipo' => 'imprensa', 'email' => 'jornal@exemplo.invalid'],
@@ -269,6 +269,8 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         ], $this->historicoDe($ana));
         $this->assertSame(7, (int) $this->banco->valor('SELECT quantidade FROM pessoa_participacoes WHERE pessoa_id = ?', [$ana]), 'A number she stated: it makes no history.');
         $this->assertSame([2, 1, 1], [$this->quantas('pessoa_area', "pessoa_id = $ana"), $this->quantas('pessoa_formacao', "pessoa_id = $ana"), $this->quantas('pessoa_vinculo', "pessoa_id = $ana")]);
+        $this->assertSame('Solda', $this->outrasAreas('ana@exemplo.invalid'), 'Not in the list: in her own words.');
+        $this->assertSame(0, $this->quantas('area_atuacao', "nome = 'Solda'"), 'The list stays as João made it.');
         $this->assertSame(['3', '1'], array_map('strval', $this->banco->coluna(
             'SELECT p.ordem FROM voluntario_preferencia p JOIN voluntario_atividade a USING (atividade_id) JOIN atividade_catalogo c USING (atividade_catalogo_id)
              JOIN voluntario_candidatura USING (candidatura_id) JOIN voluntario_inscricao i USING (inscricao_id) WHERE i.pessoa_id = ? ORDER BY c.codigo DESC',
@@ -379,6 +381,79 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->assertSame($antes, $this->contagens());
         $this->assertMatchesRegularExpression('/código desconhecido\s+1\s+linhas 4/', $this->saida);
         $this->assertStringContainsString('xyz', (string) file_get_contents($this->detalhes));
+    }
+
+    private function outrasAreas(string $email): ?string
+    {
+        return $this->s->pessoas->dados($this->quem($email))['outras_areas'];
+    }
+
+    /**
+     * The old form let people write an area that was not in its list. Each
+     * cell, and what becomes of it:
+     *
+     *     Ana     Eletrônica, Solda, Robótica, SOLDA    one from the list, and "Solda, Robótica" in her words
+     *     Bia     Nenhuma, Pintura                      the mapping says that "Nenhuma" means nothing: only "Pintura"
+     *     Caio    <b>Solda</b>                          only letters like any others
+     *     Duda    Projeto mecânico                      nothing of her own
+     *
+     * It is not a code that João must explain, so the import goes on. The
+     * second time there is nothing left to write.
+     */
+    public function testAreasInTheirOwnWords(): void
+    {
+        $linha = static fn(string $nome, string $areas): array => ['nome' => "$nome Teste", 'email' => strtolower($nome) . '@exemplo.invalid', 'areas' => $areas];
+        $planilha = $this->planilha([$linha('Ana', 'Eletrônica, Solda, Robótica, SOLDA'), $linha('Bia', 'Nenhuma, Pintura'), $linha('Caio', '<b>Solda</b>'), $linha('Duda', 'Projeto mecânico')]);
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+
+        $this->assertMatchesRegularExpression('/código desconhecido\s+0\s/', $this->saida);
+        $this->assertMatchesRegularExpression('/\n\s+outras áreas\s+3\n/', $this->saida);
+        $this->assertMatchesRegularExpression('/\n\s+áreas\s+2\n/', $this->saida);
+        $this->assertStringNotContainsStringIgnoringCase('solda', $this->saida, 'What people wrote is not on the screen.');
+        $quem = ['ana@exemplo.invalid', 'bia@exemplo.invalid', 'caio@exemplo.invalid', 'duda@exemplo.invalid'];
+        $this->assertSame(['Solda, Robótica', 'Pintura', '<b>Solda</b>', null], array_map($this->outrasAreas(...), $quem));
+
+        $antes = $this->contagens();
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $this->assertStringContainsString('nada: tudo já estava no sistema', $this->saida);
+        $this->assertMatchesRegularExpression('/aviso\s+0\s/', $this->saida);
+        $this->assertSame($antes, $this->contagens());
+        $this->assertSame(['Solda, Robótica', 'Pintura', '<b>Solda</b>', null], array_map($this->outrasAreas(...), $quem));
+    }
+
+    /** Ana already wrote her areas on her profile. An old spreadsheet says something else: hers stay, and João is told. */
+    public function testTheAreasAPersonWroteStay(): void
+    {
+        $ana = $this->pessoa('Ana Teste');
+        $this->s->pessoas->adicionarEmail($ana, 'ana@exemplo.invalid');
+        $this->s->pessoas->definir($ana, ['outras_areas' => 'Solda de tubos']);
+
+        $this->assertSame(Comando::OK, $this->gravar($this->planilha([['nome' => 'Ana Teste', 'email' => 'ana@exemplo.invalid', 'areas' => 'Pintura']])), $this->saida);
+        $this->assertSame('Solda de tubos', $this->outrasAreas('ana@exemplo.invalid'));
+        $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 3/', $this->saida);
+        $this->assertStringContainsString('foi mantido: outras áreas.', (string) file_get_contents($this->detalhes));
+    }
+
+    /** Ana wrote more than the 200 letters there are. What fits is kept, whole areas only, and João is told. The second time it is the same text, so nothing is written. */
+    public function testAreasThatDoNotFit(): void
+    {
+        $planilha = $this->planilha([['nome' => 'Ana Teste', 'email' => 'ana@exemplo.invalid', 'areas' => 'Solda, ' . str_repeat('a', 190) . ', Pintura']]);
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $this->assertSame('Solda, ' . str_repeat('a', 190), $this->outrasAreas('ana@exemplo.invalid'));
+        $this->assertMatchesRegularExpression('/aviso\s+1\s+linhas 3/', $this->saida);
+        $this->assertStringContainsString('só entrou o que coube', (string) file_get_contents($this->detalhes));
+
+        $this->assertSame(Comando::OK, $this->gravar($planilha), $this->saida);
+        $this->assertStringContainsString('nada: tudo já estava no sistema', $this->saida);
+    }
+
+    /** Only the areas are free. A rank nobody explained still stops everything, also with a free area in the same row. */
+    public function testAnUnknownRankStillStopsEverything(): void
+    {
+        $antes = $this->contagens();
+        $this->assertSame(Comando::FALHOU, $this->gravar($this->planilha([['nome' => 'Ana Teste', 'email' => 'ana@exemplo.invalid', 'cargo' => 'Astronauta', 'areas' => 'Solda']])));
+        $this->assertSame($antes, $this->contagens());
+        $this->assertStringNotContainsString('Solda', (string) file_get_contents($this->detalhes), 'Only the rank has to be explained.');
     }
 
     /**

@@ -46,7 +46,8 @@ use Throwable;
  * So what it counts is what the real run does.
  *
  * One bad row does not stop the others: it is undone alone and listed. A code
- * nobody explained does stop everything (Relatorio::bloqueado).
+ * nobody explained does stop everything (Relatorio::bloqueado), except an area
+ * of expertise: people write their own, and it goes to pessoa.outras_areas.
  */
 final class Importador
 {
@@ -366,11 +367,15 @@ final class Importador
             $this->resultado('formações', $ficha->registrarFormacao($pessoaId, $p['nivel'], ($texto['curso'] ?? '') ?: null, ($texto['escola'] ?? '') ?: null, $ano, $concluida), $pessoaId);
         }
         if (($p = $this->plano['areas']) !== null) {
+            $outras = [];
             foreach (array_filter(array_map('trim', explode($p['separador'], $this->celula($celulas, $p['coluna'])))) as $area) {
-                if (($nome = $this->traduzir($p, $area)) !== null) {
+                if (!array_key_exists(Tabela::chave($area), $p['valores'])) {
+                    $outras[] = $area;
+                } elseif (($nome = $this->traduzir($p, $area)) !== null) {
                     $this->resultado('áreas', $ficha->adicionarArea($pessoaId, $nome), $pessoaId);
                 }
             }
+            $this->gravarOutrasAreas($pessoaId, $outras);
         }
         foreach ($this->plano['vinculos'] as $p) {
             $escola = $this->celula($celulas, $p['escola']) ?: null;
@@ -395,6 +400,24 @@ final class Importador
             if ($comite !== null && $funcao !== null) {
                 $this->resultado('assentos em comitês', $ficha->darAssento($pessoaId, $comite, $funcao, $inicio, $fim, $autorId), $pessoaId);
             }
+        }
+    }
+
+    /**
+     * The areas that are not in the list, in the person's own words. What is
+     * already there stays, whoever wrote it.
+     *
+     * @param string[] $areas
+     */
+    private function gravarOutrasAreas(int $pessoaId, #[\SensitiveParameter] array $areas): void
+    {
+        [$texto, $coube] = OutrasAreas::juntar($areas, Pessoas::CAMPOS['outras_areas']);
+        $mudanca = $this->s->pessoas->completar($pessoaId, ['outras_areas' => $texto]);
+        $this->contar('outras áreas', count($mudanca['preenchidos']));
+        if ($mudanca['diferentes'] !== []) {
+            $this->aviso('O sistema já tem outro valor, que foi mantido: outras áreas.', $this->codigos([$pessoaId]));
+        } elseif ($mudanca['preenchidos'] !== [] && !$coube) {
+            $this->aviso('Outras áreas: o texto passa de ' . Pessoas::CAMPOS['outras_areas'] . ' letras, e só entrou o que coube.', $this->codigos([$pessoaId]));
         }
     }
 

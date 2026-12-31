@@ -50,6 +50,7 @@ final class DuplicatesTest extends HrApiTestCase
     public function testTheTwoSideBySide(): void
     {
         [$first, $second] = $this->anaTwice(['cpf' => self::cpf('123123123')]);
+        $this->s->pessoas->definir($this->personOf($first), ['outras_areas' => 'Solda']);
         $hr = $this->hr();
         [$pair] = $this->pairs($hr);
         $this->assertSame([['Ana Teste', 'Ana Teste'], ['nome', 'email']], [$pair['names'], $pair['signs']]);
@@ -59,6 +60,7 @@ final class DuplicatesTest extends HrApiTestCase
         $this->assertSame([$first, $second], [$a['registration_id'], $b['registration_id']]);
         $this->assertSame([true, false, true], [$a['has_cpf'], $b['has_cpf'], $answer->body['may_decide']]);
         $this->assertSame(['ana'], $a['says']['forum_username']);
+        $this->assertSame([['Solda'], []], [$a['says']['other_areas'], $b['says']['other_areas']]);
         $this->assertStringNotContainsString(self::cpf('123123123'), (string) json_encode($answer->body));
     }
 

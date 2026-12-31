@@ -4612,6 +4612,8 @@ export interface components {
                 city: string | null;
                 areas: string[];
                 area_options: string[];
+                /** @description Areas that are not in the list, in their own words */
+                other_areas: string | null;
             };
         };
         HistoryCard: {
@@ -4736,7 +4738,7 @@ export interface components {
                 }[];
             };
         };
-        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
+        /** @description What changed in the card; a field that is not here stays as it is. contact: phone. identity: name, nickname, and cpf or has_no_cpf (true). education: items, always the whole list. work: company, city, areas, other_areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations. history is saved a fact at a time, in its own addresses. */
         ProfileCardData: {
             phone?: string | null;
             name?: string | null;
@@ -4747,6 +4749,7 @@ export interface components {
             company?: string | null;
             city?: string | null;
             areas?: string[];
+            other_areas?: string | null;
             text?: string | null;
             shirt?: string | null;
             receives_invitations?: boolean;
@@ -6921,6 +6924,7 @@ export interface components {
                 phone: string[];
                 forum_username: string[];
                 company: string[];
+                other_areas: string[];
                 education: string[];
                 teams: string[];
                 history: string[];
@@ -7015,6 +7019,8 @@ export interface components {
                 to: string | null;
             }[];
             areas: string[];
+            /** @description Areas that are not in the list, as the person wrote them */
+            other_areas: string | null;
             history: {
                 /** @description What it was, when the activity asks for it */
                 detail: string | null;

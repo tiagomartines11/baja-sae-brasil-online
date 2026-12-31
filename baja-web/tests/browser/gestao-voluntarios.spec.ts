@@ -237,6 +237,9 @@ test('a record: what is there, and what has to be asked for', async ({ page }, i
 	await expect(history.getByRole('heading', { level: 3 })).toHaveText('Nacional de Antes 2020');
 	await expect(history.getByRole('listitem')).toContainText('Projeto (confirmado)');
 	await expect(page.getByText(/^Em observação, desde/)).toBeVisible();
+	// An area that is not in the list, and whose words those are.
+	await expect(page.getByText('Outras áreas, escritas pela pessoa')).toBeVisible();
+	await expect(page.getByText('<b>Solda</b>, robótica', { exact: true })).toBeVisible();
 	// The phone opens a conversation, in another tab that does not learn where it came from.
 	const whatsapp = page.getByRole('link', { name: /^WhatsApp/ });
 	await expect(whatsapp).toHaveAttribute('href', 'https://api.whatsapp.com/send?phone=5511900000000');

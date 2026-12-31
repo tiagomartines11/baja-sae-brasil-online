@@ -95,7 +95,7 @@ final class DuplicateEndpoints
 
     /** What Duplicatas::comparar() gives, in the page's names and order. */
     private const LINES = [
-        'nickname' => 'apelido', 'cpf' => 'cpf', 'emails' => 'e-mails', 'phone' => 'telefone', 'forum_username' => 'usuario do forum', 'company' => 'empresa',
+        'nickname' => 'apelido', 'cpf' => 'cpf', 'emails' => 'e-mails', 'phone' => 'telefone', 'forum_username' => 'usuario do forum', 'company' => 'empresa', 'other_areas' => 'outras areas',
         'education' => 'formacao', 'teams' => 'equipes', 'history' => 'historico', 'signups' => 'inscricoes', 'registrations' => 'cadastro de voluntario', 'created' => 'criado',
     ];
 

@@ -48,7 +48,7 @@ final class ExportacaoPessoa
      */
     private const SECOES = [
         // A CPF that is on another record reads as given, nothing more: the other person is not their business.
-        'Cadastro' => 'SELECT p.nome AS "Nome", p.apelido AS "Apelido", p.telefone AS "Telefone", p.empresa AS "Empresa", p.empresa_cidade AS "Cidade da empresa", p.usuario_forum AS "Usuário do fórum informado",
+        'Cadastro' => 'SELECT p.nome AS "Nome", p.apelido AS "Apelido", p.telefone AS "Telefone", p.empresa AS "Empresa", p.empresa_cidade AS "Cidade da empresa", p.outras_areas AS "Outras áreas", p.usuario_forum AS "Usuário do fórum informado",
             p.forum_user_id AS "Número da conta do fórum ligada", u.username AS "Login na área de juízes", p.sae_associado AS "?Associação à SAE BRASIL", p.identidade_meio AS "#Identidade conferida por", p.identidade_conferida_em AS "Identidade conferida em",
             p.origem AS "#Origem do cadastro", p.criado_em AS "Criado em", p.atualizado_em AS "Atualizado em", p.sem_convites_em AS "Pediu para não receber convites em", p.camiseta AS "Tamanho da camiseta",
             IF(p.cpf_situacao = "em_conflito", "informado", p.cpf_situacao) AS "#O que você disse do CPF", p.codigo AS "Código"
@@ -178,7 +178,7 @@ final class ExportacaoPessoa
     /** The fields of a change (Registro::pessoa(), Assunto::campos()), in words. */
     private const CAMPOS = [
         'nome' => 'Nome', 'apelido' => 'Apelido', 'telefone' => 'Telefone', 'empresa' => 'Empresa', 'cidade' => 'Cidade da empresa', 'camiseta' => 'Tamanho da camiseta', 'usuario_forum' => 'Usuário do fórum',
-        'sae_associado' => 'Associação à SAE BRASIL', 'sem_convites' => 'Não receber convites', 'identidade' => 'Conferência da identidade', 'cpf' => 'CPF', 'emails' => 'E-mails', 'formacao' => 'Formação', 'areas' => 'Áreas de atuação',
+        'sae_associado' => 'Associação à SAE BRASIL', 'sem_convites' => 'Não receber convites', 'identidade' => 'Conferência da identidade', 'cpf' => 'CPF', 'emails' => 'E-mails', 'formacao' => 'Formação', 'areas' => 'Áreas de atuação', 'outras_areas' => 'Outras áreas',
         'vinculos' => 'Vínculos com equipes', 'participacoes' => 'Participações que você informou', 'foto' => 'Foto', 'guardadas' => 'Resposta guardada para o próximo evento', 'inscricoes' => 'Inscrições', 'itens' => 'Respostas enviadas depois da inscrição', 'dias' => 'Dias em que você pode ajudar', 'preferencias' => 'Atividades preferidas', 'pedido' => 'Pedido para ser voluntário',
         'motivacao' => 'Por que quer participar', 'nunca_participou' => 'Nunca participou', 'cargo_sugerido' => 'Cargo que a planilha sugeriu',
         'estado' => 'Situação', 'prazo' => 'Prazo', 'endereco' => 'Documento', 'recebido_em' => 'Recebido em', 'motivo' => 'Motivo', 'marca' => 'Presença',

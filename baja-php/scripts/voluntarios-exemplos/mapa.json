@@ -13,7 +13,7 @@
   "ignorar_se": {"coluna": "Tipo", "valores": ["Imprensa", "Patrocinador", "Organização"]},
   "cargo": {"coluna": "Cargo 2026", "inicio": "2026-01-01", "valores": {"Comissário": "comissario", "Assessor Técnico": "assessor", "Juiz": "juiz", "Comitê": {"sugerir": "juiz"}, "-": null}},
   "formacao": [{"nivel": "graduacao", "curso": "Curso", "escola": "Escola", "ano": "Ano de formatura"}],
-  "areas": {"coluna": "Áreas", "separador": ",", "valores": {"Projeto mecânico": "Projeto mecânico", "Eletrônica": "Eletrônica"}},
+  "areas": {"coluna": "Áreas", "separador": ",", "valores": {"Projeto mecânico": "Projeto mecânico", "Eletrônica": "Eletrônica", "Nenhuma": null}},
   "vinculos": [{"tipo": "ex-membro", "escola": "Escola", "equipe": "Equipe"}],
   "participacoes": {"coluna": "Particips", "em": "2026-01-15"},
   "codigos": {

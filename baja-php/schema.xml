@@ -1851,6 +1851,7 @@
         <parameter name="Collate" value="ascii_bin"/>
       </vendor>
     </column>
+    <column name="outras_areas" phpName="OutrasAreas" type="VARCHAR" size="200" description="areas of expertise that are not in area_atuacao, as the person wrote them, separated by commas"/>
     <foreign-key foreignTable="user" name="pessoa_user_id" phpName="UserIdRef" refPhpName="PessoaUserId" onDelete="SETNULL">
       <reference local="user_id" foreign="user_id"/>
     </foreign-key>

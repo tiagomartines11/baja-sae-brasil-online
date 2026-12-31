@@ -77,6 +77,7 @@ export function cardRows(card: Card): Row[] {
 			add('company', 'Empresa', card.data.company);
 			add('city', 'Cidade', card.data.city);
 			add('areas', 'Áreas de experiência', ...card.data.areas);
+			add('other_areas', 'Outras áreas', card.data.other_areas);
 			break;
 		case 'teams':
 			add('text', 'Sua ligação com equipes', teamsAnswer(card.data));

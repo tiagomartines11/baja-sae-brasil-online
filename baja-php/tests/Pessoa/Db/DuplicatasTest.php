@@ -153,6 +153,40 @@ final class DuplicatasTest extends InscricaoDbTestCase
     }
 
     /**
+     * Both records have areas in her own words. HR reads the two texts before
+     * deciding. Afterwards the record that stays says which one counts, as
+     * with the company. The other text is not lost: it is in the copy of her
+     * data, and comes back when the records are taken apart.
+     */
+    public function testBothRecordsHaveAreasInTheirOwnWords(): void
+    {
+        [$velha, $nova] = [$this->antiga('Ana Teste'), $this->novata('Ana Teste')];
+        $this->s->pessoas->definir($velha, ['outras_areas' => 'Solda']);
+        $this->s->pessoas->definir($nova, ['outras_areas' => 'Pintura']);
+        $this->assertSame(['Solda', 'Pintura'], array_map(fn(int $id): string => $this->s->duplicatas->comparar($id)['outras areas'], [$velha, $nova]));
+
+        $this->unir($velha, $nova);
+        foreach ([$velha, $nova] as $registro) {
+            $this->assertSame('Solda', $this->s->pessoas->dados($registro)['outras_areas']);
+        }
+        $this->assertSame(['Solda', 'Pintura'], array_column($this->s->exportacao->montar($velha, $this->rh, 'LGPD-1')['Cadastro'], 'Outras áreas'));
+
+        $this->s->duplicatas->separar($this->codigo($nova), $this->rh);
+        $this->assertSame(['Solda', 'Pintura'], array_map(fn(int $id): ?string => $this->s->pessoas->dados($id)['outras_areas'], [$velha, $nova]));
+    }
+
+    /** Joined, she clears the field: the text of her other record does not come up in its place. */
+    public function testClearingTheAreasClearsThemOnBothRecords(): void
+    {
+        [$velha, $nova] = [$this->antiga('Ana Teste'), $this->novata('Ana Teste')];
+        $this->s->pessoas->definir($velha, ['outras_areas' => 'Solda']);
+        $this->s->pessoas->definir($nova, ['outras_areas' => 'Pintura']);
+        $this->unir($velha, $nova);
+        $this->s->pessoas->definir($velha, ['outras_areas' => null]);
+        $this->assertNull($this->s->pessoas->dados($velha)['outras_areas']);
+    }
+
+    /**
      * Two people really called Ana Teste. HR says so once. Later one of them
      * turns out to have a second record too: what was decided holds for that
      * one, and nobody is asked again.

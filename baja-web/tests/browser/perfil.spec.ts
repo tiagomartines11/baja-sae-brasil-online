@@ -79,8 +79,12 @@ test('one card at a time: what is open in another is not touched', async ({ page
 	await expect(work).toContainText('as áreas em que tem experiência');
 	await work.getByRole('button', { name: 'Adicionar' }).click();
 	await work.getByLabel('Cidade').fill('Cidade Exemplo');
+	// An area that is not in the list. What looks like HTML is only text.
+	await expect(work.getByLabel('Outras áreas')).toHaveAccessibleDescription(/Separe por vírgulas/);
+	await work.getByLabel('Outras áreas').fill('<b>Solda</b>, robótica');
 	await work.getByRole('button', { name: 'Salvar' }).click();
 	await expect(work).toContainText('Cidade Exemplo');
+	await expect(work).toContainText('<b>Solda</b>, robótica');
 	await page.reload();
 	await expect(work).toContainText('Cidade Exemplo');
 	await expect(contact).toContainText('(21) 98888-7777');

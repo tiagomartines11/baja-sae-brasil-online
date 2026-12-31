@@ -67,6 +67,7 @@
 			{/snippet}
 		</FieldFrame>
 	{/if}
+	{#if has('other_areas')}<TextField {draft} path="other_areas" label="Outras áreas" maxlength={200} autocomplete="off" />{/if}
 {:else if card.code === 'teams'}
 	{#if has('text')}<TeamsFields {draft} />{/if}
 {:else if card.code === 'preferences'}

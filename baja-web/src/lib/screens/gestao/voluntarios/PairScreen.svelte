@@ -37,7 +37,7 @@
 	let heading = $state<HTMLElement>();
 
 	const LINES: [keyof ComparedRecord['says'], string][] = [
-		['nickname', 'Apelido'], ['cpf', 'CPF'], ['emails', 'E-mail'], ['phone', 'Telefone'], ['forum_username', 'Usuário no fórum'], ['company', 'Empresa'], ['education', 'Formação'],
+		['nickname', 'Apelido'], ['cpf', 'CPF'], ['emails', 'E-mail'], ['phone', 'Telefone'], ['forum_username', 'Usuário no fórum'], ['company', 'Empresa'], ['other_areas', 'Outras áreas'], ['education', 'Formação'],
 		['teams', 'Equipes'], ['history', 'Já trabalhou em'], ['signups', 'Inscrições'], ['registrations', 'Cadastro de voluntário'], ['created', 'Criado em']
 	];
 	const nameOf = (record: ComparedRecord) => record.names.join(' ou ');

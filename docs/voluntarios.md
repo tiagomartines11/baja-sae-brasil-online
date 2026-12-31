@@ -35,7 +35,9 @@ person does not need a login, and creating one never creates a login. From a
 person hang, each with its dates: rank, standing, credentials, committee
 seats, ties to teams, education and areas of expertise. What they answered
 about teams, and what HR decided about it, is
-[apart](#relations-with-teams).
+[apart](#relations-with-teams). An area that is not in our list (`area_atuacao`)
+is a text on the person, `outras_areas`, in their own words. It never goes into
+the list.
 
 - **Rank** (`cargo`) belongs to a program: Comissário, Assessor Técnico, Juiz.
   Each program has its own list. Two of them may be marked as the first rank
@@ -294,6 +296,7 @@ the CPFs are lost**: people have to give them again.
    | `1798775000` | the address on a record: who brought it, and its corrections | |
    | `1798775100` | two records that wait for the person to say they are one | |
    | `1798775200` | which CPFs HR checked | |
+   | `1799710000` | areas of expertise in the person's own words. Only adds an empty column: the code from before it goes on working | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -1980,7 +1983,8 @@ what the spreadsheet has.
 | `resultados` | a report round already done: the column, the round, the activity, and what each value means. `ano` and `evento_texto` are those of the event the reports are for, so that it counts as one event |
 | `candidatura` | the state of each person in a round, and their availability and order of preference |
 | `cargo` | the column, since when, and what each value means. "Comitê" is not a rank: say which one to suggest to HR, `"Comitê": {"sugerir": "juiz"}`. Whoever already has a rank keeps it |
-| `formacao`, `areas`, `vinculos`, `participacoes`, `comite` | as in the example. `comite` has the columns of the committee seats file: `comite`, `funcao`, `inicio`, `fim` |
+| `areas` | the column, what separates one from the next, and which of our areas each value is; `null` means "ignore". Any other value is what the person wrote themselves ("Outro"): it goes to `pessoa.outras_areas`, separated by commas, and does not count as an unknown code. The list of areas does not grow. What is already there stays, and what passes 200 characters is left out with an `aviso` |
+| `formacao`, `vinculos`, `participacoes`, `comite` | as in the example. `comite` has the columns of the committee seats file: `comite`, `funcao`, `inicio`, `fim` |
 
 A column is written by its name, or as `"Alocação 2026 > 5ª"` when there are
 two header rows. Capitals and accents do not matter.
@@ -2026,7 +2030,9 @@ to that round. If empty has a meaning in your spreadsheet, say so in `valores`:
 
 3. **`código desconhecido`**: the codes are in the details file. Add them to
    `codigos`, or to the `valores` of their block. Nothing can be written until
-   there are none.
+   there are none. An area of expertise is never here: look at how many
+   `outras áreas` there are, and if one of ours was only written in another
+   way, add it to `valores`.
 4. **`pendente`**: the system cannot tell who the person is. In the details
    file, fill in the column `decisao` with `nova` (someone new), `ignorar`, or
    the code of the person, copied from the column `pessoas`. Then pass that
@@ -2395,7 +2401,7 @@ place of the old registration form. See [what went away](#what-went-away).
 **Why we ask.** Each field has one line for the person (`porque`), in
 `ParteVoluntarios` and `Perfil`. It is a promise about what SAE does with the
 data, so it only says what SAE confirmed. Where nothing uses a field yet
-(company, city, areas), it only says that it is optional and who sees it.
+(company, city, areas, other areas), it only says that it is optional and who sees it.
 
 **Who to write to.** A message that tells the person to write to somebody has the
 address: `responder_a` of the program (`remetente` in the JSON file). Without
@@ -2447,7 +2453,7 @@ field is required.
 | identificacao | `nome`, `apelido`, `cpf` (masked, or null), `sem_cpf`, `identidade_conferida` | `nome`, `apelido`, and `cpf` or `sem_cpf: true`. Leave `cpf` out to keep the one on file |
 | foto | `codigo` (null: no photo), `enviada_em`, `removida` | never with `salvar()`: see [The photo](#the-photo) |
 | formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options; `niveis_antigos`: names of levels nobody can choose any more | `formacoes`, whole. The same list again means "Continua igual" |
-| trabalho | `empresa`, `cidade`, `areas`, `opcoes_areas` | `empresa`, `cidade`, `areas` |
+| trabalho | `empresa`, `cidade`, `areas`, `opcoes_areas`, `outras_areas` (what is not in the list, in their own words) | `empresa`, `cidade`, `areas`, `outras_areas` |
 | historico | what `historicoProprio->ler()` gives | never with `salvar()` |
 | equipes | `tem_vinculo`, `texto`, `respondida_em` | `tem_vinculo`, and `texto` for a "sim" |
 | preferencias | `camiseta`, `tamanhos`, `recebe_convites`, `guardadas` (the diet they asked to keep) | `camiseta`, `recebe_convites`. The diet: `guardadas->apagar()` |
@@ -2659,11 +2665,12 @@ they are skipped, unless you copy it:
 
 `PropelMigration_1798650000` only adds. `PropelMigration_1798650100` removes
 what is [no longer used](#what-went-away). `PropelMigration_1798650200` adds one
-column, for the rank an import suggests.
+column, for the rank an import suggests, and `PropelMigration_1799710000` the
+other areas.
 
 | Table | Change |
 |---|---|
-| `pessoa` | + `camiseta`; + `cpf_situacao`, copied from `voluntario_cadastro`; + `cpf_final`, the last digits of a CPF that is on another record, so that it is shown like any other |
+| `pessoa` | + `camiseta`; + `cpf_situacao`, copied from `voluntario_cadastro`; + `cpf_final`, the last digits of a CPF that is on another record, so that it is shown like any other; + `outras_areas`, up to 200 characters |
 | `pessoa_formacao` | + `confirmada_em`: when the person last said that it is right |
 | `pessoa_email_pendente` | new: addresses that wait for their link. Apart from `pessoa_email`, because an address there connects an account |
 | `pessoa_nome_mudanca` | new: a name changed after the identity was checked, for HR |

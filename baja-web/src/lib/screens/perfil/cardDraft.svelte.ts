@@ -286,7 +286,7 @@ function startValues(card: Card): Values {
 		case 'education':
 			return { items: card.data.items.map(toRow) };
 		case 'work':
-			return { company: card.data.company ?? '', city: card.data.city ?? '', areas: [...card.data.areas] };
+			return { company: card.data.company ?? '', city: card.data.city ?? '', areas: [...card.data.areas], other_areas: card.data.other_areas ?? '' };
 		case 'teams':
 			return { has_tie: card.data.has_tie, text: card.data.text ?? '' };
 		case 'preferences':
