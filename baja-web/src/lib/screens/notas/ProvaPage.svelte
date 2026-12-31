@@ -16,7 +16,22 @@
 	import StatusBar from './StatusBar.svelte';
 	import { hourOnDevice } from './texts.ts';
 
-	let { user, evt, p, car, solving }: { user: string; evt: string; p: string; car: number | null; solving: string | null } = $props();
+	let {
+		user,
+		evt,
+		p,
+		car,
+		solving,
+		onsolving
+	}: {
+		user: string;
+		evt: string;
+		p: string;
+		car: number | null;
+		/** The refused save to open, until it is open. */
+		solving: string | null;
+		onsolving: () => void;
+	} = $props();
 
 	// The page makes a new one of these for another prova or person ({#key}).
 	const model = untrack(() => new ProvaModel(user, evt, p));
@@ -89,11 +104,11 @@
 	{/if}
 	{#if layout.kind === 'rolling'}
 		{#key `${car}`}
-			<RollingView {model} onlyCar={car} {solving} {address} />
+			<RollingView {model} onlyCar={car} {solving} {onsolving} {address} />
 		{/key}
 	{:else if car !== null}
 		{#key car}
-			<CarView {model} number={car} {solving} {address} {news} onnews={(text) => (news = text)} />
+			<CarView {model} number={car} {solving} {onsolving} {address} {news} onnews={(text) => (news = text)} />
 		{/key}
 	{/if}
 	{#if car === null}

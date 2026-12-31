@@ -11,7 +11,7 @@
  */
 import { type Page, type Route } from '@playwright/test';
 import { expect, fillLogin, logIn, test } from './fixtures';
-import { address, carFor, fillNormal, judges, onServer, placeOf, saveAs, statusBar } from './notas';
+import { address, carFor, fillNormal, hideAndShow, holdSaves, judges, onServer, openRefused, placeOf, refuseSaves, saveAs, statusBar } from './notas';
 
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar', exact: true }).click();
 
@@ -267,6 +267,88 @@ test('refused late, with the car still open: the page says it, and "Abrir" shows
 	await expect(page.getByLabel('Tempo [s]')).toHaveValue('8');
 	await expect(statusBar(page)).toContainText('Tudo enviado');
 	await other.close();
+});
+
+/*
+ * A refused score comes back to the form with "Abrir". From then on the form is
+ * the judge's: only another press may put the refused values there again. It
+ * once opened by itself each time the list of waiting scores was read, and
+ * what the judge had typed was gone (BAJAAPP-171).
+ */
+test('a refused score opens once for each "Abrir", and the correction being typed stays', async ({ page }, info) => {
+	const [car, another] = [carFor(info, 14), carFor(info, 17)];
+	page.on('dialog', (dialog) => dialog.accept());
+	await logIn(page, judges(info).me);
+	const accept = await refuseSaves(page, car);
+	const release = await holdSaves(page, another);
+	const refused = page.getByRole('dialog', { name: new RegExp(`Carro ${car}`) });
+	const toTheForm = () => refused.getByRole('button', { name: /^Voltar ao formulário/ }).click();
+	const time = page.getByLabel('Tempo [s]');
+	await openCar(page, car);
+	await fillNormal(page, { time: '10' });
+	await save(page);
+	await toTheForm();
+	// Another score, still on its way to the server.
+	await page.getByRole('link', { name: 'Todos os carros' }).click();
+	await page.getByLabel('Ir para o carro').fill(String(another));
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('heading', { name: `Carro ${another}` })).toBeVisible();
+	await fillNormal(page, { time: '30' });
+	await save(page);
+	await expect(page.locator('.bar p')).toContainText('guardada neste aparelho');
+
+	await openRefused(page);
+	await toTheForm();
+	await expect(time).toHaveValue('10');
+	await time.fill('12');
+	await hideAndShow(page);
+	await expect(refused).toHaveCount(0);
+	await expect(time).toHaveValue('12');
+
+	release();
+	await expect(statusBar(page)).toContainText('1 nota precisa de você');
+	await expect.poll(async () => (await onServer(page, 'NOR', another)).values.T).toBe('30');
+	await page.waitForTimeout(500);
+	await expect(refused).toHaveCount(0);
+	await expect(time).toHaveValue('12');
+
+	// Pressed again, with the car already open: the refused score again.
+	await openRefused(page);
+	await toTheForm();
+	await expect(time).toHaveValue('10');
+	await time.fill('12');
+	await hideAndShow(page);
+	await expect(time).toHaveValue('12');
+	accept();
+	await save(page);
+	await expect(statusBar(page)).toContainText('Tudo enviado');
+	expect((await onServer(page, 'NOR', car)).values.T).toBe('12');
+});
+
+test('a correction of a refused score is still there after a reload', async ({ page }, info) => {
+	// Not in TEN: the list of phones is tested there, and a refused score shows in it.
+	const car = carFor(info, 14);
+	const answer = page.getByLabel('Desclassificado');
+	page.on('dialog', (dialog) => dialog.accept());
+	await logIn(page, judges(info).me);
+	const accept = await refuseSaves(page, car);
+	const toTheForm = () => page.getByRole('button', { name: /^Voltar ao formulário/ }).click();
+	await openCar(page, car, 'LAP');
+	await answer.selectOption('SIM');
+	await save(page);
+	await toTheForm();
+	await page.getByRole('link', { name: 'Todos os carros' }).click();
+	await openRefused(page);
+	await toTheForm();
+	await answer.selectOption('NÃO');
+	await page.waitForTimeout(500); // the draft is on the device
+	await page.reload();
+	await toTheForm();
+	await expect(answer).toHaveValue('NÃO');
+	accept();
+	await save(page);
+	await expect(statusBar(page)).toContainText('Tudo enviado');
+	expect((await onServer(page, 'LAP', car)).values.DESCLAS).toBe('NÃO');
 });
 
 /** Waits until the service worker holds the app's files. */
