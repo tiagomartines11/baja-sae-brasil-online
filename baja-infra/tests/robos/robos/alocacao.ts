@@ -42,8 +42,8 @@ export interface Fora {
   desistir: (quem: readonly Pessoa[]) => Promise<void>
   /** Somebody enters, and does something on "Minhas atividades". */
   atividades: <T>(quem: Pessoa, fazer: (a: Atividades) => Promise<T>) => Promise<T>
-  /** Somebody HR included opens the link in their e-mail, and completes their registration. */
-  completar: (quem: Pessoa) => Promise<void>
+  /** Somebody HR included opens the link in their e-mail, and completes their registration. `velho` is one that must no longer work. */
+  completar: (quem: Pessoa, velho: string) => Promise<void>
 }
 
 const MOTIVO = `${NOTA_INTERNA}: mudança inventada`
@@ -181,7 +181,10 @@ export class Alocacao {
   /** One of the two has their page open meanwhile, and presses "Confirmar" on what it said before. */
   async #trocar(): Promise<void> {
     const q = await this.#quadro()
-    const par = dupla(q, this.#presas(q))
+    // Two who read different names, and were told. From "Tenda 1" to "Tenda 2" nothing changes on their pages, and nobody is told.
+    const avisos = new Map((await this.#avisos()).map((a) => [a.id, a]))
+    const le = (id: number, dia: string): string => String(avisos.get(id)?.days.find((d) => d.day === dia)?.activities ?? '')
+    const par = dupla(q, this.#presas(q), ({ dia, um, outro }) => le(um, dia) !== le(outro, dia) && [um, outro].every((id) => avisos.get(id)?.told_at != null))
     if (par === null) return
     const { um, outro, linhas } = par
     const abertas = new Map<number, Pagina | null>()

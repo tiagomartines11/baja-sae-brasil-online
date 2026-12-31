@@ -3,4 +3,4 @@ import { inventarPlano } from './pessoas.ts'
 
 const [semente, quantos, ...como] = process.argv.slice(2)
 const plano = inventarPlano(Number(semente), Number(quantos), como.includes('na-pilha'))
-console.log(JSON.stringify(como.includes('sem-rh') ? { ...plano, rh: [], leitor: null, cozinha: null, incluida: null } : plano))
+console.log(JSON.stringify(como.includes('sem-rh') ? { ...plano, rh: [], leitor: null, cozinha: null, regional: null, incluida: null } : plano))

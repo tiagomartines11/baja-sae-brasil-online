@@ -35,21 +35,53 @@ pass `-f` to `docker compose` there.**
   `volunteer_hr` for the program BAJA. The HR robots get it in your name, for
   12 hours at most, and lose it when the run ends.
 - 300 photos take about 80 MB of the server's disk until you clean.
-- Mailpit keeps 500 messages and 300 robots receive about 650, so older
-  messages in it will disappear.
+- Mailpit keeps 500 messages. 300 robots receive about 650 when they sign up, and
+  about 1100 in a whole season, so older messages in it will disappear.
 
 ## 1. Let the robots receive e-mail
 
-In `baja-infra/.env`, add `@robos.invalid` to the list, and keep what is there:
-
-```
-VOLUNTARIO_EMAIL_PERMITIDOS=<what is already there>,@robos.invalid
-```
-
-Then, from `baja-infra/`:
+From `baja-infra/`, see who may receive e-mail from staging today:
 
 ```bash
-docker compose up -d baja-app
+grep VOLUNTARIO_EMAIL_PERMITIDOS .env
+```
+
+**Write down what it says**: step 9 puts it back. An empty list means nobody, on
+every server. Then change the line in `baja-infra/.env`:
+
+| What is there | What to write |
+| --- | --- |
+| the team's addresses | the same, and `,@robos.invalid` at the end |
+| nothing after the `=` | `VOLUNTARIO_EMAIL_PERMITIDOS=@robos.invalid` |
+| `*` | the team's addresses and `@robos.invalid`. `*` is everybody, and is for production only |
+
+The site and the service that sends the e-mails both read the list:
+
+```bash
+docker compose up -d --no-deps baja-app email-worker
+docker compose logs --tail 20 email-worker
+```
+
+Expected, among other lines, the list without anybody's address:
+
+```
+email-worker: who may receive: only @robos.invalid, 3 other address(es)
+```
+
+Give it a minute, and look at the queue:
+
+```bash
+docker compose exec baja-app php scripts/voluntarios-emails.php --situacao
+```
+
+Expected: `Serviço de e-mails: funcionando.`, and `0` in the line
+`pendente`. While the list was empty, messages for real people may have waited there.
+Now the service gives them up (`bloqueado`): on staging that is what we want, and
+they are not sent later. The robots do not start while one is waiting.
+
+Now look at the marks of the server:
+
+```bash
 docker compose exec baja-app printenv ROBOS_PERMITIDOS ENV LISTEN_MODE SMTP_HOST
 ```
 
@@ -84,7 +116,7 @@ docker compose stop email-worker
 ```
 
 If you forget, they stop at the first e-mail and say so. **After the last
-cleaning**, start it again: `docker compose up -d --no-deps email-worker`.
+cleaning**, step 9 starts it again.
 
 ## 2. May they run here?
 
@@ -106,11 +138,11 @@ Never work around a refusal.** The ones to expect on a first try:
 | Reason | What to do |
 | --- | --- |
 | `Quem responde no endereço do Mailpit não é o Mailpit, ou ele está desligado.` | Start Mailpit (step 1) |
-| `Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).` | `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in `.env`, then `docker compose up -d baja-app` |
+| `Os e-mails do sistema não vão para o Mailpit (SMTP_HOST).` | `SMTP_HOST=mailpit` and `SMTP_PORT=1025` in `.env`, then `docker compose up -d --no-deps baja-app` |
 | `Os e-mails do fórum não vão para o Mailpit.` | The forum's administration, "Email settings": SMTP server `mailpit`, port 1025 |
-| `VOLUNTARIO_EMAIL_PERMITIDOS não tem @robos.invalid…` | Step 1 again, `up -d` included |
+| `VOLUNTARIO_EMAIL_PERMITIDOS não tem @robos.invalid…` | It is empty, or has only the team. Step 1 again, `up -d` included |
 | `VOLUNTARIO_EMAIL_PERMITIDOS tem "*"…` | That is for production only. Put the team's addresses there instead, and step 1 again |
-| `ENV está vazio ou não é prod…` | `ENV=prod` in `.env`, then `docker compose up -d baja-app` |
+| `ENV está vazio ou não é prod…` | `ENV=prod` in `.env`, then `docker compose up -d --no-deps baja-app` |
 
 ## 3. See that nothing is there
 
@@ -166,7 +198,7 @@ Then clean, as in step 6.
 baja-infra/tests/robos/robos.sh staging popular --ate=inscritos --quantos=300 --autor=<your username>
 ```
 
-About 4 minutes here. Expected, besides the ✅:
+3 to 4 minutes here. Expected, besides the ✅:
 
 ```
 - cadastros enviados: 165
@@ -182,11 +214,15 @@ and this, about what `popular` does not do on staging:
 ## Regras que ninguém chegou a testar
 
 - Quem criou a conta na página do fórum recebeu o e-mail de confirmação e conseguiu usá-la
+- Duas fichas da mesma pessoa só foram juntadas depois de ela abrir o link mandado à ficha antiga e dizer "Sou eu"
 - Quem teve o cadastro devolvido ou recusado viu o recado do RH
 - Quem teve a foto retirada pelo RH leu o motivo e conseguiu mandar outra
+- Duas fichas só viraram uma depois de a pessoa abrir o link mandado à ficha antiga
+- Cada e-mail que o RH corrigiu tem autor e motivo, e um aviso só para o endereço antigo
+- As 59 sobre a seleção e a alocação, a que o modo "popular" não chega
 ```
 
-With 20 robots there may be one or two more. **If a rule about the photo, the
+With 20 robots there are three more, about two people with the same CPF. **If a rule about the photo, the
 rules or food is there, HR has not turned it on on staging.** That is worth
 finding out before 8 January.
 
@@ -195,7 +231,8 @@ only robots. There are people waiting for approval, answers about teams to
 evaluate, photos to look at and to remove, and a few duplicates.
 
 If you decide something about a robot, that is fine, and it is deleted with the
-rest. **Do not join a robot with a real person:** the cleaning would then
+rest. The e-mail about it waits until you start the service again (step 1); then it is
+in Mailpit. **Do not join a robot with a real person:** the cleaning would then
 refuse to delete anything.
 
 ## 6. Clean
@@ -268,7 +305,8 @@ change something in the meantime: the robots would report it as a mistake.
 **What HR must have loaded before,** for the newest event with a sign-up form:
 
 - the texts of the e-mails `resultado_selecionado`, `resultado_publicado`,
-  `inclusao` and `alocacao`, the last one with `{mensagem}` on a line of its own;
+  `inclusao`, `email_corrigido` and `alocacao`, the last one with `{mensagem}` on a
+  line of its own;
 - in the part of the event that people come to, something to do of the kind
   `confirmacao`.
 
@@ -347,8 +385,8 @@ the activities of HR's event.
 - mudaram de lugar no meio do dia: 1
 - tirados de um lugar: 2
 - incluídos que nunca se inscreveram: 1
+- e-mails de cadastro corrigidos pelo RH: 3
 - cadastros completados por quem o RH incluiu: 1
-- avisados no último envio: 1
 - vezes em que a lista da cozinha foi conferida: 4
 - listas da cozinha com uma restrição de uma pessoa só: 4
 ```
@@ -358,7 +396,13 @@ staging's configuration (see step 5), and:
 
 ```
 - Quem criou a conta na página do fórum recebeu o e-mail de confirmação e conseguiu usá-la
+- O RH de um regional viu as pessoas ligadas a ele, e mais ninguém
+- O RH de um regional não abriu nem mudou nada de quem não é dele, nem o que só o RH de todos decide
+- O que o RH de um regional avaliou valeu para todos
 ```
+
+The last three because on staging the people of a regional are real, so no robot gets
+a role there. They are tried on the test stack.
 
 With so few people another rule may be there by chance, for example because
 nobody was free on the right day. Try `--semente=2`, after cleaning.
@@ -372,10 +416,10 @@ Clean (step 6), and then the big one:
 baja-infra/tests/robos/robos.sh staging temporada --quantos=300 --autor=<your username>
 ```
 
-We have not measured how long this one takes. HR's two robots do the work of many
-people, so they often reach the limit of requests per minute and wait: that is
-normal, and the report says how many times. Leave it running, and don't close the
-connection.
+It took 10 minutes on our computer, and may take longer on staging. HR's two robots
+do the work of many people, so they reach the limit of requests per minute and wait
+(4 times here): that is normal, and the report says how many times. Leave it running,
+and don't close the connection.
 
 With 300, Mailpit does not hold every message of the season (it keeps the
 newest 500). So "Ninguém recebeu dados de outra pessoa" and the rule about
@@ -494,16 +538,31 @@ Send the report on. What to look at first:
 | `entrar pelo fórum` is the slowest | The forum's PHP answers 5 requests at a time, and each login takes a while. See `docker compose logs phpbb-baja \| grep max_children` |
 | `PHP do site: … na fila` | The same, for the site: it answers 8 at a time, and a photo keeps one of them busy for about 0.4 s |
 | `mandar a foto`, in "Tempos" | How long one photo takes. Most of it is the processor, making the two sizes |
-| `esperando o disco` rises | Every write in the database waits for the disk, and one login writes about seven times. On our computer each write took about 0.1 s, and that was most of the database's time. With few processors a small number here already matters: with 4 of them, 25% is one that does nothing but wait |
+| `esperando o disco` rises | Every write in the database waits for the disk, and one login writes about seven times. On our computer each write took 0.02 to 0.1 s, and that was most of the database's time. With few processors a small number here already matters: with 4 of them, 25% is one that does nothing but wait |
 | `banco: até … de 151 conexões` | Near 151, new requests would start to fail |
 | `memória livre` | Near zero, the server starts to stop programs |
 | `os próprios robôs` | What the robots themselves used. With real people this is not there |
 
 ## 9. Afterwards
 
-Take `@robos.invalid` out of `VOLUNTARIO_EMAIL_PERMITIDOS`, if no other run is
-planned, and `docker compose up -d baja-app`. `conferir` then refuses, as it
-should.
+If no other run is planned, put the line `VOLUNTARIO_EMAIL_PERMITIDOS` back as you
+wrote it down in step 1. **If it was empty, staging sends nothing to anybody**, not
+even to the team: messages wait in the queue, and HR reads that in "Avisos". For
+the team to receive, write their addresses there. Never `*`.
+
+Then start the service again, with the list it now has:
+
+```bash
+docker compose up -d --no-deps baja-app email-worker
+docker compose logs --tail 20 email-worker
+```
+
+Expected: `email-worker: started`, and `who may receive: only` with the team, or
+`NOBODY, because VOLUNTARIO_EMAIL_PERMITIDOS is empty`. Without `@robos.invalid`,
+`conferir` refuses, as it should.
+
+If another run is planned, leave the list, and only start the service:
+`docker compose up -d --no-deps email-worker`. Stop it again before that run.
 
 ## When something goes wrong
 
@@ -520,4 +579,4 @@ should.
 | `Não há nenhum evento com formulário de inscrição para copiar` | HR's form was not loaded on staging yet |
 | `O usuário de --autor não existe na área de juízes` | Check the username you typed. Nothing was changed |
 | It stops saying `O serviço de e-mails está ligado` | `docker compose stop email-worker`, and run it again |
-| It stops saying that e-mails to other people are waiting | The queue has messages for real people, and the robots will not send them. Find out why they are waiting |
+| It stops saying that e-mails to other people are waiting | The queue has messages for real people, and the robots will not send them. They wait when the list was empty, or the service stopped: start it for a minute, as in step 1, and see the queue empty |

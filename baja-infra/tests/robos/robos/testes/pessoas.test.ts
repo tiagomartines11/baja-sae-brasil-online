@@ -136,8 +136,17 @@ test('the same CPF, phone or e-mail, written in several ways, is still the same'
 test('on the test stack a few create their own forum account, and nothing else changes', () => {
   const [sem, com] = [inventarPlano(3, 20), inventarPlano(3, 20, true)]
   assert.deepEqual([sem.leitor, com.leitor], [null, 'robo-903'], 'who may read sensitive answers exists only on the test stack')
+  assert.deepEqual([sem.regional, com.regional?.conta], [null, 'robo-905'], 'and so does HR of a regional')
   assert.equal(com.pessoas.filter((p) => p.cria_conta).length, 3)
-  assert.deepEqual(com.pessoas.map((p) => ({ ...p, cria_conta: false })), sem.pessoas)
+  assert.deepEqual(com.pessoas.map((p) => ({ ...p, cria_conta: false, na_regional: false })), sem.pessoas)
+})
+
+test('the regional reaches some of the people with something on record, and not the others', () => {
+  for (const semente of [1, 2, 3]) {
+    const antigos = inventarPlano(semente, 20, true).pessoas.filter((p) => p.historico === 'registrado')
+    assert.deepEqual(new Set(antigos.map((p) => p.na_regional)), new Set([true, false]))
+  }
+  assert.ok(inventarPlano(1, 300, true).pessoas.every((p) => !p.na_regional || p.historico === 'registrado'), 'only the history ties a robot to it')
 })
 
 test('refuses a number of robots it cannot name', () => {

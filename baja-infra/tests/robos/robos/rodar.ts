@@ -11,6 +11,7 @@ import { aVista, compararPaginas, type Vista } from './comparar.ts'
 import { Correio } from './correio.ts'
 import { Diario, Parou } from './diario.ts'
 import type { Pessoa } from './pessoas.ts'
+import { Regional } from './regional.ts'
 import { Rh } from './rh.ts'
 import { temporada } from './temporada.ts'
 import { Voluntario } from './voluntario.ts'
@@ -78,6 +79,11 @@ await semParar('RH', async () => {
     await rh.trabalhar(metade, confirmar)
     await rh.tentarLerComida(metade)
     return
+  }
+  const { regional } = cena.plano
+  if (regional !== null) {
+    contar('O RH de um regional olhando só os seus...')
+    await semParar(regional.conta, () => new Regional(cena, regional.conta, regional.programa).trabalhar())
   }
   contar('O RH olhando os cadastros...')
   await rh.trabalhar(pessoas, confirmar)

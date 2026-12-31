@@ -72,6 +72,12 @@ sensitive answers, and finds none of who has no place. On staging, next to real
 people's answers, it does not exist. There the rule is checked by the other two, who
 must be refused, and by what the database says was read.
 
+A fourth one, `robo-905`, is HR of a regional (BAJA_SU), and is also only on the test
+stack. Half of the robots with something on record were at an event of that
+regional. It must see exactly those, and is refused everything about the
+others. What it says about somebody's answer about teams counts for all of BAJA
+([robos/regional.ts](robos/regional.ts)).
+
 What they do not try:
 
 - a second event on the same days as the first, which the system refuses;
@@ -104,8 +110,11 @@ the system's own code, so this part runs on staging too.
    HR also tries what must be refused, saves an old screen, and changes the same
    person twice at the same instant.
 7. **Somebody who never signed up.** `robo-950` is in no list until HR looks for
-   their CPF, finds nobody, and gives them a place. They get a link by e-mail and
-   complete the registration themselves. HR also tries to include who is already
+   their CPF, finds nobody, and gives them a place, with a wrong address. HR
+   corrects the address three times, all that a day allows, and the fourth must be
+   refused. The wrong address is only told that it changed, and the link it got no
+   longer works ([robos/endereco.ts](robos/endereco.ts)). At the right one they get
+   a link and complete the registration themselves. HR also tries to include who is already
    there, who waits and whom it refused. Only one of the two HR robots has the
    role for this; the other must not even be able to search.
 8. **The caterer.** `robo-904` has only the role "Lista da cozinha", and only on
@@ -184,7 +193,7 @@ What to know when reading the times:
 ## Who the robots are
 
 Volunteers are `robo-001` to `robo-900`; HR is `robo-901` to
-`robo-903`, and the caterer is `robo-904`. All have an address ending in
+`robo-903`, the caterer is `robo-904`, and HR of the regional is `robo-905`. All have an address ending in
 `@robos.invalid`, where no e-mail can arrive.
 Their events are `teste-robos` and `teste-robos-2`. The robots change nothing
 outside these names.
@@ -212,7 +221,7 @@ right; what it cannot find out counts as wrong.
 - E-mails, the site's and the forum's, go to Mailpit; Mailpit answers, and
   does not pass them on to another server.
 - `VOLUNTARIO_EMAIL_PERMITIDOS` contains `@robos.invalid`, and not `*`, which
-  would be everybody.
+  would be everybody. Empty is nobody, so not the robots either.
 
 On staging it also refuses if no sign-up form was ever loaded, because it
 copies the newest one. On the test stack it uses the repository's example.

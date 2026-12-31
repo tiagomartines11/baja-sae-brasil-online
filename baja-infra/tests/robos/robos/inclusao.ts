@@ -3,8 +3,9 @@
  * last days. Only one of the two of HR may do it: it needs a role of its own.
  *
  * The robot that is included has a forum account and is in no list until
- * then (Plano.incluida). HR types who they are, and they get a link by
- * e-mail, enter with their account, and complete the registration.
+ * then (Plano.incluida). HR types who they are, with a wrong address, and
+ * corrects it (endereco.ts). They get a link by e-mail, enter with their
+ * account, and complete the registration.
  *
  * HR looks people up by CPF, and on staging that could find a real person. So
  * only numbers that the robots invented are typed, and when the answer has a
@@ -12,6 +13,7 @@
  */
 import { recadoPara, type Fora } from './alocacao.ts'
 import { NOTA_INTERNA } from './cena.ts'
+import { corrigirEndereco, enderecosErrados } from './endereco.ts'
 import type { Pessoa } from './pessoas.ts'
 import { emDoisLugares, mudaram, type Quadro } from './quadro.ts'
 import { PODE_RECUSAR, type Rodada } from './rodada.ts'
@@ -80,7 +82,7 @@ export class Inclusao {
   async #quemNuncaVeio(quem: Pessoa): Promise<void> {
     const r = this.#r
     const passo = 'incluir quem nunca se inscreveu'
-    const pedido: Pedido = { who: { name: quem.nome, phone: quem.telefone, email: quem.email_no_cadastro, cpf: quem.cpf }, teams: { has_ties: false, ties: null } }
+    const pedido: Pedido = { who: { name: quem.nome, phone: quem.telefone, email: enderecosErrados(quem)[0], cpf: quem.cpf }, teams: { has_ties: false, ties: null } }
     const nada = await this.#procurar(quem)
     const ensaio = (await this.#pedir(pedido, { rehearsal: true }, [200])).dados
     r.conferir('ensaio_nao_salva', `ver o que muda: ${passo}`, nada === null && !ensaio.saved && (await this.#procurar(quem)) === null, 'já existe um cadastro, e ninguém salvou', quem.conta)
@@ -91,9 +93,10 @@ export class Inclusao {
     r.conferir('inclusao_certa', 'incluir a mesma pessoa outra vez', status !== 200, 'foi aceito', quem.conta)
 
     // The person's part. Without the link, their account is nobody here.
-    await this.#fora.completar(quem)
+    const velho = await corrigirEndereco(r, quem)
+    await this.#fora.completar(quem, velho)
     const segredo = await r.cena.correio.segredo(quem.email_no_cadastro!, '/voluntarios/entrar')
-    r.conferir('link_so_da_pessoa', 'ler a resposta depois de incluir', segredo !== null && !JSON.stringify(resposta).includes(segredo), 'o link estava na página do RH', quem.conta)
+    r.conferir('link_so_da_pessoa', 'ler a resposta depois de incluir', segredo !== null && ![segredo, velho].some((s) => JSON.stringify(resposta).includes(s)), 'o link estava na página do RH', quem.conta)
     r.conferir('link_so_da_pessoa', 'ver quem falta completar o cadastro', this.#marca(await this.#quadro(), quem)?.must_complete === false, 'completou, e o RH ainda lê que falta', quem.conta)
     const pagina = await this.#fora.atividades(quem, (a) => a.ler())
     const dia = pagina?.days.find((d) => d.day === this.#para.day)
