@@ -12,6 +12,7 @@ use Baja\ResultadoOficial\Finishing\Outcome;
 use Baja\ResultadoOficial\OfficialResults;
 use Baja\ResultadoOficial\Reader;
 use Baja\Tests\Contagem\Db\DbTestCase;
+use Baja\Tests\Support\WritableTestDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -22,6 +23,10 @@ final class FinishingRaceTest extends DbTestCase
 {
     protected function setUp(): void
     {
+        // First of all, or DbTestCase connects with an account that may only read.
+        if (($why = WritableTestDatabase::whyUnavailable()) !== null) {
+            $this->markTestSkipped($why);
+        }
         parent::setUp();
         $this->startRace($this->at(0));
         foreach ([30, 150, 270, 390] as $second) {
