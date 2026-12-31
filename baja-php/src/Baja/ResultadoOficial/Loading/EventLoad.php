@@ -34,9 +34,6 @@ final class EventLoad extends EventWork
     public const RECORD_CODE = 'v6.1';
     public const RECORD_ENGINE = FormulaEngines::EVAL;
 
-    /** resultado_oficial.avisos is a TEXT. */
-    private const LONGEST_WARNINGS = 65535;
-
     /** Its version was there already, and nothing was done. */
     public bool $wasLoaded = false;
     /** @var ?list<Difference> record -> now, with the stored points */
@@ -96,7 +93,7 @@ final class EventLoad extends EventWork
             return;
         }
         $warnings = KnownDifferences::toWarnings($comparison->stored, $this->recalculated);
-        if (strlen((string) json_encode($warnings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) > self::LONGEST_WARNINGS) {
+        if (!KnownDifferences::fit($warnings)) {
             $this->held = 'It has too many differences to keep with its version.';
             return;
         }
