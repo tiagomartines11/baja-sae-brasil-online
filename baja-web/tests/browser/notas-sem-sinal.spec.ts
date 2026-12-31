@@ -326,24 +326,29 @@ test('a refused score opens once for each "Abrir", and the correction being type
 });
 
 test('a correction of a refused score is still there after a reload', async ({ page }, info) => {
-	const car = carFor(info, 15);
+	// Not in TEN: the list of phones is tested there, and a refused score shows in it.
+	const car = carFor(info, 14);
+	const answer = page.getByLabel('Desclassificado');
 	page.on('dialog', (dialog) => dialog.accept());
 	await logIn(page, judges(info).me);
-	await refuseSaves(page, car);
+	const accept = await refuseSaves(page, car);
 	const toTheForm = () => page.getByRole('button', { name: /^Voltar ao formulário/ }).click();
-	await openCar(page, car, 'TEN');
-	await page.getByLabel('Tempo [s]').fill('10');
-	await page.getByLabel('Cones').fill('0');
+	await openCar(page, car, 'LAP');
+	await answer.selectOption('SIM');
 	await save(page);
 	await toTheForm();
 	await page.getByRole('link', { name: 'Todos os carros' }).click();
 	await openRefused(page);
 	await toTheForm();
-	await page.getByLabel('Tempo [s]').fill('12');
+	await answer.selectOption('NÃO');
 	await page.waitForTimeout(500); // the draft is on the device
 	await page.reload();
 	await toTheForm();
-	await expect(page.getByLabel('Tempo [s]')).toHaveValue('12');
+	await expect(answer).toHaveValue('NÃO');
+	accept();
+	await save(page);
+	await expect(statusBar(page)).toContainText('Tudo enviado');
+	expect((await onServer(page, 'LAP', car)).values.DESCLAS).toBe('NÃO');
 });
 
 /** Waits until the service worker holds the app's files. */

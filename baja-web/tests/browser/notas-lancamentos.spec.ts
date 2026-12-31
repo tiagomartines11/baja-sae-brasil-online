@@ -185,7 +185,8 @@ test('a refused correction, and a refused removal, open once for each "Abrir"', 
 	await page.goto(address('ROL'));
 	await enter(page, car, '5');
 	await enter(page, car, '7', 'Bandeira');
-	await expect(statusBar(page)).toContainText('Tudo enviado às');
+	// Not from the status bar: it may still say "Tudo enviado" of the first entry.
+	await expect.poll(() => pointsOf(page, car)).toEqual(['5', '7']);
 	const [first, second] = (await onServer(page, 'ROL', car)).entries.map(({ id }: { id: string }) => id);
 	const window_ = page.getByRole('dialog');
 	const back = () => window_.getByRole('button', { name: 'Voltar' }).click();
