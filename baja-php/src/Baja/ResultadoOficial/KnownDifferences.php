@@ -10,6 +10,9 @@ namespace Baja\ResultadoOficial;
  */
 final class KnownDifferences
 {
+    /** What fits in a version, in bytes. A whole event fits with room to spare, and it is far below what the column takes (MEDIUMTEXT, 16 MB). */
+    public const MOST_BYTES = 4 * 1024 * 1024;
+
     private const STORED = 'stored';
     private const RECALCULATED = 'recalculated';
 
@@ -37,6 +40,18 @@ final class KnownDifferences
     public static function isOne(string $warning): bool
     {
         return str_starts_with($warning, self::STORED . ': ') || str_starts_with($warning, self::RECALCULATED . ': ');
+    }
+
+    /** @param list<string> $warnings all of a version's, also those for people */
+    public static function fit(array $warnings): bool
+    {
+        return self::bytes($warnings) <= self::MOST_BYTES;
+    }
+
+    /** @param list<string> $warnings */
+    public static function bytes(array $warnings): int
+    {
+        return strlen((string) json_encode($warnings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     private static function line(string $when, Difference $difference): string

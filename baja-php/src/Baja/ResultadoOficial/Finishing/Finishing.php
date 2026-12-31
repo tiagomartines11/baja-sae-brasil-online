@@ -42,9 +42,6 @@ use Throwable;
  */
 final class Finishing
 {
-    /** resultado_oficial.avisos is a TEXT. */
-    private const LONGEST_WARNINGS = 65535;
-
     /** How long a request waits for points and saves to settle. */
     private const WAIT_SECONDS = 10;
     private const MOST_TRIES = 5;
@@ -178,7 +175,7 @@ final class Finishing
             return new Outcome(Outcome::REFUSED, 'Escreva por que os pontos publicados ficam.', $check);
         }
         $warnings = self::accepted($check);
-        if (strlen((string) json_encode($warnings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) > self::LONGEST_WARNINGS) {
+        if (!KnownDifferences::fit($warnings)) {
             return new Outcome(Outcome::REFUSED, 'As diferenças são tantas que não cabem com o resultado. Use o cálculo de agora, ou avise a equipe técnica.', $check);
         }
 

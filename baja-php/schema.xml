@@ -1656,8 +1656,8 @@
     <!-- The version of the code and the formula engine (eval, safe) that calculated it. Null when not known. -->
     <column name="codigo_versao" phpName="CodigoVersao" type="VARCHAR" size="60"/>
     <column name="motor_formulas" phpName="MotorFormulas" type="VARCHAR" size="10"/>
-    <!-- The warnings the person accepted: JSON text, a list. -->
-    <column name="avisos" phpName="Avisos" type="LONGVARCHAR" sqlType="text"/>
+    <!-- The warnings the person accepted, and every value that a new calculation would change: JSON text, a list. Long, in a big event. -->
+    <column name="avisos" phpName="Avisos" type="LONGVARCHAR" sqlType="mediumtext"/>
     <!-- SHA-256 of this row, its items' names and sha256, and the assinatura of the version before. -->
     <column name="assinatura" phpName="Assinatura" type="CHAR" size="64" required="true"/>
     <unique name="resultado_oficial_versao">
