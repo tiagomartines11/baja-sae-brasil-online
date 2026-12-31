@@ -50,7 +50,7 @@ CREATE TABLE `resultado_oficial` (
   `origem` varchar(60) NOT NULL,
   `codigo_versao` varchar(60) DEFAULT NULL,
   `motor_formulas` varchar(10) DEFAULT NULL,
-  `avisos` text,
+  `avisos` mediumtext,
   `assinatura` char(64) CHARACTER SET ascii NOT NULL,
   PRIMARY KEY (`oficial_id`),
   UNIQUE KEY `resultado_oficial_versao` (`evento_id`,`versao`),
