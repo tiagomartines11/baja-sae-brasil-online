@@ -79,6 +79,9 @@ is the default one (`Baja\Model\Evento`).
 - **A page left open** from before the event ended, or was opened again, does
   not undo it: its form is refused.
 
+The result itself will be saved when the event ends:
+[resultado-oficial.md](resultado-oficial.md).
+
 ## Evento de teste
 
 For training and for trying things out. It works as any other event, but the

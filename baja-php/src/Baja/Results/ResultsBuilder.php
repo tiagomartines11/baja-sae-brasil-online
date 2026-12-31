@@ -35,10 +35,14 @@ use Baja\Results\Ranking\Ranking;
  */
 final class ResultsBuilder
 {
-    /** Reads the inputs of $resultado from the database and builds its table. */
-    public static function buildFor(Resultado $resultado, ResultsConfig $config, ViewerContext $viewer): ResultTable
+    /**
+     * Reads the inputs of $resultado from the database and builds its table.
+     *
+     * @param array<string, list<\Baja\Model\Input>> $workedOut see TeamInput::forResultado()
+     */
+    public static function buildFor(Resultado $resultado, ResultsConfig $config, ViewerContext $viewer, array $workedOut = []): ResultTable
     {
-        return self::build($config, TeamInput::forResultado($resultado), $viewer);
+        return self::build($config, TeamInput::forResultado($resultado, $workedOut), $viewer);
     }
 
     /** @param list<TeamInput> $inputs in database order */

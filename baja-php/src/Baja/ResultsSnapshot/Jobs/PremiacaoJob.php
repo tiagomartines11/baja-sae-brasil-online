@@ -28,7 +28,8 @@ final class PremiacaoJob
             'premiacao' => $premiacao->getPremiacaoId(),
             'evento' => $premiacao->getEventoId(),
             'nome' => $premiacao->getNome(),
-            'categorias' => Resolver::resolve($premiacao),
+            // Without the winners' numbers: the snapshots are what the screen shows.
+            'categorias' => array_map(static fn(array $categoria): array => array_diff_key($categoria, ['teams' => 0]), Resolver::resolve($premiacao)),
         ];
     }
 }
