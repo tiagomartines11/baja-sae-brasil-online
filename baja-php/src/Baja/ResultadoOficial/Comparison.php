@@ -190,7 +190,8 @@ final class Comparison
         return $value;
     }
 
-    private static function normal(mixed $value): mixed
+    /** The value as a reader sees it: without another last digit or another space. */
+    public static function normal(mixed $value): mixed
     {
         return match (true) {
             is_int($value), is_float($value) => round((float) $value, self::DECIMALS) + 0.0, // never -0

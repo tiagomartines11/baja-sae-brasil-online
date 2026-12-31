@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\ResultadoOficial\Db;
 
 use Baja\Api\Resultados\Endpoint;
+use Baja\Api\Resultados\Response;
 use Baja\Api\Resultados\ResultadoEndpoint;
 use Baja\Api\Resultados\TorneioEndpoint;
 use Baja\Model\PremiacaoQuery;
@@ -81,13 +82,22 @@ final class SeedEventsTest extends TestCase
         }
     }
 
+    /** An answer as text, after a look at where it says it comes from. @param ?Item $item null for a calculated one */
+    private static function answer(Response $response, ?Item $item = null): string
+    {
+        $body = $response->body;
+        self::assertSame($item === null ? null : ['version' => 1, 'saved_at_ms' => 1_800_000_000_000, 'corrected_at_ms' => null], $body['official']);
+        unset($body['official']);
+        return Endpoint::encode($body);
+    }
+
     public function testEveryTableIsTheApisAnswerWithAndWithoutTheShownText(): void
     {
         $tables = 0;
         foreach (self::items(ItemKind::Table) as $name => $item) {
             $params = ['evt' => substr($name, 0, 4), 'id' => $item->id];
-            $this->assertSame(Endpoint::encode(ResultadoEndpoint::handle($params + ['display' => '1'])->body), Endpoint::encode(Reader::table($item, true)), $name);
-            $this->assertSame(Endpoint::encode(ResultadoEndpoint::handle($params)->body), Endpoint::encode(Reader::table($item, false)), $name);
+            $this->assertSame(self::answer(ResultadoEndpoint::handle($params + ['display' => '1'], false)), self::answer(ResultadoEndpoint::handle($params + ['display' => '1'], true), $item), $name);
+            $this->assertSame(self::answer(ResultadoEndpoint::handle($params, false)), self::answer(ResultadoEndpoint::handle($params, true), $item), $name);
             $tables++;
         }
         $this->assertGreaterThan(300, $tables);
@@ -97,7 +107,8 @@ final class SeedEventsTest extends TestCase
     {
         $brackets = 0;
         foreach (self::items(ItemKind::Bracket) as $name => $item) {
-            $this->assertSame(Endpoint::encode(TorneioEndpoint::handle(['evt' => substr($name, 0, 4), 'id' => $item->id])->body), Endpoint::encode(Reader::bracket($item)), $name);
+            $params = ['evt' => substr($name, 0, 4), 'id' => $item->id];
+            $this->assertSame(self::answer(TorneioEndpoint::handle($params, false)), self::answer(TorneioEndpoint::handle($params, true), $item), $name);
             $brackets++;
         }
         $this->assertGreaterThan(0, $brackets);
@@ -115,6 +126,15 @@ final class SeedEventsTest extends TestCase
             $lists++;
         }
         $this->assertGreaterThan(0, $lists);
+    }
+
+    /** The command that is run before the switch, on every event. */
+    public function testNoPublicAnswerChangesWithTheSwitch(): void
+    {
+        ['exit' => $exit, 'output' => $output] = OtherCompetitionEvent::runScript('resultado-oficial.php', ['--public', '--jobs', '4']);
+        $this->assertSame(0, $exit, $output);
+        $this->assertStringContainsString(count(self::$events) . ' with an official result, 0 of them to look at.', $output);
+        $this->assertStringNotContainsString('->', $output);
     }
 
     public function testNoCopyIsAlteredAndEveryTableHasItsPlacings(): void

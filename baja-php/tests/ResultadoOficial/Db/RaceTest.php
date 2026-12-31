@@ -15,7 +15,9 @@ use Baja\ResultadoOficial\FrozenView;
 use Baja\ResultadoOficial\Loading\EventLoad;
 use Baja\ResultadoOficial\OfficialResults;
 use Baja\ResultadoOficial\Picture;
+use Baja\ResultadoOficial\PublicCheck;
 use Baja\ResultadoOficial\Reader;
+use Baja\ResultadoOficial\SavedResult;
 use Baja\ResultadoOficial\VersionKind;
 use Baja\Tests\Contagem\Db\DbTestCase;
 use Baja\Tests\Support\MadeUpRecord;
@@ -70,9 +72,57 @@ final class RaceTest extends DbTestCase
         $race = Reader::race($item, $now);
         $this->assertSame([self::CAR_A, 3], [$race['cars'][0]['number'], $race['cars'][0]['laps']]);
         $this->assertSame('finished', $race['clock']['state']);
-        $this->assertSame(Endpoint::encode(CorridaEndpoint::handle(['evt' => self::EVENTO_ID, 'p' => self::PROVA_ID])->body), Endpoint::encode($race));
+        $this->assertSame(Endpoint::encode(CorridaEndpoint::handle(['evt' => self::EVENTO_ID, 'p' => self::PROVA_ID], false)->body), Endpoint::encode($race + ['official' => null]));
         $this->assertSame(json_decode((string) PublicFeed::jsonFor(self::EVENTO_ID, self::PROVA_ID), true), Reader::raceFeed($item, $now));
         $this->assertSame(json_decode((string) PublicFeed::paceHistoryJsonFor(self::EVENTO_ID, self::PROVA_ID), true), Reader::racePaceHistory($item, $now));
+    }
+
+    public function testThePublicStillReadsTheRaceWhenItsCountIsLost(): void
+    {
+        $this->save();
+        $read = function (?bool $saved): array {
+            foreach (['feed', 'feed_ritmo'] as $cache) {
+                RedisClient::get()?->del('contagem:' . self::EVENTO_ID . ':' . self::PROVA_ID . ':' . $cache);
+            }
+            $answers = [CorridaEndpoint::handle(['evt' => self::EVENTO_ID, 'p' => self::PROVA_ID], $saved)->body];
+            unset($answers[0]['official']);
+            foreach ([false, true] as $paceHistory) {
+                $answers[] = json_decode((string) SavedResult::raceFeedJson(self::EVENTO_ID, strtolower(self::PROVA_ID), $paceHistory, $saved), true);
+            }
+            return $answers;
+        };
+        Clock::freezeAt($this->at(7200));
+        $before = $read(true);
+        $this->assertSame(Clock::nowMs(), $before[0]['clock']['server_time_ms']);
+        $this->assertSame(json_encode($read(false)), json_encode($before));
+
+        (new SnapshotStore($this->prova))->clear();
+        $this->assertSame([], $read(false)[0]['cars']);
+        $this->assertSame($before, $read(true));
+        $check = new PublicCheck(self::EVENTO_ID);
+        $check->run();
+        $this->assertSame([null, [self::PROVA_ID], []], [$check->error, $check->lostRaces, $check->differences]);
+    }
+
+    public function testARaceIsCorrectedByALapAndNotByTheClock(): void
+    {
+        $official = static fn(): array => CorridaEndpoint::handle(['evt' => self::EVENTO_ID, 'p' => self::PROVA_ID], true)->body['official'];
+        $end = fn(int $open): mixed => $this->executeSql('UPDATE evento SET finalizado = ? WHERE evento_id = ?', [1 - $open, self::EVENTO_ID]);
+        $this->save();
+        $end(1);
+        Clock::freezeAt($this->at(7200));
+        $this->recompute();
+        $end(0);
+        $this->save();
+        $this->assertSame([2, null], [$official()['version'], $official()['corrected_at_ms']]);
+
+        $end(1);
+        $this->recordCountedPass(self::CAR_B, $this->at(420));
+        $this->recompute();
+        $end(0);
+        Clock::freezeAt($this->at(9000));
+        $this->save();
+        $this->assertSame([3, $this->at(9000)], [$official()['version'], $official()['corrected_at_ms']]);
     }
 
     public function testACountThatIsLostIsToldAndIsNotADifference(): void

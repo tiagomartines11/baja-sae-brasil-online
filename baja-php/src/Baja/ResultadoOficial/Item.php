@@ -5,6 +5,8 @@ namespace Baja\ResultadoOficial;
 
 use Baja\Api\Resultados\Endpoint;
 use InvalidArgumentException;
+use JsonException;
+use RuntimeException;
 
 /**
  * One thing of an event's official result: a table, a bracket, an awards list
@@ -56,6 +58,10 @@ final class Item
     /** @return array<string, mixed> */
     public function body(): array
     {
-        return json_decode($this->text, true, 512, JSON_THROW_ON_ERROR);
+        try {
+            return json_decode($this->text, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $error) {
+            throw new RuntimeException('The saved text of ' . $this->key() . ' (' . $this->name . ') does not open: ' . $error->getMessage(), 0, $error);
+        }
     }
 }

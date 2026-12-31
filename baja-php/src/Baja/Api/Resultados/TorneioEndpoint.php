@@ -11,6 +11,9 @@ use Baja\Model\ProvaQuery;
 use Baja\Model\Resultado;
 use Baja\Model\Tournament;
 use Baja\Model\TournamentQuery;
+use Baja\ResultadoOficial\ItemKind;
+use Baja\ResultadoOficial\Reader;
+use Baja\ResultadoOficial\SavedResult;
 use Baja\Results\ResultsConfig;
 
 /**
@@ -59,14 +62,22 @@ final class TorneioEndpoint
         3 => 'Oitavas de Final', 4 => '16 avos de Final', 5 => '32 avos de Final', 6 => '64 avos de Final',
     ];
 
-    /** @param array<string, string> $params */
-    public static function handle(array $params): Response
+    /**
+     * @param array<string, string> $params
+     * @param ?bool $saved whether to look for the saved result, instead of the switch (PublicCheck)
+     */
+    public static function handle(array $params, ?bool $saved = null): Response
     {
-        return self::forEvento(Lookup::evento($params['evt']), $params);
+        $evento = Lookup::evento($params['evt']);
+        $official = SavedResult::of($evento, ItemKind::Bracket, $params['id'], $saved);
+        $response = $official === null
+            ? self::forEvento($evento, $params)
+            : new Response(Reader::bracket($official->item), CachePolicy::forEvent($evento));
+        return $response->with('official', SavedResult::official($official));
     }
 
     /**
-     * handle() for an event already loaded. The spoiler test passes one
+     * The bracket, calculated, for an event already loaded. The spoiler test passes one
      * whose flags it changed in memory, as the snapshot tool does.
      *
      * @param array<string, string> $params

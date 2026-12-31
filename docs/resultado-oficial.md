@@ -6,8 +6,8 @@ change the result of an event of years ago. So the result is saved (BAJAAPP-160)
 
 **It is saved when somebody ends the event** on the screen "Finalizar evento"
 ([evento.md](evento.md#depois-do-fim)). A command loads the events that ended
-before that, and another one checks. **The public sees no difference yet**:
-showing the saved result comes next.
+before that, and another one checks. The public reads the
+saved result when [the switch](#what-the-public-reads) is on.
 
 ## What is saved
 
@@ -81,6 +81,34 @@ That folder is mounted in `baja-app`, read-only, outside the web root and never 
 nginx (`docker-compose.prod.yml`, `CODE_LOG_DIR`). A server without it, such as a
 development machine, saves the result without the version, and the screen warns.
 
+## What the public reads
+
+`RESULTADO_OFICIAL`, in `baja-infra/.env`: `calculado` (also when empty or
+mistyped) works out ended events as always, and `oficial` reads what was saved.
+`SavedResult` is the one place that decides, for each request. Saved, when:
+
+1. the switch is on,
+2. the event has ended,
+3. and its version in force has that table, bracket, awards list or race.
+
+- **Read by**: `resultado.php`, `torneio.php` and `corrida.php` of the API, and so
+  the app; `contagem_feed.php`; the awards page and its PDF. In a saved race the
+  lap count in Redis is not needed.
+- **An event that was opened again is calculated**, with "Spoilers" as in any
+  running event. The saved text has everything that they hide.
+- **A table that was not saved is calculated**, with `"official": null`.
+- **A text that does not open is an error**, and the log says which one. Never
+  another number.
+- **Whoever saves or checks a result calculates it**: `Picture` calls the
+  endpoints' `forEvento()`, below the switch. Only `handle()`, which answers a
+  request, asks `SavedResult`.
+
+**"Corrigido em"** (`Correction`) is on a table, a bracket or a race where what the
+public reads is not what the version before said, with the date of the last
+version that changed it. Going back to an older result is a correction too. Times,
+such as when a prova last changed, do not count. An event with one version opens
+one text; with more, two texts are opened only where their fingerprints differ.
+
 ## Checking
 
 From `baja-infra/`. It only reads, and the database refuses its writes:
@@ -109,7 +137,13 @@ It says which formula engine it calculates with, and, for an event that differs,
 which one the saved result came from. The differences there already were when an
 old event was loaded are kept with its version: the check only counts them.
 
-At the end it lists the finished events with results and no version. They are
+`--public`, in place of `--check`, makes every public answer of those events in
+both ways and compares them as text: tables, brackets, the race and its feeds, the
+awards page and its PDF. What was kept as known when the event was saved is listed
+apart. `NOT SAVED` is what the event has and its version does not. The exit code is
+0 when nothing new differs.
+
+At the end `--check` lists the finished events with results and no version. They are
 not an error.
 
 The exit code is 0 when no number or position differs, 1 when something needs
@@ -208,7 +242,8 @@ dc exec baja-app rm -rf /tmp/registro
 
 Expected: `0 of them to look at`.
 
-**Going back.** Nothing reads the saved results yet. To load an event again,
+**Going back.** With [the switch](#what-the-public-reads) off, nothing reads the saved
+results. To load an event again,
 delete its version first, in the database: `DELETE FROM resultado_oficial WHERE
 evento_id = '23BR' AND tipo = 'carga'`.
 
@@ -239,6 +274,40 @@ If the first one is empty, the screen still works and warns. The container was n
 made again, or the folder is missing: `dc exec baja-app ls -l /run/baja-code`.
 
 **Going back.** Only the code goes back. The results that were saved stay.
+
+## Runbook: the public reads the saved results
+
+After the old events are loaded, on staging first. Same `dc`, from `baja-infra/`.
+The release itself changes nothing for the public but the API's new field,
+`official`. **Before that release, check the programs that read the API and refuse
+fields they do not know**, BajaOvrLay first.
+
+**1. Compare.** It only reads:
+
+```
+dc exec -T baja-app php scripts/resultado-oficial.php --public > public.txt; echo "code $?"
+tail -4 public.txt
+```
+
+Expected: `code 0`, and `0 of them to look at`. With code 1, read each event under
+`LOOK AT IT`: `saved -> calculated` is what the public would read from now on, and
+what it reads today.
+
+**2. Turn it on:** `RESULTADO_OFICIAL=oficial` in `.env`, and
+
+```
+dc up -d baja-app
+dc restart nginx
+```
+
+**3. Check**, five minutes later, when the copies that browsers and Cloudflare keep
+are gone. `official` must not be null:
+
+```
+curl -s 'https://api.<domain>/resultados/resultado.php?evt=26BR&id=26BR_GER' | grep -o '"official":.*'
+```
+
+**Going back:** the line empty, and step 2's commands again.
 
 ## Runbook
 
@@ -289,6 +358,7 @@ so leave them. While they are empty, nothing else is needed.
 | What the check finds and what it does not count, altered versions, the instant, saving, deleting | `baja-php/tests/ResultadoOficial/Db/OneEventTest.php` |
 | Ending an event: what stops it, what warns, a judge who saves at that moment, two people at once, a failure, reopening | `baja-php/tests/ResultadoOficial/Db/FinishingTest.php`, and with a race `FinishingRaceTest.php` |
 | The screen | `baja-web/tests/browser/finalizar.spec.ts` |
+| What the public reads, "corrigido em", an event opened again, `--public` | `baja-php/tests/ResultadoOficial/Db/PublicReadingTest.php`, with a race `RaceTest.php`; `baja-php/tests/Unit/ResultadoOficial/CorrectionTest.php` |
 | The version of the code | `baja-php/tests/Unit/ResultadoOficial/CodeVersionTest.php`, and the folder `baja-infra/tests/listen-modes` |
 | A lap-counted race | `baja-php/tests/ResultadoOficial/Db/RaceTest.php` |
 | Loading the old events, what stops it, running it twice | `baja-php/tests/ResultadoOficial/Db/LoadingTest.php`, `baja-php/tests/Unit/ResultadoOficial/LoadingTest.php` |

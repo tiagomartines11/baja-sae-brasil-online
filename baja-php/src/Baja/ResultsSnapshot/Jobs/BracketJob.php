@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Baja\ResultsSnapshot\Jobs;
 
+use Baja\Api\Resultados\Lookup;
 use Baja\Api\Resultados\TorneioEndpoint;
 
 /**
@@ -26,7 +27,7 @@ final class BracketJob
     /** @return array<string, mixed> */
     public static function run(string $eventoId, string $resultadoId): array
     {
-        $bracket = TorneioEndpoint::handle(['evt' => $eventoId, 'id' => $resultadoId])->body;
+        $bracket = TorneioEndpoint::forEvento(Lookup::evento($eventoId), ['id' => $resultadoId])->body;
         return [
             'page' => 'api/resultados/torneio.php',
             'evento' => $eventoId,

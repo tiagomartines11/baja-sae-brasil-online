@@ -16,6 +16,7 @@ listed at the end.
   [equipes](#get-resultadosequipesphp) · [resultado](#get-resultadosresultadophp) ·
   [corrida](#get-resultadoscorridaphp) · [torneio](#get-resultadostorneiophp)
 - [The permanent teams](#the-permanent-teams)
+- [The official result](#the-official-result)
 - [Spoilers](#spoilers)
 - [Caching](#caching)
 - [Rate limits](#rate-limits)
@@ -276,7 +277,8 @@ public sees it. The API adds no rule of its own; the rules are
       ]
     },
     "… 51 rows in all"
-  ]
+  ],
+  "official": null
 }
 ```
 
@@ -297,6 +299,7 @@ That is with `&display=1`; without it each cell is only `{"raw": …}`.
 | `rows[].cells` | one per column, same order as `columns`. Two columns with the same header share one value, as on the page |
 | `cells[].raw` | for programs: HTML and struck-through text removed; a **number** when the text is exactly one (`"12,5"` → 12.5), else the text; `null` when empty; for a `list` column, a list. Some columns define their own (`val_api`). Rules: [results-rules.md, Raw values](results-rules.md#raw-values-for-the-api) |
 | `cells[].display` | only with `display=1`: what the page shows, HTML included. A number is sent as the number, at full precision (the page prints `252.4` for the `252.39999999999998` above) |
+| `official` | where the answer comes from: [the saved result](#the-official-result), or null when it was calculated |
 
 A tournament resultado is a `404 wrong_type` here; use `torneio.php`.
 
@@ -306,7 +309,7 @@ A tournament resultado is a `404 wrong_type` here; use `torneio.php`.
 the lap counting has it now: standings, laps, last pass, lap times, each
 car's status and stops, and the race clock.
 
-Everything comes from the lap counting's public feed
+While the event is running, everything comes from the lap counting's public feed
 (`Baja\Contagem\Service\PublicFeed`, also served at
 `resultados/contagem_feed.php`). The feed **never recalculates the race**:
 it reads the snapshot of the last recalculation, which the counting makes
@@ -374,7 +377,7 @@ never counted:
   "clock": {"state": "waiting", "start_ms": null, "finish_ms": null, "elapsed_ms": null,
             "server_time_ms": 1792890969037, "planned_duration_ms": null,
             "scoring_start_ms": 1774789261000, "prova_status": "final"},
-  "pace": null, "cars": [], "best_lap": null, "best_lap_history": [], "recent_stops": []
+  "pace": null, "cars": [], "best_lap": null, "best_lap_history": [], "recent_stops": [], "official": null
 }
 ```
 
@@ -396,6 +399,7 @@ never counted:
 | `cars[].pit`, `fueling` | `inside` now and `since_ms`; `stops` completed, `total_ms` inside (a stay under way included), `last_ms` the last completed stay. `fueling` is null when the prova does not log the fueling station |
 | `best_lap`, `best_lap_history` | the race's best lap, and the last ten times it was beaten, oldest first |
 | `recent_stops` | the last ten entries and exits of the pit lane and fueling station, newest first: `area` (`pit`/`fueling`), `event` (`enter`/`exit`), `number`, `at_ms`; `inferred`, an exit a reviewer marked; `assumed`, an exit nobody logged that the count assumed |
+| `official` | where the answer comes from: [the saved result](#the-official-result), or null when it was calculated |
 
 #### Car status through a race
 
@@ -474,7 +478,8 @@ read the way the public bracket page reads it.
       ]
     },
     "… round -1, the match for third place"
-  ]
+  ],
+  "official": null
 }
 ```
 
@@ -486,6 +491,7 @@ read the way the public bracket page reads it.
 | `slots[].seed` | the team's place in the classification the bracket was made from (1 is the top seed; seeds 1 and 2 can only meet in the final). Null when the prova kept no such list, **and null for every team while `spoilers_active` is true** |
 | `best_of` | 3 for a "best of 3" match, null for a single race. `slots[].wins` then counts the races each side has won |
 | `winner` | the winner's car number once decided, else null |
+| `official` | where the answer comes from: [the saved result](#the-official-result), or null when it was calculated |
 
 Brackets are public as soon as the organisers publish them, during the
 event too: the page has never hidden them during spoilers, and neither
@@ -495,6 +501,27 @@ spoilers may be hiding, and the seed order would give that ranking away.
 So while spoilers apply (spoilers on and the event not finished) every
 `seed` is null; they appear once spoilers are switched off or the event is
 finished. Teams, pairings, winners and wins are shown throughout.
+
+## The official result
+
+`resultado.php`, `corrida.php` and `torneio.php` have the field `official`. It
+is **null when the answer was calculated**: the event is running, has no saved
+result, or the server still calculates ended events
+([`resultado-oficial.md`](resultado-oficial.md#what-the-public-reads)).
+Otherwise the answer is the result as it was saved:
+
+```json
+"official": {"version": 2, "saved_at_ms": 1807110000000, "corrected_at_ms": 1807110000000}
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | the event's saved result in force: 1, 2, 3… One number for the whole event |
+| `saved_at_ms` | when that version was saved. For events of before BAJAAPP-160, when they were loaded |
+| `corrected_at_ms` | when **this** table, bracket or race was last corrected; null when it never was. A later version that changes nothing in it does not change the date |
+
+The rest of the answer is the same in both cases. `contagem_feed.php` reads the
+saved race too, and does not have this field.
 
 ## Spoilers
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\ResultadoOficial\Db;
 
 use Baja\Api\Resultados\Endpoint;
+use Baja\Api\Resultados\Lookup;
 use Baja\Api\Resultados\ResultadoEndpoint;
 use Baja\Model\PremiacaoQuery;
 use Baja\Premiacao\Renderer;
@@ -110,7 +111,7 @@ final class LoadingTest extends TestCase
             $this->assertSame([], OfficialResults::forApp()->alterations($event));
             foreach ($version->items as $item) {
                 if ($item->kind === ItemKind::Table) {
-                    $this->assertSame(Endpoint::encode(ResultadoEndpoint::handle(['evt' => $event, 'id' => $item->id, 'display' => '1'])->body), $item->text, $item->id);
+                    $this->assertSame(Endpoint::encode(ResultadoEndpoint::forEvento(Lookup::evento($event), ['id' => $item->id, 'display' => '1'])->body), $item->text, $item->id);
                 }
             }
             $now = FrozenView::of(static fn(): Picture => Picture::of($event));

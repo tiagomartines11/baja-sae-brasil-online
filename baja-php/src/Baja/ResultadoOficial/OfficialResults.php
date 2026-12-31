@@ -99,6 +99,29 @@ final class OfficialResults
     }
 
     /**
+     * What every version of the event says of one item, the oldest first,
+     * without opening its texts. Where a version does not have it, the
+     * item's columns are null.
+     *
+     * @return list<array{oficial_id: int, versao: int, criado_em_ms: int, item_id: ?string, formato: ?int, sha256: ?string}>
+     */
+    public function versionsOf(string $eventId, ItemKind $kind, string $id): array
+    {
+        return $this->rows(
+            'SELECT v.oficial_id, v.versao, v.criado_em_ms, i.item_id, i.formato, i.sha256
+             FROM resultado_oficial v LEFT JOIN resultado_oficial_item i ON i.oficial_id = v.oficial_id AND i.tipo = ? AND i.item_id = ?
+             WHERE v.evento_id = ? ORDER BY v.versao',
+            [$kind->value, $id, $eventId]
+        );
+    }
+
+    /** One item of a version that has it. */
+    public function item(int $officialId, ItemKind $kind, string $id): Item
+    {
+        return self::itemOf($this->rows('SELECT * FROM resultado_oficial_item WHERE oficial_id = ? AND tipo = ? AND item_id = ?', [$officialId, $kind->value, $id])[0]);
+    }
+
+    /**
      * What is wrong with the event's saved versions, in words: a text, a
      * version or an index row that is not as it was saved. Empty when all are.
      *
@@ -165,7 +188,7 @@ final class OfficialResults
     {
         $items = [];
         foreach ($this->rows('SELECT * FROM resultado_oficial_item WHERE oficial_id = ? ORDER BY tipo, item_id', [$row['oficial_id']]) as $item) {
-            $item = new Item(ItemKind::from($item['tipo']), $item['item_id'], $item['nome'], (int) $item['formato'], $item['corpo']);
+            $item = self::itemOf($item);
             $items[$item->key()] = $item;
         }
         return new Version(
@@ -182,6 +205,12 @@ final class OfficialResults
             $items,
             $row['assinatura'],
         );
+    }
+
+    /** @param array<string, mixed> $row of resultado_oficial_item */
+    private static function itemOf(array $row): Item
+    {
+        return new Item(ItemKind::from($row['tipo']), $row['item_id'], $row['nome'], (int) $row['formato'], $row['corpo']);
     }
 
     /** @param list<mixed> $values */

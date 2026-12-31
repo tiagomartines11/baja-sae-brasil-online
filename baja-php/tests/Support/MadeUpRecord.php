@@ -6,6 +6,7 @@ namespace Baja\Tests\Support;
 use Baja\Api\Resultados\ApiError;
 use Baja\Api\Resultados\CorridaEndpoint;
 use Baja\Api\Resultados\Endpoint;
+use Baja\Api\Resultados\Lookup;
 use Baja\Api\Resultados\ResultadoEndpoint;
 use Baja\Api\Resultados\TorneioEndpoint;
 use Baja\Model\PremiacaoQuery;
@@ -53,7 +54,7 @@ final class MadeUpRecord
             foreach (ProvaQuery::create()->findByEventoId($event) as $prova) {
                 if ($prova->getType() === 'laps') {
                     $id = (string) $prova->getProvaId();
-                    $record->write("api/$event.corrida.$id.json", Endpoint::encode(CorridaEndpoint::handle(['evt' => $event, 'p' => $id])->body));
+                    $record->write("api/$event.corrida.$id.json", Endpoint::encode(CorridaEndpoint::forEvento(Lookup::evento($event), ['p' => $id])->body));
                 }
             }
         }
@@ -65,11 +66,11 @@ final class MadeUpRecord
     private function saveResultado(string $event, string $id): void
     {
         try {
-            $body = ResultadoEndpoint::handle(['evt' => $event, 'id' => $id, 'display' => '1'])->body;
+            $body = ResultadoEndpoint::forEvento(Lookup::evento($event), ['id' => $id, 'display' => '1'])->body;
             unset($body['prova_state']);
             $this->write("api/$event.$id.json", Endpoint::encode($body));
         } catch (ApiError) {
-            $this->write("api/$event.$id.torneio.json", Endpoint::encode(TorneioEndpoint::handle(['evt' => $event, 'id' => $id])->body));
+            $this->write("api/$event.$id.torneio.json", Endpoint::encode(TorneioEndpoint::forEvento(Lookup::evento($event), ['id' => $id])->body));
         }
     }
 

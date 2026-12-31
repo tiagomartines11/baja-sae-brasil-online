@@ -7,6 +7,9 @@ use Baja\Model\Evento;
 use Baja\Model\Prova;
 use Baja\Model\ProvaQuery;
 use Baja\Model\Resultado;
+use Baja\ResultadoOficial\ItemKind;
+use Baja\ResultadoOficial\Reader;
+use Baja\ResultadoOficial\SavedResult;
 use Baja\Results\Column;
 use Baja\Results\EventStatus;
 use Baja\Results\ResultRow;
@@ -38,14 +41,22 @@ final class ResultadoEndpoint
     /** A start longer ago than this is not the start of a prova still going on. */
     private const LONGEST_PROVA_MS = 24 * 3600 * 1000;
 
-    /** @param array<string, string> $params */
-    public static function handle(array $params): Response
+    /**
+     * @param array<string, string> $params
+     * @param ?bool $saved whether to look for the saved result, instead of the switch (PublicCheck)
+     */
+    public static function handle(array $params, ?bool $saved = null): Response
     {
-        return self::forEvento(Lookup::evento($params['evt']), $params);
+        $evento = Lookup::evento($params['evt']);
+        $official = SavedResult::of($evento, ItemKind::Table, $params['id'], $saved);
+        $response = $official === null
+            ? self::forEvento($evento, $params)
+            : new Response(Reader::table($official->item, isset($params['display'])), CachePolicy::forEvent($evento));
+        return $response->with('official', SavedResult::official($official));
     }
 
     /**
-     * handle() for an event already loaded. The spoiler test passes one
+     * The table, calculated, for an event already loaded. The spoiler test passes one
      * whose flags it changed in memory, as the snapshot tool does.
      *
      * @param array<string, string> $params

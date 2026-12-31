@@ -3,9 +3,13 @@ declare(strict_types=1);
 
 namespace Baja\Api\Resultados;
 
+use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Service\PublicFeed;
 use Baja\Model\Evento;
 use Baja\Model\Prova;
+use Baja\ResultadoOficial\ItemKind;
+use Baja\ResultadoOficial\Reader;
+use Baja\ResultadoOficial\SavedResult;
 
 /**
  * GET resultados/corrida.php?evt=26BR&p=END
@@ -60,10 +64,27 @@ final class CorridaEndpoint
         'abastecimento_entrada' => 'enter', 'abastecimento_saida' => 'exit',
     ];
 
-    /** @param array<string, string> $params */
-    public static function handle(array $params): Response
+    /**
+     * @param array<string, string> $params
+     * @param ?bool $saved whether to look for the saved result, instead of the switch (PublicCheck)
+     */
+    public static function handle(array $params, ?bool $saved = null): Response
     {
         $evento = Lookup::evento($params['evt']);
+        $official = SavedResult::of($evento, ItemKind::Race, $params['p'], $saved);
+        $response = $official === null
+            ? self::forEvento($evento, $params)
+            : new Response(Reader::race($official->item, Clock::nowMs()), CachePolicy::forRace($evento));
+        return $response->with('official', SavedResult::official($official));
+    }
+
+    /**
+     * The race as the lap counting has it now, for an event already loaded.
+     *
+     * @param array<string, string> $params
+     */
+    public static function forEvento(Evento $evento, array $params): Response
+    {
         $prova = Lookup::prova($evento, $params['p']);
         $json = $prova->getType() === 'laps' ? PublicFeed::jsonFor($evento->getEventoId(), $prova->getProvaId()) : null;
         if ($json === null) {

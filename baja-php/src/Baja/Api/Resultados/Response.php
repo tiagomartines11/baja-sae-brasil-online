@@ -16,4 +16,10 @@ final class Response
         public readonly int $cacheSeconds,
     ) {
     }
+
+    /** With one more field at the end of the body. */
+    public function with(string $field, mixed $value): self
+    {
+        return new self($this->body + [$field => $value], $this->cacheSeconds);
+    }
 }

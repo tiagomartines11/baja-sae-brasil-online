@@ -205,6 +205,24 @@ test('a closed prova says so, and when it last changed', async ({ page, site }) 
 	await expect(heading).not.toContainText('Última alteração');
 });
 
+test('a result that was corrected says when, and another one of the same event does not', async ({ page, site, isMobile }) => {
+	test.skip(site.program !== 'BAJA', 'The other site shows a demonstration, and says so.');
+	// The test database has no correction, so one answer is changed on its way.
+	const correctedAt = Date.UTC(2027, 3, 5, 15);
+	await page.route(`**/api/resultados/resultado.php?*${site.ofOneProva}*`, async (route) => {
+		const answer = await (await route.fetch()).json();
+		await route.fulfill({ json: { ...answer, official: { version: 2, saved_at_ms: correctedAt, corrected_at_ms: correctedAt } } });
+	});
+	if (isMobile) await resizeWindow(page, 320);
+	await page.goto(`${site.results}?evt=${site.event}&r=${site.ofOneProva}`);
+	const line = page.getByText('Resultado oficial, corrigido em 05/04/2027', { exact: true });
+	await expect(line).toBeVisible();
+	expect(await line.evaluate((text) => text.scrollWidth <= text.clientWidth), 'none of it is cut off').toBe(true);
+
+	await page.goto(tableAddress(site));
+	await expect(page.getByText('Resultado oficial', { exact: true })).toBeVisible();
+});
+
 test('a prova going on shows its time, and that it may still change', async ({ page, site, isMobile }) => {
 	// The situation: the middle of an event, with everything on at once: the
 	// prova's time, hidden scores, and the warning. The test database has no

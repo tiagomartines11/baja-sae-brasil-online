@@ -19,16 +19,18 @@ final class Command
     public const CANNOT_RUN = 2;
 
     private const USAGE = <<<'TXT'
-        Usage: php scripts/resultado-oficial.php --check [--events <list>] [--jobs <n>]
+        Usage: php scripts/resultado-oficial.php --check|--public [--events <list>] [--jobs <n>]
 
           --check           calculate every event that has an official result again, in memory,
                             and compare it with the latest saved version; check that no saved
                             version was altered; list the finished events that have none
+          --public          make every public answer of those events twice, from the saved result and
+                            calculated, and compare the two: before RESULTADO_OFICIAL is changed
           --events <list>   only these events, comma separated, e.g. 22BR,23SU
           --jobs <n>        how many PHP processes to run at once (default: 2)
 
-        It writes nothing. Exit code: 0 no number or position differs, 1 something does,
-        2 could not run. See docs/resultado-oficial.md.
+        It writes nothing. Exit code: 0 no number or position differs (--public: nothing that was
+        not known), 1 something does, 2 could not run. See docs/resultado-oficial.md.
 
         TXT;
 
@@ -50,7 +52,7 @@ final class Command
             return self::CANNOT_RUN;
         }
         try {
-            return $this->check($options['events'], $options['jobs']);
+            return $this->check($options['events'], $options['jobs'], $options['public']);
         } catch (Throwable $e) {
             $this->say('Could not check: ' . $e::class . ': ' . $e->getMessage() . "\n");
             return self::CANNOT_RUN;
@@ -58,7 +60,7 @@ final class Command
     }
 
     /** @param ?list<string> $only */
-    private function check(?array $only, int $jobs): int
+    private function check(?array $only, int $jobs, bool $public): int
     {
         $con = Propel::getWriteConnection('resultados');
         $finished = $con->query('SELECT evento_id, finalizado FROM evento ORDER BY evento_id')->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -90,10 +92,13 @@ final class Command
         $engine = FormulaEngines::answering();
         if ($toCheck !== []) {
             $this->say('Calculated now with the formula engine "' . $engine . "\".\n");
+            if ($public) {
+                $this->say('The public reads the results ' . (SavedResult::isOn() ? 'saved' : 'calculated') . ' now (' . SavedResult::SETTING . ").\n");
+            }
         }
-        foreach (EachEvent::run($this->projectRoot, array_map(static fn(string $eventId): EventCheck => new EventCheck($eventId), $toCheck), $jobs) as $check) {
+        foreach (EachEvent::run($this->projectRoot, array_map(static fn(string $eventId): EventWork => $public ? new PublicCheck($eventId) : new EventCheck($eventId), $toCheck), $jobs) as $check) {
             $failed += $check->failed() ? 1 : 0;
-            $this->report($check, $engine);
+            $check instanceof PublicCheck ? $this->reportPublic($check) : $this->report($check, $engine);
         }
         $this->say(($toCheck === [] ? '' : "\n") . count($toCheck) . ' with an official result, ' . $failed . " of them to look at.\n");
         if ($withoutCopy !== []) {
@@ -130,17 +135,36 @@ final class Command
         $this->say(Difference::report('Another calculation gives something else (saved -> calculated)', $check->recalculated ?? []));
     }
 
+    private function reportPublic(PublicCheck $check): void
+    {
+        $this->say($check->eventId . '  ' . $check->answers . ' answers: ' . ($check->failed() ? 'LOOK AT IT' : 'the same') . "\n");
+        if ($check->error !== null) {
+            $this->say('  Could not be compared to the end: ' . $check->error . "\n");
+        }
+        if ($check->note !== null) {
+            $this->say('  ' . $check->note . "\n");
+        }
+        foreach ($check->notSaved as $key) {
+            $this->say('  NOT SAVED: ' . $key . ". It would still be calculated.\n");
+        }
+        foreach ($check->lostRaces as $provaId) {
+            $this->say('  The lap count of ' . $provaId . " is not in Redis now: its saved race would be shown again.\n");
+        }
+        $this->say(Difference::report('Known since it was saved (saved -> calculated)', $check->known));
+        $this->say(Difference::report('The public would read something else (saved -> calculated)', $check->differences));
+    }
+
     /**
      * @param list<string> $arguments
-     * @return array{events: ?list<string>, jobs: int}|string the options, or what is wrong with them
+     * @return array{events: ?list<string>, jobs: int, public: bool}|string the options, or what is wrong with them
      */
     private static function parse(array $arguments): array|string
     {
-        $check = false;
+        $modes = [];
         $values = [];
         for ($i = 0; $i < count($arguments); $i++) {
-            if ($arguments[$i] === '--check') {
-                $check = true;
+            if (in_array($arguments[$i], ['--check', '--public'], true)) {
+                $modes[$arguments[$i]] = true;
                 continue;
             }
             if (preg_match('/^--(events|jobs)(?:=(.*))?$/s', $arguments[$i], $match) !== 1) {
@@ -152,8 +176,8 @@ final class Command
             }
             $values[$match[1]] = $value;
         }
-        if (!$check) {
-            return 'Say --check: it is all this command does.';
+        if (count($modes) !== 1) {
+            return 'Say --check or --public.';
         }
         $events = isset($values['events']) ? array_map('trim', explode(',', $values['events'])) : null;
         foreach ($events ?? [] as $event) {
@@ -162,7 +186,7 @@ final class Command
             }
         }
         $jobs = $values['jobs'] ?? '2';
-        return preg_match('/^[1-9]\d?$/D', $jobs) === 1 ? ['events' => $events, 'jobs' => (int) $jobs] : '--jobs must be a whole number from 1 to 99.';
+        return preg_match('/^[1-9]\d?$/D', $jobs) === 1 ? ['events' => $events, 'jobs' => (int) $jobs, 'public' => isset($modes['--public'])] : '--jobs must be a whole number from 1 to 99.';
     }
 
     private function say(string $text): void
