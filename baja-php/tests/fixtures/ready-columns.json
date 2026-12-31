@@ -1,0 +1,148 @@
+{
+  "about": "The ready-made columns of the resultado editor. baja-web/src/lib/screens/configurar/readyColumns.spec.ts makes each one from the answers; baja-php/tests/Unit/Configuracao/ReadyColumnsTest.php works out each formula for some cars. {n} is the line: here always 1.",
+  "cases": [
+    {
+      "why": "times: the lowest in bold, 9999 is not a time",
+      "id": "attempts",
+      "answers": {
+        "header": "Tempo",
+        "name": "T_",
+        "names": [],
+        "best": "lower"
+      },
+      "column": {
+        "header": "Tempo",
+        "repetir": 2,
+        "val": "$T_{n} === null ? null : ($T_{n} >= 9999 ? '---' : ROUND($T_{n}, 2))",
+        "highlight": "MENOR([$T_1, $T_2]) === null ? null : ROUND(MENOR([$T_1, $T_2]), 2)"
+      },
+      "cars": [
+        {
+          "values": {
+            "T_1": 12.345,
+            "T_2": 10
+          },
+          "val": 12.35,
+          "highlight": 10
+        },
+        {
+          "values": {
+            "T_1": 9999,
+            "T_2": 11.5
+          },
+          "val": "---",
+          "highlight": 11.5
+        },
+        {
+          "values": {
+            "T_1": null,
+            "T_2": null
+          },
+          "val": null,
+          "highlight": null
+        }
+      ]
+    },
+    {
+      "why": "distances: the highest in bold",
+      "id": "attempts",
+      "answers": {
+        "header": "Distância",
+        "name": "D_",
+        "names": [],
+        "best": "higher"
+      },
+      "column": {
+        "header": "Distância",
+        "repetir": 3,
+        "val": "$D_{n} === null ? null : ROUND($D_{n}, 2)",
+        "highlight": "MAIOR([$D_1, $D_2, $D_3]) === null ? null : ROUND(MAIOR([$D_1, $D_2, $D_3]), 2)"
+      },
+      "cars": [
+        {
+          "values": {
+            "D_1": 0,
+            "D_2": 7.5,
+            "D_3": null
+          },
+          "val": 0,
+          "highlight": 7.5
+        }
+      ]
+    },
+    {
+      "why": "points",
+      "id": "points",
+      "answers": {
+        "header": "Pontos",
+        "name": "PTS",
+        "names": [],
+        "best": "lower"
+      },
+      "column": {
+        "header": "Pontos",
+        "val": "$PTS === null ? null : ROUND($PTS, 2)"
+      },
+      "cars": [
+        {
+          "values": {
+            "PTS": 33.333
+          },
+          "val": 33.33
+        },
+        {
+          "values": {
+            "PTS": 0
+          },
+          "val": 0
+        },
+        {
+          "values": {
+            "PTS": null
+          },
+          "val": null
+        }
+      ]
+    },
+    {
+      "why": "a sum, with nothing for what is empty",
+      "id": "sum",
+      "answers": {
+        "header": "Total",
+        "name": "",
+        "names": [
+          "PTS",
+          "T_1"
+        ],
+        "best": "lower"
+      },
+      "column": {
+        "header": "Total",
+        "val": "ROUND($PTS + $T_1, 2)"
+      },
+      "cars": [
+        {
+          "values": {
+            "PTS": 1.111,
+            "T_1": 2
+          },
+          "val": 3.11
+        },
+        {
+          "values": {
+            "PTS": null,
+            "T_1": 2
+          },
+          "val": 2
+        },
+        {
+          "values": {
+            "PTS": null,
+            "T_1": null
+          },
+          "val": 0
+        }
+      ]
+    }
+  ]
+}

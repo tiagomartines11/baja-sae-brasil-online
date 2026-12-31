@@ -19,7 +19,7 @@
 	import { configPath, KINDS, listAddress, newAddress, type ConfigAnswer, type ConfigPage, type Content, type Kind, type Problem } from './configApi.ts';
 	import ConfigForm from './ConfigForm.svelte';
 	import ConflictDialog from './ConflictDialog.svelte';
-	import type { Ask } from './liveCheck.svelte.ts';
+	import type { Ask, Checked } from './liveCheck.svelte.ts';
 	import HistoryDialog from './HistoryDialog.svelte';
 	import ReviewDialog from './ReviewDialog.svelte';
 	import { problemsSummary, savedText, TYPED_MEANWHILE } from './texts.ts';
@@ -109,12 +109,12 @@
 	}
 	const sayRefused = (found: Problem[]) => say(`Nada foi salvo: ${problemsSummary(found)}.`, 'bad');
 
-	/** The prova editor asks the same while somebody types. Without the version: a conflict is only news when saving. */
-	const ask: Ask = ({ text: about, asked }) =>
+	/** The editors ask the same while somebody types. Without the version: a conflict is only news when saving. */
+	const ask: Ask = ({ text: about, provas: read, asked }) =>
 		session.problem !== null
 			? Promise.reject(new Error('the login window would open by itself'))
-			: session.send<ConfigAnswer>('POST', path, { action: 'check', name: base.name || config.id, provas: [], text: about, version: null, preview: asked });
-	const onlive = (found: Problem[], about: string) => show(found, { name, provas, text: about });
+			: session.send<ConfigAnswer>('POST', path, { action: 'check', name: base.name || config.id, provas: read, text: about, version: null, preview: asked });
+	const onlive = (found: Problem[], about: Checked) => show(found, { name, provas: about.provas, text: about.text });
 
 	async function save() {
 		if (busy !== '') return;
@@ -227,14 +227,14 @@
 <h1>{title}</h1>
 {#if isLocked}<EventEnded />{/if}
 
-<div class="tools" class:withSave={kind === 'prova'}>
+<div class="tools" class:withSave={kind !== 'menu'}>
 	<button type="button" class="button" onclick={() => (window_ = 'history')}>Histórico</button>
 	{#if kind !== 'menu'}
 		<button type="button" class="button" onclick={() => ((backupMessage = ''), (window_ = 'backups'))}>Backups</button>
 		{#if !isLocked}<a class="button" href={newAddress(config.event.id, kind, source)}>Fazer uma cópia</a>{/if}
 	{/if}
-	<!-- The prova editor is taller than most screens: its button stays on top. -->
-	{#if kind === 'prova'}{@render saving()}{/if}
+	<!-- These editors are taller than most screens: their button stays on top. -->
+	{#if kind !== 'menu'}{@render saving()}{/if}
 </div>
 
 {#snippet saving()}
@@ -253,7 +253,7 @@
 	bind:text
 	eventProvas={config.event_provas}
 	{problems}
-	checkedText={checked.text}
+	{checked}
 	{note}
 	{nameError}
 	preview={first.preview}
@@ -261,7 +261,7 @@
 	{onlive}
 	{isLocked}
 />
-{#if kind !== 'prova'}{@render saving()}{/if}
+{#if kind === 'menu'}{@render saving()}{/if}
 
 <ReviewDialog answer={review} {kind} before={base} after={typed} busy={busy === 'save'} error={saveError} onsave={save} onclose={() => (review = null)} />
 <ConflictDialog {conflict} opened={base} {typed} onkeep={keepMine} ondiscard={openStored} onclose={() => (conflict = null)} />

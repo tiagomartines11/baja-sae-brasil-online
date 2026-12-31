@@ -23,7 +23,14 @@ final class Mark
         return new self($start, self::units(substr($formula, 0, $to)) - $start);
     }
 
-    private static function units(string $text): int
+    /** From one place to another, already counted as JavaScript counts. */
+    public static function between(int $start, int $end): self
+    {
+        return new self($start, $end - $start);
+    }
+
+    /** How long JavaScript says a text is. */
+    public static function units(string $text): int
     {
         return intdiv(strlen(mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')), 2);
     }

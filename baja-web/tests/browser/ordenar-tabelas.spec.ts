@@ -141,6 +141,7 @@ test('what a save would change: all the cars are sorted, and then the first 8 sh
 			provas: [{ id: 'A10', name: 'Prova', cars }],
 			// Car 1 becomes the last and car 12 the first; car 6 is left without a position.
 			resultados: [{ id: '14NE_A10', name: 'Resultado', cars: cars.map((car) => ({ ...car, position: { before: car.car, after: car.car === 6 ? null : 13 - car.car } })) }],
+			awards: [],
 			unchanged: [],
 			unsent: 0
 		};

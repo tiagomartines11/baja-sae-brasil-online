@@ -6,10 +6,13 @@
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { siblingSite } from '#lib/site/siblingSites.ts';
-	import type { Kind, Problem } from './configApi.ts';
-	import type { Ask } from './liveCheck.svelte.ts';
+	import type { ConfigPage, Kind, Problem } from './configApi.ts';
+	import type { Ask, Checked } from './liveCheck.svelte.ts';
 	import ProvaEditor from './ProvaEditor.svelte';
 	import type { Preview } from './provaModel.ts';
+	import ProvasRead from './ProvasRead.svelte';
+	import ResultadoEditor from './ResultadoEditor.svelte';
+	import type { ResultadoPreview } from './resultadoModel.ts';
 	import JsonEditor from './JsonEditor.svelte';
 	import Problems from './Problems.svelte';
 
@@ -22,7 +25,7 @@
 		text = $bindable(),
 		eventProvas,
 		problems,
-		checkedText,
+		checked,
 		note,
 		nameError,
 		preview,
@@ -41,48 +44,32 @@
 		eventProvas: { id: string; name: string }[];
 		/** Null before the first check. */
 		problems: Problem[] | null;
-		/** The text they are about. */
-		checkedText: string | null;
+		/** What they are about. */
+		checked: Checked | null;
 		note: string;
 		nameError: string;
-		/** For a prova: what the editor shows next to it, and how it asks while somebody types. */
-		preview: Preview | null;
+		/** For a prova and a resultado: what the editor shows next to it, of that kind, and how it asks while somebody types. */
+		preview: ConfigPage['preview'];
 		ask: Ask;
-		onlive: (problems: Problem[], text: string) => void;
-		/** Only to read. A prova then shows its text, without the forms that change it. */
+		onlive: (problems: Problem[], about: Checked) => void;
+		/** Only to read. A prova and a resultado then show their text, without the forms that change it. */
 		isLocked?: boolean;
 	} = $props();
 
 	let editor = $state<JsonEditor>();
-	let provaEditor = $state<ProvaEditor>();
+	let drawn = $state<ProvaEditor | ResultadoEditor>();
 	const oldPages = $derived(`${siblingSite('juiz', browser ? window.location : null)}/${event}`);
 	/** The help on what each config may have, which the old pages use too. */
 	const help = $derived(`${oldPages}/ajuda_${kind}.php`);
 	const id = $props.id();
 
-	/** Kept in the list after being unticked, so that no choice disappears under the pointer. */
-	let missing = $state<string[]>([]);
-	$effect.pre(() => {
-		const unknown = provas.filter((prova) => !missing.includes(prova) && !eventProvas.some((one) => one.id === prova));
-		if (unknown.length > 0) missing = [...missing, ...unknown];
-	});
-	/** Those of the event, and any other the config names: a prova that was deleted is shown, not dropped. */
-	const choices = $derived([
-		...eventProvas.map((prova) => ({ id: prova.id, label: `${prova.id} · ${prova.name}` })),
-		...missing.map((prova) => ({ id: prova, label: `${prova} (não existe neste evento)` }))
-	]);
-	/** The order counts when two provas give a car the same name, so the others keep theirs. */
-	function tick(prova: string, isOn: boolean) {
-		provas = isOn ? [...provas, prova] : provas.filter((one) => one !== prova);
-	}
-
 	const goToLine = (line: number) => editor?.goToLine(line);
 	export function goToProblem(problem: Problem) {
-		if (provaEditor) provaEditor.goToProblem(problem);
+		if (drawn) drawn.goToProblem(problem);
 		else if (problem.line !== null) goToLine(problem.line);
 	}
 	export function focusText() {
-		if (provaEditor) void provaEditor.focusText();
+		if (drawn) void drawn.focusText();
 		else editor?.focus();
 	}
 </script>
@@ -94,31 +81,24 @@
 			<input id="{id}-name" type="text" maxlength="45" readonly={isLocked} bind:value={name} aria-describedby="{id}-name-error" aria-invalid={nameError !== ''} autocomplete="off" />
 			<p class="error" id="{id}-name-error">{nameError}</p>
 		</div>
-		{#if kind === 'resultado'}
-			<fieldset>
-				<legend>Provas que ele lê</legend>
-				<div class="provas">
-					{#each choices as prova (prova.id)}
-						<label><input type="checkbox" checked={provas.includes(prova.id)} disabled={isLocked} onchange={(event) => tick(prova.id, event.currentTarget.checked)} /> {prova.label}</label>
-					{/each}
-				</div>
-			</fieldset>
-		{/if}
+		{#if kind === 'resultado'}<ProvasRead bind:provas {eventProvas} {isLocked} />{/if}
 	</div>
 {/if}
 {#if kind === 'prova' && !isLocked}
 	<ProvaEditor
-		bind:this={provaEditor}
+		bind:this={drawn}
 		bind:text
 		{problems}
-		{checkedText}
+		{checked}
 		{note}
-		{preview}
+		preview={preview as Preview | null}
 		{ask}
 		{onlive}
 		summaryId="{id}-summary"
 		countingPage={code === null ? null : `${oldPages}/contagem.php?p=${code}`}
 	/>
+{:else if kind === 'resultado' && !isLocked}
+	<ResultadoEditor bind:this={drawn} {event} bind:text bind:provas {eventProvas} {problems} {checked} {note} preview={preview as ResultadoPreview | null} {ask} {onlive} summaryId="{id}-summary" />
 {:else}
 	<div class="work">
 		<div class="text"><JsonEditor bind:this={editor} bind:text {isLocked} problems={problems ?? []} describedBy="{id}-summary" /></div>
@@ -131,11 +111,9 @@
 <style>
 	.fields {
 		display: grid;
-		gap: var(--space-4);
 		margin-bottom: var(--space-2);
 	}
-	.fields label,
-	legend {
+	.fields label {
 		font: 600 16px/24px var(--font-data);
 	}
 	input[type='text'] {
@@ -156,28 +134,6 @@
 		min-height: 24px;
 		color: var(--danger);
 		font-size: 15px;
-	}
-	fieldset {
-		min-width: 0;
-		margin: 0 0 var(--space-3);
-		padding: 0;
-		border: 0;
-	}
-	.provas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--space-4);
-	}
-	.provas label {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-height: 44px;
-		font-weight: 500;
-	}
-	.provas input {
-		width: 20px;
-		height: 20px;
 	}
 	.work {
 		display: grid;

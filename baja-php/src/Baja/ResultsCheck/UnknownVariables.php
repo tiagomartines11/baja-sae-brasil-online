@@ -54,7 +54,24 @@ final class UnknownVariables
         if ($inputs === [] && $declared === []) {
             return [];  // nothing to tell a variable from a typo
         }
-        $config = ResultsConfig::fromColunas($colunas);
+        $base = self::givenToResultado($inputs, $declared);
+        $findings = [];
+        foreach (self::placesOfResultado($colunas) as [$slot, $columns, $later]) {
+            array_push($findings, ...self::findings($slot, $base + array_fill_keys(array_keys($columns), true), $later));
+        }
+        return $findings;
+    }
+
+    /**
+     * What every formula of a resultado can read, before any column: the
+     * team's own, and whatever its provas give.
+     *
+     * @param list<TeamInput>     $inputs
+     * @param array<string, true> $declared as in ofResultado()
+     * @return array<string, true>
+     */
+    public static function givenToResultado(array $inputs, array $declared): array
+    {
         $base = ['TEAM_ID' => true, 'NUM' => true, 'EQUIPE' => true, 'ESCOLA' => true, 'ESTADO' => true, 'DESCLASSIFICADO' => true] + $declared;
         foreach ($inputs as $input) {
             $base += self::keys($input->dados) + self::keys($input->vars) + self::keys($input->pontos);
@@ -63,31 +80,42 @@ final class UnknownVariables
             }
         }
         unset($base['entries']);
+        return $base;
+    }
 
+    /**
+     * Every formula of a resultado, with the columns it can read, and those
+     * still empty there. A column comes over whatever has the same name, and
+     * of two columns with one name the last one counts.
+     *
+     * @return list<array{FormulaSlot, array<string, int|string>, array<string, array<string, mixed>>}>
+     *         the place; name => the column's index in the JSON; name => why it is empty
+     */
+    public static function placesOfResultado(object $colunas): array
+    {
+        $config = ResultsConfig::fromColunas($colunas);
         // The columns' keys, by their position in the JSON (FormulaSlot's path).
         $columns = [];
         foreach (array_keys((array)($colunas->colunas ?? null)) as $position => $index) {
             $columns[$index] = (string)$config->columns[$position]->key();
         }
 
-        $findings = [];
+        $places = [];
         foreach (FormulaSlot::ofResultado($colunas) as $slot) {
-            $known = $base;
+            $known = [];
             $later = [];
-            $seen = $slot->path[0] === 'tiebreak';
+            $seen = false;
             foreach ($columns as $index => $key) {
-                if (!$seen && $slot->path[0] === 'colunas' && $slot->path[1] === $index) {
-                    $seen = true;
-                }
-                if ($seen && $slot->path[0] !== 'tiebreak') {
+                $seen = $seen || ($slot->path[0] === 'colunas' && $slot->path[1] === $index);
+                if ($seen) {
                     $later[$key] = ['reason' => 'column'];
                 } else {
-                    $known[$key] = true;
+                    $known[$key] = $index;
                 }
             }
-            array_push($findings, ...self::findings($slot, $known, $later));
+            $places[] = [$slot, $known, $later];
         }
-        return $findings;
+        return $places;
     }
 
     /**

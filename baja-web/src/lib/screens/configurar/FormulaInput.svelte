@@ -18,7 +18,9 @@
 		kind,
 		names,
 		describedBy,
-		onchange
+		rows = 5,
+		onchange,
+		onuse
 	}: {
 		id: string;
 		value: string;
@@ -27,7 +29,10 @@
 		kind: 'error' | 'warning';
 		names: UsableName[];
 		describedBy: string;
+		rows?: number;
 		onchange: (formula: string) => void;
+		/** The person went into this box. */
+		onuse?: () => void;
 	} = $props();
 
 	let field = $state<HTMLTextAreaElement>();
@@ -133,6 +138,16 @@
 		openAt = null;
 		onchange(field.value);
 	}
+	/** Writes the formula anew, from what it is and what is chosen in it. */
+	export function edit(by: (formula: string, start: number, end: number) => { text: string; start: number; end: number }) {
+		if (!field) return;
+		const { text, start, end } = by(field.value, field.selectionStart, field.selectionEnd);
+		field.focus();
+		field.value = text;
+		field.setSelectionRange(start, end);
+		openAt = null;
+		onchange(text);
+	}
 	/** Chooses what is marked, or puts the cursor at the end, and brings it to where it can be seen. */
 	export async function goTo({ start, length }: Mark) {
 		if (!field) return;
@@ -158,14 +173,14 @@
 	<textarea
 		{id}
 		bind:this={field}
-		rows="5"
+		{rows}
 		spellcheck="false"
 		autocomplete="off"
 		autocapitalize="off"
 		{value}
 		oninput={typed}
 		onkeydown={pressed}
-		onfocus={look}
+		onfocus={() => (look(), onuse?.())}
 		onblur={() => ((cursor = null), (openAt = null))}
 		onscroll={() => behind && field && (behind.scrollTop = field.scrollTop)}
 		aria-describedby={describedBy}

@@ -204,13 +204,15 @@ final class WhatChanges
         if ($config->type === 'tournament') {
             return null;
         }
-        // As resultados/prova.php: whoever is not let past the spoilers gets the public page.
-        $viewer = ViewerContext::authorized($status, $username, false);
-        if ($viewer->hidesSpoilers($config->authorizedUsers)) {
-            $viewer = ViewerContext::publicView($status);
-        }
         $inputs = array_merge(...array_map(static fn(string $provaId): array => $entries[$provaId] ?? [], $resultado['provas']));
-        return ResultsBuilder::build($config, $inputs, $viewer);
+        return ResultsBuilder::build($config, $inputs, self::viewer($config, $status, $username));
+    }
+
+    /** As resultados/prova.php: whoever is not let past the spoilers gets the public page. */
+    public static function viewer(ResultsConfig $config, EventStatus $status, ?string $username): ViewerContext
+    {
+        $viewer = ViewerContext::authorized($status, $username, false);
+        return $viewer->hidesSpoilers($config->authorizedUsers) ? ViewerContext::publicView($status) : $viewer;
     }
 
     /** @return list<array<string, mixed>> the cars whose line in the table is another */

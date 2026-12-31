@@ -3815,8 +3815,8 @@ export interface components {
             event_provas: components["schemas"]["ConfigItem"][];
             /** @description Those of the stored config; none of them blocks a save */
             problems: components["schemas"]["ConfigProblem"][];
-            /** @description Of the stored config. Null for a resultado and the menu */
-            preview: components["schemas"]["ConfigPreview"] | null;
+            /** @description Of the stored config. Null for a bracket and the menu */
+            preview: components["schemas"]["ConfigPreview"] | components["schemas"]["ConfigResultadoPreview"] | null;
             /** @description The last five versions, the newest first, and then those somebody named */
             backups: {
                 /** @description "-1" to "-5" for the automatic ones */
@@ -3923,8 +3923,8 @@ export interface components {
             problems: components["schemas"]["ConfigProblem"][];
             /** @description With check, when asked for, and when nothing is so wrong that it cannot be worked out */
             changes: components["schemas"]["ConfigChanges"] | null;
-            /** @description With check, when asked for. Null while the text cannot be read */
-            preview: components["schemas"]["ConfigPreview"] | null;
+            /** @description With check, when asked for. Null while the text cannot be read, for a bracket and for the menu */
+            preview: components["schemas"]["ConfigPreview"] | components["schemas"]["ConfigResultadoPreview"] | null;
             conflict: {
                 /** @description Null when it was not one of the new editors: an old page, or the lap counting */
                 by: string | null;
@@ -3937,7 +3937,7 @@ export interface components {
             /** @description False when it is saved and the points are still being worked out */
             recalculated: boolean;
         };
-        /** @description With check, of a prova: also answer "preview" */
+        /** @description With check: also answer "preview". What is in it is for a prova; {} for a resultado */
         ConfigPreviewAsked: {
             /** @description Null for the first one with a score */
             car?: number | null;
@@ -4021,6 +4021,87 @@ export interface components {
             /** @description Only of "pontos" */
             negative: number[];
         };
+        /** @description A resultado's config at work, with nothing stored */
+        ConfigResultadoPreview: {
+            /** @description As the public API gives a resultado with display=1 (docs/results-api.md). Whoever is not in its "authorized_users" sees what the public sees */
+            table: components["schemas"]["ConfigResultadoTable"];
+            /** @description What every formula can read before any column, without the "$" */
+            names: {
+                name: string;
+                /** @description What it is, in Portuguese; "" when nothing says */
+                help: string;
+                /** @description Who gives it. Of several, the last one counts. None for what is of the team */
+                provas: string[];
+            }[];
+            /** @description The names "filter" can use. Any other would hide every car, or lose part of its values */
+            filters: string[];
+            /** @description The columns that the formulas of each column, and the tiebreak, can read, also where nothing is written yet; a column comes over a name of a prova */
+            formulas: {
+                /** @description ["colunas", "3"], for all the formulas of that column, or ["tiebreak"] */
+                path: string[];
+                columns: string[];
+            }[];
+            /** @description Who reads each column inside this resultado, in the order of the columns */
+            uses: {
+                path: string[];
+                formulas: {
+                    path: string[];
+                    names: string[];
+                }[];
+                /** @description The table is ranked by it */
+                ranking: boolean;
+            }[];
+            /** @description The awards that read this resultado */
+            awards: {
+                /** @description Null for one this person may not open */
+                name: string | null;
+                categories: {
+                    title: string | null;
+                    /** @description The columns it reads by their title */
+                    headers: string[];
+                    /** @description Whether it follows the ranking of the resultado */
+                    ranking: boolean;
+                }[];
+            }[];
+        };
+        ConfigResultadoTable: {
+            event_id: string;
+            /** @description "" for one that does not exist yet */
+            resultado_id: string;
+            name: string;
+            provas: string[];
+            /** @description Whether something may be hidden from this person */
+            spoilers_active: boolean;
+            prova_state: null;
+            ranking: {
+                by: string | number;
+                /** @enum {unknown} */
+                order: "asc" | "desc";
+            } | null;
+            columns: {
+                /** @description As written; a text or a number. Null for none */
+                header: unknown;
+                /** @enum {unknown} */
+                kind: "position" | "team_number" | "team" | "list" | "formula";
+                ranking: boolean;
+            }[];
+            rows: {
+                position: number | null;
+                team: {
+                    number: number | null;
+                    name: string | null;
+                    school: string | null;
+                    state: string | null;
+                    disqualified: boolean;
+                };
+                cells: {
+                    /** @description A number, a text, a list of those, or null */
+                    raw: unknown;
+                    /** @description What the page shows: a number, null, or a text that may have HTML. Never insert it as HTML */
+                    display: unknown;
+                }[];
+            }[];
+        };
         ConfigUse: {
             /** @description ["inputs", "0"], ["inputs", "1", "inputs", "0"] in a repeated group, or ["min_max", "ACE"] */
             path: string[];
@@ -4078,6 +4159,17 @@ export interface components {
             unchanged: components["schemas"]["ConfigItem"][];
             /** @description Saves of this prova still waiting on judges' phones; null when it cannot be known now */
             unsent: number | null;
+            /** @description The awards that read this resultado and lose something. Empty for a prova. No award is changed by a save */
+            awards: {
+                /** @description Null for one this person may not open */
+                name: string | null;
+                /** @description Columns it reads that are no longer there */
+                lost: string[];
+                /** @description How many of its categories read one of them */
+                categories: number;
+                /** @description How many follow the ranking of this resultado, when that changes */
+                reranked: number;
+            }[];
         };
         ConfigChangedValue: {
             name: string;

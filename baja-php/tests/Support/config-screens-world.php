@@ -13,6 +13,10 @@ declare(strict_types=1);
  * 100 points; the resultado of the same name ranks them. 14SU is a finished
  * event with the provas A01 and A02.
  *
+ * R01 to R40 are equal resultados of 14NE, for the resultado editor. They read
+ * the prova RES, where each car has two times and the best one counts. The
+ * award "Troféus" shows a column of R01 and of R21.
+ *
  * 14L1 to 14L8 are for the links of an event's page (evento-links.spec.ts): the
  * first four for the phone's run, the others for the computer's. What each one
  * starts with is below.
@@ -36,6 +40,29 @@ if ($problem !== null) {
     fwrite(STDERR, $problem . "\n");
     exit(2);
 }
+function makeResultados(JudgeWorld $world): void
+{
+    $world->addProva('RES', 'Duas tentativas', [
+        'inputs' => [['repetir' => 2, 'nome' => 'Tentativa', 'inputs' => [['code' => 'T', 'name' => 'Tempo {n} [s]', 'type' => 'number', 'precision' => 2]]]],
+        'vars' => ['MELHOR' => 'MENOR($T_lista)'],
+        'min_max' => ['M' => '$MELHOR'],
+        'pontos' => ['PTS_RES' => 'ROUND(100 * $Mmin / $MELHOR, 2)'],
+    ]);
+    foreach ([1 => [10, 12], 2 => [25, 20], 3 => [40, null], 4 => [50, 9999]] as $car => [$first, $second]) {
+        $world->putScore('RES', $car, ['T_1' => $first, 'T_2' => $second]);
+    }
+    $columns = json_encode(['pos' => 'Pontos', 'colunas' => [
+        ['header' => 'Pos', 'val' => 'Pos'], ['header' => 'Equipe', 'val' => 'Equipe'],
+        ['header' => 'Pontos', 'val' => '$PTS_RES'], ['header' => 'Dobro', 'val' => '2 * $Pontos'],
+    ]]);
+    for ($number = 1; $number <= 40; $number++) {
+        $id = sprintf('R%02d', $number);
+        $world->execute('INSERT INTO resultado (evento_id, resultado_id, nome, inputs, colunas) VALUES (?, ?, ?, ?, ?)', ['14NE', "14NE_$id", "Página $id", '| RES |', $columns]);
+    }
+    $category = static fn(string $id): array => ['titulo' => "Campeões de $id", 'modo' => 'result_top', 'resultado_id' => "14NE_$id", 'mostrar' => ['Equipe', 'Pontos']];
+    $world->execute('INSERT INTO premiacao (premiacao_id, evento_id, nome, status, categorias) VALUES (?, ?, ?, 1, ?)', ['14NE_TRO', '14NE', 'Troféus', json_encode(['categorias' => [$category('R01'), $category('R21')]])]);
+}
+
 $database = WritableTestDatabase::separatePdo();
 foreach (['14NE' => 50, '14SU' => 2] as $event => $provas) {
     $world = new JudgeWorld($database, (string)$event, 'zz_browser_' . strtolower((string)$event));
@@ -52,6 +79,9 @@ foreach (['14NE' => 50, '14SU' => 2] as $event => $provas) {
         foreach ([1 => 10, 2 => 20, 3 => 30, 4 => 40] as $car => $time) {
             $world->putScore($prova, $car, ['T' => $time]);
         }
+    }
+    if ($event === '14NE') {
+        makeResultados($world);
     }
     $database->commit();
     JudgeWorld::asInARequest(static function () use ($event): void {

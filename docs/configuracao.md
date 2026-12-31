@@ -9,8 +9,9 @@ An event has three kinds of config, each one a JSON text in the database:
 | menu | `evento.menu` | the menu of the results site |
 
 The app's editor (`https://app.<domain>/configurar?evt=26BR`) shows the text
-with numbered lines, and a prova also as fields and formulas
-([below](#the-prova-editor)). The old pages (`prova.php`, `resultado.php`, `evento.php`)
+with numbered lines, a prova also as fields and formulas
+([below](#the-prova-editor)), and a resultado also as columns
+([below](#the-resultado-editor)). The old pages (`prova.php`, `resultado.php`, `evento.php`)
 still work and stay as they were: they check less, and know nothing of versions
 or of the history. They will be retired one by one.
 
@@ -88,6 +89,61 @@ use it, and how many cars have a score in it (`Baja\Configuracao\NameUses`). The
 formulas of the same prova can be changed together. **Resultados, brackets and
 scores never are**: a score stays under the old code, and is seen again if the
 code comes back.
+
+## The resultado editor
+
+Three views of one text too (`ResultadoEditor.svelte`, with what both editors
+share in `EditorFrame.svelte` and `changes.svelte.ts`):
+
+| View | For |
+|---|---|
+| Colunas | the columns in their order, each one's title, what it shows, its formulas, the value in bold, what it shows while there are spoilers |
+| Classificação | the column that ranks (`pos`), the direction (`pos_order`), the tie-breaker (`tiebreak`), which cars appear (`filter`: only names it can use are offered, those the first prova works out, because of BAJAAPP-44) |
+| JSON | everything |
+
+It works as the prova's: each change replaces its own piece of the text
+(`resultadoModel.ts`), and what is not shown stays, with a note and a link to its
+line. Only in the JSON: `sort`, `size`, `hidden`, `val_api`, `authorized_users`,
+and the brackets, which open there. "Desfazer" also undoes a ticked prova.
+
+The buttons "Negrito", "Vermelho", "Cone"... write in the formula the few marks
+the app draws (`resultados/displayText.ts`), and nothing remembers them:
+`$T` becomes `'<b>' . $T . '</b>'`. "Colunas prontas" are four common columns:
+position, number and team; the attempts with the best one in bold; points with
+two decimals; a sum.
+
+### Como fica no site
+
+Below the three views, over the whole width: the results page's own table, with
+the text that is being typed (`Baja\Configuracao\ResultadoPreview`). The rules
+are the site's (`ResultsBuilder`), and nothing is stored. For the seed's 381
+resultados with columns, it is cell by cell what the public API gives.
+
+- **Spoilers:** the same rule as "what changes" below. Whoever the config does
+  not name in `authorized_users` sees what the public sees.
+- The list of names a formula can use says where each comes from, and never what
+  a car has: that could be a result still hidden.
+- **Two provas that give a car the same name:** the site reads them in the order
+  of their codes, not in the order they were ticked, so the last code counts.
+  The table and the list of names follow the site. "What changes" and the check
+  of the formulas still use the ticked order; it only matters in that case.
+
+### After the event ends
+
+The three views are gone, as in the prova's editor: the page shows the text,
+the provas it reads, what is wrong with it, the history and the backups, all of
+it only to read ([evento.md](evento.md), "Depois do fim").
+
+### Changing the title of a column
+
+Formulas to its right, the ranking and the awards know a column by its title. So
+before one changes or is removed, a window says who reads it. The formulas and
+the ranking of the same resultado can be changed together. **An award never is**
+(`Baja\Configuracao\AwardUses`): the window names it, and so does the review
+before a save, because an award that asks for a title that is gone shows empty
+cells and no error. The review also says when the ranking is worked out in
+another way, which can change a podium. Of an award that is not published,
+whoever may not manage the awards only learns that there is one.
 
 ## What a save does
 
@@ -203,8 +259,8 @@ and could be saved again as it is, and lists the errors already stored.
 
 ## What is only on the old pages
 
-In the app a prova's `type`, its `posicoes` and a bracket are changed in the JSON
-view. These are not in the app at all:
+In the app a prova's `type`, its `posicoes`, a bracket and the settings of a
+resultado listed [above](#the-resultado-editor) are changed in the JSON view. These are not in the app at all:
 
 Deleting a prova or a resultado; cloning an event; creating and deleting
 events; the event's own data (title, dates, status, spoilers...); "Refresh
@@ -218,11 +274,13 @@ Pontos" without a save; the settings of the lap counting; the brackets.
 | opening, saving, conflicts, history, permissions | `tests/Prova/Db/ConfigApiTest.php` |
 | the preview is what the save does | `tests/Prova/Db/ConfigChangesTest.php` |
 | every config of the seed is saved as it was | `tests/Prova/Db/ConfigSeedTest.php` |
-| the screens, on a phone and a computer | `baja-web/tests/browser/configurar.spec.ts` and `configurar-prova.spec.ts` |
+| the screens, on a phone and a computer | `baja-web/tests/browser/configurar.spec.ts`, `configurar-prova.spec.ts` and `configurar-resultado.spec.ts` |
 | "Conta" is what a judge's save gives; who may see it | `tests/Prova/Db/ProvaPreviewTest.php` |
+| "Como fica no site" is what the site shows after a save; names, uses, awards; who may see it | `tests/Prova/Db/ResultadoPreviewTest.php` |
+| the same for every resultado of the seed | `tests/Prova/Db/ResultadoPreviewSeedTest.php` |
 | the part of a formula that failed | `tests/Unit/Formula/FailedPartTest.php` |
-| what the ready-made formulas are worth | `tests/fixtures/ready-formulas.json`, read by `ReadyFormulasTest.php` and `readyFormulas.spec.ts` |
-| every prova of the seed opens, and each change touches only its own piece | `baja-web/src/lib/screens/configurar/provaSeed.spec.ts` |
+| what the ready-made formulas are worth | `tests/fixtures/ready-formulas.json`, read by `ReadyFormulasTest.php` and `readyFormulas.spec.ts`; the ready-made columns, the same way, in `ready-columns.json` |
+| every prova of the seed opens, and each change touches only its own piece | `baja-web/src/lib/screens/configurar/provaSeed.spec.ts`, and `resultadoSeed.spec.ts` for the resultados |
 
 ## Runbook 1: the editor
 
@@ -343,3 +401,45 @@ dc build baja-web && dc up -d baja-web
 ```
 
 Expected: "Configurar" opens a prova as text only. Nothing else has to be undone.
+
+## Runbook 3: the resultado's columns
+
+It needs runbook 2 done. It has **no migration of its own** and changes nothing
+in the database, nor any old page. The same `dc` and `BRANCH`, all commands from
+`baja-infra/`. First on staging, then in production.
+
+If the same `git pull` brings other work with migrations, the runbooks of that
+work come first (the command is in runbook 2).
+
+**1. Back up**, and note the version to go back to, as in runbook 1, step 1.
+
+**2. The new code, and the app built from it**, with the commands of runbook 2,
+step 2.
+
+Expected: the same list of old errors as before, `N configs checked, 0 would not
+be saved as they are.` and `exit 0`.
+
+**3. Try it**, in an event that is not finished, as somebody who manages it.
+Nothing is stored until the last window:
+
+| Do | Expected |
+|---|---|
+| Open a resultado with scores | One line with its provas, "Colunas", and below "Como fica no site" with the cars |
+| Compare that table with the results site | The same. While the event has spoilers, both hide the same values |
+| Choose a column with a formula, and type ` + $` at its end | A list of names |
+| Esc, then type `NADA` | "$NADA não existe...", marked in the formula |
+| "Desfazer" until it is grey | The table as before, and no "Há mudanças que ainda não foram salvas." |
+| Change the title of the column that ranks, and press Enter | A window with who uses it. Enter again: nothing changed |
+| Change the resultado's name, "Conferir e salvar" | The old and the new name, and "Nenhum ponto e nenhum resultado muda." |
+| "Salvar", then open the resultado on the old page | The new name. Put it back the same way |
+
+**Going back.** What was saved is an ordinary config, for the old pages and for
+the editor of before:
+
+```
+git checkout THE_VERSION_OF_STEP_1
+dc build baja-web && dc up -d baja-web
+```
+
+Expected: "Configurar" opens a resultado as text only. Nothing else has to be
+undone.
