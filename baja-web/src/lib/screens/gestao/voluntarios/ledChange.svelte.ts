@@ -9,7 +9,7 @@
 import { session } from '#lib/session/session.svelte.ts';
 import { Change, type Post } from './allocationChange.svelte.ts';
 import { demandQuery } from './demandBoard.svelte.ts';
-import type { LedAllocationChanged } from './ledAllocation.ts';
+import type { LedAllocation, LedAllocationChanged } from './ledAllocation.ts';
 import { API } from './words.ts';
 
 /** What the server takes from a leader. HR's window has more to send. */
@@ -25,6 +25,10 @@ export class LedChange extends Change {
 	}
 	override get mustSayWhy() {
 		return false;
+	}
+	/** Their page after the change. The answer to a leader has theirs, and not HR's. */
+	get page(): LedAllocation | null {
+		return this.board as unknown as LedAllocation | null;
 	}
 	get counts(): LedAllocationChanged['counts'] {
 		return (this.rehearsal as Partial<LedAllocationChanged> | null)?.counts ?? [];

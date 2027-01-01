@@ -17,8 +17,8 @@
 		board: LedAllocation;
 		day: LedDay;
 		person: LedPerson;
-		/** @param mustRead something was saved, or somebody else changed it: the page has to ask again */
-		onclose: (outcome: string, mustRead: boolean) => void;
+		/** @param saved the page after the change, or null: nothing was saved. @param mustRead somebody else changed it, or nobody knows whether it was saved: the page has to ask again */
+		onclose: (outcome: string, saved: LedAllocation | null, mustRead: boolean) => void;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally (the window is about one person, until it closes)
@@ -44,7 +44,7 @@
 
 <StepDialog
 	{change} mayTell step={isSwapping ? 'swap' : 'where'} title={isSwapping ? `Com quem ${name} troca?` : `Para onde ${name} vai?`} under="{whichDay(day.day)} · {here}"
-	back={isSwapping ? () => (isSwapping = false) : null} {reading} {saving} onclose={(_, outcome, isOld) => onclose(outcome, isOld || outcome !== '' || change.step === 'unknown')}
+	back={isSwapping ? () => (isSwapping = false) : null} {reading} {saving} onclose={(_, outcome, isOld) => onclose(outcome, change.page, isOld || change.step === 'unknown')}
 >
 	{#if isSwapping}
 		<label class="search"><span>Buscar pelo nome</span><input class="input" type="search" maxlength="100" bind:value={text} /></label>

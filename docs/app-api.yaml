@@ -8757,7 +8757,7 @@ components:
         is_extra: { type: boolean, description: 'It makes an extra place' }
         people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
         counts: { type: array, items: { type: object, additionalProperties: false, required: [activity, name, before, now], properties: { activity: { type: integer }, name: { type: string }, before: { $ref: '#/components/schemas/PeopleCount' }, now: { $ref: '#/components/schemas/PeopleCount' } } }, description: 'Of each activity it touches, on that day' }
-        board: { type: 'null', description: 'Read the page again' }
+        board: { oneOf: [{ $ref: '#/components/schemas/LedAllocation' }, { type: 'null' }], description: 'The page as it is now. Null: nothing was saved' }
     AllocationChanges:
       type: object
       additionalProperties: false
@@ -8800,7 +8800,7 @@ components:
       properties:
         saved: { type: boolean }
         told_people: { type: array, items: { type: integer } }
-        board: { type: 'null', description: 'Read the page again' }
+        board: { oneOf: [{ $ref: '#/components/schemas/LedAllocation' }, { type: 'null' }], description: 'The page as it is now. Null: nothing was saved' }
     AllocationIncluded:
       type: object
       additionalProperties: false

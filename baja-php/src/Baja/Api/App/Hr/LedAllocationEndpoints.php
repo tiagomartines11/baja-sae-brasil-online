@@ -32,8 +32,9 @@ use Baja\Voluntario\Alocacao\Mudanca;
  * TWO CHANGES: "move", to an activity at the same hours, and "swap". The rest of
  * AllocationEndpoints is not here, and its services refuse it to a leader too.
  *
- * A change is sent twice, and answers like the one of HR. Without "tell" and
- * "reason": who has to be told is told, and a leader gives no reason.
+ * A change is sent twice, and answers like the one of HR, with the page as it is
+ * now. Without "tell" and "reason": who has to be told is told, and a leader gives
+ * no reason.
  */
 final class LedAllocationEndpoints
 {
@@ -54,7 +55,13 @@ final class LedAllocationEndpoints
 
     private static function board(HrArea $area, Request $request): array
     {
-        $b = $area->services->alocacaoLider->quadro((int) self::round($area, $request)['rodada_id'], HrArea::user($request));
+        return self::view($area, $request, self::round($area, $request));
+    }
+
+    /** See LedAllocation in docs/app-api.yaml. */
+    private static function view(HrArea $area, Request $request, array $round): array
+    {
+        $b = $area->services->alocacaoLider->quadro((int) $round['rodada_id'], HrArea::user($request));
         return [
             'id' => $b['rodada_id'], 'name' => $b['nome'], 'event_name' => $b['campanha'], 'from' => $b['inicio'], 'to' => $b['fim'],
             'today' => $area->services->relogio->now()->format('Y-m-d'), 'why_not' => $b['porque'],
@@ -82,7 +89,8 @@ final class LedAllocationEndpoints
             throw $refused->motivo === Recusado::CONFIRMAR ? new ApiError(409, ApiError::NOT_POSSIBLE_NOW, $refused->getMessage()) : $refused;
         }
         return AllocationView::change($done, $area->services->relogio->now()->format('Y-m-d H:i:s')) + [
-            'counts' => array_map(static fn(array $c): array => ['activity' => $c['atividade_id'], 'name' => $c['atividade'], 'before' => $c['antes'], 'now' => $c['depois']], $done['contagens']), 'board' => null,
+            'counts' => array_map(static fn(array $c): array => ['activity' => $c['atividade_id'], 'name' => $c['atividade'], 'before' => $c['antes'], 'now' => $c['depois']], $done['contagens']),
+            'board' => $rehearsal || !$done['salvou'] ? null : self::view($area, $request, $round),
         ];
     }
 
@@ -110,7 +118,7 @@ final class LedAllocationEndpoints
             $area->services->alocacaoLider->ultimas((int) $round['rodada_id'], AllocationEndpoints::numbers($request->body['people'] ?? null, 'people', 1), HrArea::user($request)),
             static fn(array $u): bool => $isNew($u['mudou'])
         );
-        return ['saved' => $changed !== [], 'told_people' => array_keys(array_filter($changed, static fn(array $u): bool => $isNew($u['avisou']))), 'board' => null];
+        return ['saved' => $changed !== [], 'told_people' => array_keys(array_filter($changed, static fn(array $u): bool => $isNew($u['avisou']))), 'board' => $changed === [] ? null : self::view($area, $request, $round)];
     }
 
     /** The round, once it is certain that this user leads something there, or writes its demand. */

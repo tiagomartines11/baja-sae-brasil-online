@@ -84,7 +84,11 @@ final class LedAllocationTest extends AllocationApiTestCase
         $this->assertSame(422, $this->send(['change' => $this->toTenda1(), 'rehearsal' => false])->status, 'without what was on the screen, nothing is saved');
         $saved = $this->send(['change' => $this->toTenda1(), 'rehearsal' => false, 'mark' => $rehearsal['mark']]);
         $this->assertSame([200, true], [$saved->status, $saved->body['saved'] ?? null], (string) json_encode($saved->body));
-        $this->assertTrue($this->send($asks, path: 'was-saved')->body['saved']);
+        $this->assertNull($rehearsal['board']);
+        $this->assertEquals($this->page($this->leo)->body, $saved->body['board'], 'the answer has the page as it is now, so that it need not ask again');
+        $asked = $this->send($asks, path: 'was-saved')->body;
+        $this->assertTrue($asked['saved']);
+        $this->assertEquals($saved->body['board'], $asked['board']);
         $this->assertSame(['Ana'], $this->whoIsWhere()[self::WED . ' Tenda 1']);
         // The same again, from a page that is out of date.
         $this->assertSame(409, $this->send(['change' => $this->toTenda1(), 'rehearsal' => true])->status);

@@ -15,6 +15,8 @@ import { expect, test } from './fixtures';
 import { accountOf, openAs, roundPicker, slowAnswers, STEPS } from './volunteers';
 
 const button = (where: Page | Locator, name: string | RegExp): Locator => where.getByRole('button', { name });
+/** The name is only for who cannot see the page, and the browser puts a space before it. */
+const moveButton = (page: Page, name = ''): Locator => button(page, new RegExp(`^Mudar de lugar ?: ${name}`));
 const activity = (page: Page, name: string): Locator => page.getByRole('main').locator('section').filter({ has: page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) }) });
 
 test.beforeEach(({ page }) => slowAnswers(page));
@@ -39,7 +41,7 @@ test('a leader swaps two people, fills a full place, and HR reads who did it', a
 
 	// Looks at it, and gives up.
 	const dialog = page.getByRole('dialog');
-	await button(page, /^Mudar de lugar: Nara/).click();
+	await moveButton(page, 'Nara').click();
 	await button(dialog, 'Trocar com alguém').click();
 	await button(dialog, /^Ravi Liderado/).click();
 	await expect(dialog.getByRole('heading', { name: 'Confira antes de salvar' })).toBeFocused();
@@ -49,7 +51,7 @@ test('a leader swaps two people, fills a full place, and HR reads who did it', a
 	await expect(activity(page, 'Projeto')).toContainText('Nara Liderada');
 
 	// The same again, and saves.
-	await button(page, /^Mudar de lugar: Nara/).click();
+	await moveButton(page, 'Nara').click();
 	await button(dialog, 'Trocar com alguém').click();
 	await button(dialog, /^Ravi Liderado/).click();
 	await button(dialog, /^Salvar/).click();
@@ -58,7 +60,7 @@ test('a leader swaps two people, fills a full place, and HR reads who did it', a
 	await expect(activity(page, 'Projeto')).toContainText('Ravi Liderado');
 
 	// A full activity takes one more.
-	await button(page, /^Mudar de lugar: Ravi/).click();
+	await moveButton(page, 'Ravi').click();
 	await button(dialog, /^Suspensão/).click();
 	await expect(dialog).toContainText('Suspensão: 1 de 1 → 2 de 1');
 	await button(dialog, /^Salvar/).click();
@@ -98,7 +100,7 @@ test('a leader swaps two people, fills a full place, and HR reads who did it', a
 test('the window of a move, without a mouse', async ({ page }, info) => {
 	await openAs(page, accountOf('lideranca', info), '/voluntarios/lideranca');
 	await button(page, 'Quem vai trabalhar').click();
-	const first = button(page, /^Mudar de lugar:/).first();
+	const first = moveButton(page).first();
 	await first.focus();
 	await page.keyboard.press('Enter');
 	const dialog = page.getByRole('dialog');

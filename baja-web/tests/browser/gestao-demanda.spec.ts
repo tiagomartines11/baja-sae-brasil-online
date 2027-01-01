@@ -407,7 +407,10 @@ test('after the result, a leader sees who comes, and the phone of who confirmed'
 	const who = (name: string) => page.getByRole('main').getByRole('listitem').filter({ hasText: `${name} ${info.project.name}` });
 	const [saulo, selma] = [who('Saulo Solicitado'), who('Selma Solicitada')];
 	await expect(saulo).toContainText('Confirmado');
-	await expect(saulo).toContainText('13:00 às 18:00: Projeto');
+	await expect(saulo).toContainText('13:00 às 18:00');
+	// Under the name of the activity, which is a title.
+	const project = page.getByRole('main').locator('section').filter({ has: page.getByRole('heading', { level: 2, name: /^Projeto/ }) });
+	await expect(project.getByRole('listitem').filter({ hasText: `Saulo Solicitado ${info.project.name}` })).toHaveCount(1);
 	await expect(saulo).toContainText('(11) 90000-0000');
 
 	// The number goes to WhatsApp, in another tab, and that page does not learn where it came from.

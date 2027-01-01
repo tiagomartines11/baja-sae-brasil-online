@@ -6018,8 +6018,8 @@ export interface components {
                 before: components["schemas"]["PeopleCount"];
                 now: components["schemas"]["PeopleCount"];
             }[];
-            /** @description Read the page again */
-            board: null;
+            /** @description The page as it is now. Null: nothing was saved */
+            board: components["schemas"]["LedAllocation"] | null;
         };
         AllocationChanges: {
             items: components["schemas"]["AllocationChangeMade"][];
@@ -6071,8 +6071,8 @@ export interface components {
         LedAllocationWasSaved: {
             saved: boolean;
             told_people: number[];
-            /** @description Read the page again */
-            board: null;
+            /** @description The page as it is now. Null: nothing was saved */
+            board: components["schemas"]["LedAllocation"] | null;
         };
         AllocationIncluded: {
             /** @description False in a rehearsal, and when somebody cannot be told: then nothing was saved, for anybody */

@@ -4,8 +4,8 @@
 	another of their activities (components/LedChangeDialog.svelte).
 
 	Used standing, on a phone: everything of the round is in one answer, so
-	another day asks the server for nothing. The page never changes by itself. It
-	asks again after a change, and with "Atualizar".
+	another day asks the server for nothing. The page never changes by itself: only
+	after a change, whose answer has the new page, and with "Atualizar".
 -->
 <script lang="ts">
 	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
@@ -27,9 +27,11 @@
 	let outcome = $state('');
 	const readAt = $derived(screen.data === null ? '' : clockLabel(new Date().toISOString()));
 
-	function closed(text: string, mustRead: boolean) {
+	/** What a change did is drawn at once, with the touch that closes the window. Asking for it then would move the list a moment later. */
+	function closed(text: string, saved: LedAllocation | null, mustRead: boolean) {
 		moving = null;
 		if (text !== '') outcome = text;
+		if (saved !== null) [screen.data, screen.error] = [saved, null];
 		if (mustRead) screen.reload();
 	}
 </script>
