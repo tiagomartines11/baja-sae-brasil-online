@@ -5,6 +5,7 @@
 #     baja-infra/tests/app-stack/stack.sh up         build and start; waits until it answers
 #     baja-infra/tests/app-stack/stack.sh browser    the browser tests (needs `up` first)
 #     baja-infra/tests/app-stack/stack.sh volunteers made-up volunteers, to try their pages by hand
+#     baja-infra/tests/app-stack/stack.sh crowd      300 more in one event, to see and measure a big one (after `volunteers` or `browser`)
 #     baja-infra/tests/app-stack/stack.sh emails     sends the volunteers' e-mails that wait in the queue, and shows them
 #     baja-infra/tests/app-stack/stack.sh email-worker       starts the service that sends them within seconds (it is off here)
 #     baja-infra/tests/app-stack/stack.sh email-worker test  tries that service: speed, MySQL going away, being killed
@@ -142,6 +143,9 @@ case "${1:-}" in
     volunteers)
         as_db_root php /var/www/app-stack/seed-volunteers.php
         ;;
+    crowd)
+        as_db_root php /var/www/app-stack/seed-crowd.php
+        ;;
     emails)
         # In production a service sends them, slowly. Here nothing leaves the
         # stack, so there is no reason to wait between two.
@@ -166,7 +170,7 @@ case "${1:-}" in
         compose --profile browser --profile dev --profile tools down -v --remove-orphans
         ;;
     *)
-        sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

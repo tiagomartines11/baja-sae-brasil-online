@@ -1,5 +1,5 @@
 /*
- * "Quem faz o quê": HR moves people from place to place, and each of them reads
+ * "Dia": HR moves people from place to place, and each of them reads
  * it only once HR says so. In a real browser, against the real API and database.
  *
  * WHO IS WHO (seed-allocation.php). Each test has an event of its own, where the
@@ -12,18 +12,8 @@
  */
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, roundPicker, slowAnswers, STEPS } from './volunteers';
+import { accountOf, openAs, openDay as openBoard, openOptions, placeOn as place, slowAnswers } from './volunteers';
 
-/** Opens the board the way HR does: the tab, the round, the step. */
-async function openBoard(page: Page, who: string, info: TestInfo, event: string) {
-	await openAs(page, accountOf(who, info), STEPS);
-	await roundPicker(page).selectOption({ label: `${event} de ${info.project.name}: Etapa presencial` });
-	await page.getByRole('listitem').getByRole('link', { name: 'Alocação', exact: true }).click();
-	await expect(page.getByRole('heading', { level: 1, name: 'Alocação' })).toBeVisible();
-	await expect(place(page, 'Projeto')).toBeVisible();
-}
-/** One place of the day on the screen, with its people. */
-const place = (page: Page, name: string): Locator => page.getByRole('main').locator('section').filter({ has: page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) }) });
 const button = (where: Page | Locator, name: string | RegExp): Locator => where.getByRole('button', { name });
 /** The box with what this person will read. */
 const reads = (dialog: Locator, title: string): Locator => dialog.locator('section').filter({ has: dialog.page().getByRole('heading', { name: title }) });
@@ -54,10 +44,10 @@ test.beforeEach(({ page }) => slowAnswers(page));
 test('two people swap places and are told, and later one is moved without being told', async ({ page }, info) => {
 	await openBoard(page, 'rh', info, 'Alocação');
 	await expect(place(page, 'Projeto')).toContainText('Alda Alocada');
-	await expect(place(page, 'Projeto')).toContainText('1 de 2');
+	await expect(place(page, 'Projeto')).toContainText('1/2');
 	await expect(page.getByText('Ninguém foi avisado ainda')).toBeVisible();
 
-	await button(page, /^Alda Alocada/).click();
+	await openOptions(page, /^Alda Alocada/);
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('heading', { name: /^Alda Alocada/ })).toBeFocused();
 	await button(dialog, 'Trocar com alguém').click();
@@ -80,7 +70,7 @@ test('two people swap places and are told, and later one is moved without being 
 	await expect(place(page, 'Projeto')).toContainText('Bruno Bancada');
 
 	// Moved to an extra place, which needs a reason. She is not told.
-	await button(page, /^Alda Alocada/).click();
+	await openOptions(page, /^Alda Alocada/);
 	await button(dialog, 'Mudar de lugar').click();
 	await dialog.getByRole('combobox', { name: 'Atividade' }).selectOption({ label: 'Tenda 1' });
 	await button(dialog, 'Escolher esta atividade').click();
@@ -94,10 +84,10 @@ test('two people swap places and are told, and later one is moved without being 
 	await expect(dialog.getByRole('listitem').filter({ hasText: 'Alda' })).toContainText('Ainda sem aviso');
 	await button(dialog, 'Pronto').click();
 	await expect(place(page, 'Tenda 1')).toContainText('Alda Alocada');
-	await expect(place(page, 'Final')).toContainText('0 de 1');
+	await expect(place(page, 'Final')).toContainText('0/1');
 
 	// HR finds the reason in her history. She finds it nowhere.
-	await button(page, /^Alda Alocada/).click();
+	await openOptions(page, /^Alda Alocada/);
 	await button(dialog, 'Ver histórico').click();
 	await expect(dialog.getByText('Segredo do RH').first()).toBeVisible();
 	await expect(dialog.getByText('Mensagem: Leve sapato fechado.')).toBeVisible();
@@ -119,7 +109,7 @@ test('a colleague was faster, and a connection that drops while saving', async (
 
 	// Both take Elba off Projeto. The colleague presses "Salvar" first.
 	for (const screen of [page, colleague]) {
-		await button(screen, /^Elba Escalada/).click();
+		await openOptions(screen, /^Elba Escalada/);
 		await button(screen.getByRole('dialog'), 'Tirar deste lugar').click();
 		await button(screen.getByRole('dialog'), /^Nenhuma atividade/).click();
 		await expect(screen.getByRole('heading', { name: 'Confira antes de salvar' })).toBeVisible();
@@ -133,7 +123,7 @@ test('a colleague was faster, and a connection that drops while saving', async (
 	await expect(dialog.getByRole('heading', { name: 'Alguém mudou isto antes de você' })).toBeVisible();
 	await button(dialog, 'Ver como está agora').click();
 	await expect(page.getByText('A lista está como agora.')).toBeVisible();
-	await expect(place(page, 'Projeto')).toContainText('0 de 2');
+	await expect(place(page, 'Projeto')).toContainText('0/2');
 
 	// The server gets the change, and its answer never arrives here. Pressing "Salvar" again could do it twice, so the page offers to look first.
 	await page.route('**/round/allocation/change*', async (route) => {
@@ -166,7 +156,7 @@ test('during the event: until when somebody worked, and somebody who never came'
 	await openBoard(page, 'rh', info, 'Evento de Hoje');
 	await expect(button(page, /· hoje/)).toHaveAttribute('aria-pressed', 'true');
 
-	await button(page, /^Gina Agora/).click();
+	await openOptions(page, /^Gina Agora/);
 	await button(dialog, 'Mudar de lugar').click();
 	await button(dialog, /^Segurança/).click();
 	await expect(dialog.getByRole('heading', { name: 'Este lugar já começou' })).toBeVisible();
@@ -178,7 +168,7 @@ test('during the event: until when somebody worked, and somebody who never came'
 	await button(dialog, 'Pronto').click();
 	await expect(place(page, 'Segurança')).toContainText('Gina Agora');
 
-	await button(page, /^Hugo Agora/).click();
+	await openOptions(page, /^Hugo Agora/);
 	await button(dialog, 'Substituir').click();
 	await button(dialog, /^Iris Agora/).click();
 	await button(dialog, /^Nenhuma atividade/).click();
@@ -195,19 +185,22 @@ test('during the event: until when somebody worked, and somebody who never came'
 test('a change with the keyboard only', async ({ page }, info) => {
 	const dialog = page.getByRole('dialog');
 	const press = async (target: Locator) => {
-		for (let presses = 0; presses < 60; presses++) {
+		for (let presses = 0; presses < 80; presses++) {
 			if (await target.evaluate((element) => element === document.activeElement)) return page.keyboard.press('Enter');
 			await page.keyboard.press('Tab');
 		}
-		throw new Error('60 times Tab, and never there');
+		throw new Error('80 times Tab, and never there');
 	};
 	await openBoard(page, 'rh', info, 'Alocação sem Mouse');
 	await press(button(page, /^Mara Teclado/));
+	await expect(button(page, /^Mara Teclado/)).toHaveAttribute('aria-pressed', 'true');
+	await press(button(page, /^Mais opções/));
 	await press(button(dialog, 'Tirar deste lugar'));
 	await expect(dialog.getByRole('heading', { name: 'E Mara, vai para onde?' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
-	await expect(button(page, /^Mara Teclado/)).toBeFocused();
+	// Esc closed the window and nothing else: Mara is still picked up, and the focus is where it was.
+	await expect(button(page, /^Mais opções/)).toBeFocused();
 
 	await page.keyboard.press('Enter');
 	await press(button(dialog, 'Tirar deste lugar'));
@@ -224,12 +217,12 @@ test('a change with the keyboard only', async ({ page }, info) => {
 test('a name pressed right after the window closes', async ({ page }, info) => {
 	const dialog = page.getByRole('dialog');
 	await openBoard(page, 'gerente', info, 'Alocação sem Mouse');
-	await button(page, /^Mara Teclado/).click();
+	await openOptions(page, /^Mara Teclado/);
 	await expect(button(dialog, 'Fechar')).toBeVisible();
 	await page.evaluate(() => {
-		const press = (text: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim().startsWith(text))?.click();
+		const press = (...words: string[]) => [...document.querySelectorAll('button')].find((one) => words.every((word) => one.textContent?.includes(word)))?.click();
 		press('Fechar');
-		press('Noel Teclado');
+		press('Ver resumo', 'Noel Teclado');
 	});
 	await expect(dialog.getByRole('heading', { name: /^Noel Teclado/ })).toBeFocused();
 	await button(dialog, 'Fechar').click();
@@ -245,7 +238,7 @@ test('a name pressed right after the window closes', async ({ page }, info) => {
 test('one of the two cannot be told', async ({ page }, info) => {
 	const dialog = page.getByRole('dialog');
 	await openBoard(page, 'rh', info, 'Alocação com Impedimento');
-	await button(page, /^Vilma Impedida/).click();
+	await openOptions(page, /^Vilma Impedida/);
 	await button(dialog, 'Trocar com alguém').click();
 	await button(dialog, /^Xavier Avisado/).click();
 	await expect(reads(dialog, 'Vilma não recebe aviso')).toContainText('o RH decidiu que ela fica fora');
@@ -288,7 +281,7 @@ test('who leads an activity writes its group and its recado', async ({ page }, i
 test('somebody who may change places and may not tell anybody', async ({ page }, info) => {
 	const dialog = page.getByRole('dialog');
 	await openBoard(page, 'gerente', info, 'Avisos');
-	await button(page, /^Jonas Avisado/).click();
+	await openOptions(page, /^Jonas Avisado/);
 	await button(dialog, 'Mudar de lugar').click();
 	await button(dialog, /^Segurança/).click();
 	await expect(dialog.getByText(/^Quem avisa as pessoas/)).toBeVisible();

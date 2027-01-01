@@ -33,7 +33,7 @@ async function onlyReads(page: Page, text: string) {
 	await expect(main.locator('textarea, input[type=checkbox]')).toHaveCount(0);
 	if (PICTURES !== undefined) await page.screenshot({ path: `${PICTURES}/${new URL(page.url()).pathname.replace(/\W+/g, '-')}-${test.info().project.name}.png`, fullPage: true });
 	// Nothing hangs out of the screen on a phone.
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${page.url()} fits`).toBe(true);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${page.url()} fits`).toBeLessThanOrEqual(0);
 }
 
 let refused: string[];
@@ -157,11 +157,14 @@ test('what the selection decided, and the waitlist', async ({ page }, info) => {
 test('who does what, and who came', async ({ page }, info) => {
 	const round = await openSteps(page, info);
 	await step(page, 'Alocação').click();
-	await onlyReads(page, 'Wanda de Teste');
+	await onlyReads(page, 'Só onde falta gente');
 	const pages = page.getByRole('navigation', { name: 'Alocação' });
-	await expect(pages.getByRole('link')).toHaveCount(3);
+	await expect(pages.getByRole('link')).toHaveText(['Mapa', 'Dia', 'Pessoas', 'Seleção', 'Presença']);
 
-	// Pressing a name opens a window to read, not the one that changes the place.
+	// Pressing a name opens the summary at once: there is nothing to pick up, and no place to put somebody.
+	await pages.getByRole('link', { name: 'Dia' }).click();
+	await onlyReads(page, 'Wanda de Teste');
+	await expect(page.getByRole('button', { name: /Colocar alguém|Ver resumo/ })).toHaveCount(0);
 	await page.getByRole('main').getByRole('button', { name: /^Wanda de Teste/ }).first().click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Projeto');

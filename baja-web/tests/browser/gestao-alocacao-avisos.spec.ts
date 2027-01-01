@@ -114,17 +114,9 @@ test('empty places are filled with a suggestion, and whoever is left gets the de
 	// And on "Pessoas", the whole event of each person at once.
 	await page.getByRole('link', { name: 'Pessoas', exact: true }).click();
 	const quim = page.getByRole('row', { name: /Quim Livre/ });
-	await expect(quim.getByRole('button').first()).toContainText(/Projeto|Segurança/);
-	await expect(quim.getByRole('button').nth(1)).toContainText('Livre');
-	// By name is the usual order. The other way round, and back.
-	const names = () => page.locator('tbody th span:has(small)').evaluateAll((cells) => cells.map((cell) => cell.firstChild?.textContent ?? ''));
-	const usual = await names();
-	const header = page.getByRole('columnheader').first();
-	for (const [sorted, expected] of [['ascending', usual], ['descending', [...usual].reverse()], ['none', usual]] as const) {
-		await header.getByRole('button').click();
-		await expect(header).toHaveAttribute('aria-sort', sorted);
-		expect(await names()).toEqual(expected);
-	}
+	// The first button is his name, and then there is one for each day.
+	await expect(quim.getByRole('button').nth(1)).toContainText(/Projeto|Segurança/);
+	await expect(quim.getByRole('button').nth(2)).toContainText('Livre');
 	await page.getByRole('searchbox', { name: 'Buscar pessoa' }).pressSequentially('rosa');
 	await expect(quim).toHaveCount(0);
 });

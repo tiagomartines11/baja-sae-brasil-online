@@ -8,18 +8,13 @@
  */
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { accountOf, openAs, roundPicker, slowAnswers, STEPS } from './volunteers';
+import { allocationLink, openDay, slowAnswers } from './volunteers';
 
 const button = (where: Page | Locator, name: string | RegExp): Locator => where.getByRole('button', { name });
 
-async function openBoard(page: Page, who: string, info: TestInfo, event = 'Balcão') {
-	await openAs(page, accountOf(who, info), STEPS);
-	await roundPicker(page).selectOption({ label: `${event} de ${info.project.name}: Etapa presencial` });
-	await page.getByRole('listitem').getByRole('link', { name: 'Alocação', exact: true }).click();
-}
 async function openPeople(page: Page, who: string, info: TestInfo) {
-	await openBoard(page, who, info);
-	await page.getByRole('link', { name: 'Pessoas', exact: true }).click();
+	await openDay(page, who, info, 'Balcão');
+	await allocationLink(page, 'Pessoas').click();
 	await expect(button(page, /^Sara Escalada/).first()).toBeVisible();
 }
 async function search(dialog: Locator, by: string, typed: string) {
@@ -81,10 +76,10 @@ test('somebody who never signed up gets a place', async ({ page }, info) => {
 
 	await expect(button(page, /^Úrsula Urgente.*Não disse se pode/).first()).toBeVisible();
 
-	// "Só quem falta completar o cadastro" leaves only her.
-	await button(page, 'Só quem falta completar o cadastro').click();
+	// "Falta completar o cadastro" leaves only her.
+	await button(page, /^Falta completar o cadastro/).click();
 	await expect(button(page, /^Sara Escalada/)).toHaveCount(0);
-	await button(page, /^Úrsula Urgente/).first().click();
+	await button(page, /^Úrsula Urgente.*Não disse se pode/).first().click();
 	await expect(dialog.getByText('falta completar o cadastro')).toBeVisible();
 	await button(dialog, 'Mandar de novo o link do cadastro').click();
 	const link = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Mandar de novo o link do cadastro?' }) });
@@ -111,7 +106,7 @@ test('somebody who never signed up gets a place', async ({ page }, info) => {
  * Ugo is not included twice.
  */
 test('somebody on file, from a free place, with a connection that drops', async ({ page }, info) => {
-	await openBoard(page, 'balcao', info, 'Balcão sem Sinal');
+	await openDay(page, 'balcao', info, 'Balcão sem Sinal');
 	const project = page.getByRole('main').locator('section').filter({ has: page.getByRole('heading', { level: 2, name: /^Projeto/ }) });
 	await button(project, /^\+ Colocar alguém/).click();
 	const dialog = page.getByRole('dialog');
@@ -133,8 +128,8 @@ test('somebody on file, from a free place, with a connection that drops', async 
 	await expect(dialog.getByRole('heading', { name: 'Mudança salva' })).toBeVisible();
 	await expect(dialog.getByText('Ainda sem aviso.')).toBeVisible();
 	await button(dialog, 'Pronto').click();
-	await expect(project).toContainText('2 de 2');
-	await expect(project.getByText('Ugo Avulso')).toHaveCount(1);
+	await expect(project).toContainText('2/2');
+	await expect(button(project, /^Ugo Avulso/)).toHaveCount(1);
 	await expect(project).toContainText('falta completar o cadastro');
 });
 

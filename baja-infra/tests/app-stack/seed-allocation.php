@@ -18,7 +18,11 @@ declare(strict_types=1);
  *     Projeto  0 of 2, or 1 of 2 with the first person of the list
  *     Final    1 of 1, the second person of the list
  *
- * Everybody else is free. The third event is happening now: it began yesterday,
+ * Everybody else is free. In "Quadro" two of them asked for an activity (ASKED).
+ * In "Proposta" the selection ran twice and NOTHING WAS PUBLISHED: nobody has a
+ * place there yet, and the demand is another one, written below.
+ *
+ * The third event is happening now: it began yesterday,
  * and its normal day lasts the whole day, so that at any hour a test runs the
  * work of today has begun and is not over.
  */
@@ -36,8 +40,14 @@ const ALLOCATIONS = [
     'impede' => ['Alocação com Impedimento', false, ['impede1' => 'Vilma Impedida', 'impede2' => 'Xavier Avisado']],
     'sinal' => ['Balcão sem Sinal', false, ['sinal1' => 'Yara Escalada', 'sinal2' => 'Zeca Escalado']],
     'balcao' => ['Balcão', false, ['balcao1' => 'Sara Escalada', 'balcao2' => 'Tomé Escalado']],
+    'mapa' => ['Mapa', false, ['mapa1' => 'Nina Mapeada', 'mapa2' => 'Otto Mapeado', 'mapa3' => 'Peri Mapeado', 'mapa4' => 'Quel Mapeada']],
+    'toque' => ['Dia sem Arrastar', false, ['toque1' => 'Rui Tocado', 'toque2' => 'Sol Tocada', 'toque3' => 'Tina Tocada']],
+    'quadro' => ['Quadro', false, ['quadro1' => 'Ada Quadro', 'quadro2' => 'Bento Quadro', 'quadro3' => 'Caio Quadro', 'quadro4' => 'Duda Distante']],
+    'proposta' => ['Proposta', false, ['proposta1' => 'Edu Proposto', 'proposta2' => 'Flor Proposta', 'proposta3' => 'Gil Proposto', 'proposta4' => 'Heli Distante']],
     'tecla' => ['Alocação sem Mouse', false, ['tecla1' => 'Mara Teclado', 'tecla2' => 'Noel Teclado']],
 ];
+/** Who asked for which activity. Ada works in Projeto and asked for Final: outside of what she wanted. */
+const ASKED = ['quadro1' => ['final'], 'quadro2' => ['final'], 'proposta1' => ['projeto', 'final'], 'proposta2' => ['final']];
 
 return [
     /** What the loader needs to know about these events, made from the models of the others. @param array<string, mixed> $round @param array<string, mixed> $like @return list<array<string, mixed>> */
@@ -67,7 +77,7 @@ return [
                 // Any hour of these days, except for "Distante", who is only there on the last one.
                 $free = str_contains($name, 'Distante') ? [end($days)] : $days;
                 $periods = array_map(static fn(string $d): array => ['inicio' => "$d 00:00", 'fim' => (new DateTimeImmutable($d))->modify('+1 day')->format('Y-m-d 00:00')], $free);
-                $people[$account] = [$person, (int) $signUpFor($campaign, $person, ['rodadas' => ['presencial'], 'quando' => ['periodos' => $periods]])['presencial']];
+                $people[$account] = [$person, (int) $signUpFor($campaign, $person, ['rodadas' => ['presencial'], 'quando' => ['periodos' => $periods]] + (isset(ASKED[$account]) ? ['preferencia' => ASKED[$account]] : []))['presencial']];
                 $s->analiseCadastros->aprovar($registration($person), $rank, $hr, semCpf: true);
             }
             $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $campaign]);
@@ -79,6 +89,14 @@ return [
             $canConfirm($round);
             $activity = static fn(string $c): int => (int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$round, $c]);
             $ask = static fn(string $c, string $date, int $n): int => $s->demandas->salvar($round, null, ['atividades' => [$activity($c)], 'dia' => $date, 'quantidade' => $n], $hr);
+            if ($code === 'proposta') {
+                // At first one place, so one person gets in. Then more places than people who can come: two more get in, and one place stays empty. Heli comes only on the last day, when nobody is needed.
+                $ask('projeto', $first, 1);
+                $s->selecoes->rodar($round, $hr);
+                array_map($ask, ['projeto', 'final', 'seguranca'], [$first, $first, $first], [1, 1, 1]);
+                $s->selecoes->rodar($round, $hr);
+                continue;
+            }
             // The selection only takes people for some work. This is work for everybody, and is gone right after.
             foreach ($days as $date) {
                 $ask('seguranca', $date, count($who));
