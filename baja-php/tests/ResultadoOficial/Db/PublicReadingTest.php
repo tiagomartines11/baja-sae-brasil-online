@@ -116,7 +116,7 @@ final class PublicReadingTest extends TestCase
 
     private function double(string $id, string $by = '2'): void
     {
-        $this->sql("UPDATE resultado SET colunas = REGEXP_REPLACE(colunas, 'ROUND\\\\(\\\\\$RELPTS[^,]*,2\\\\)', 'ROUND(\$RELPTS * $by,2)') WHERE evento_id = ? AND resultado_id = '$id'");
+        $this->sql("UPDATE resultado SET colunas = REGEXP_REPLACE(colunas, 'ROUND\\\\(\\\\\$RELPTS[^,]*,2\\\\)', 'ROUND(\\\\\$RELPTS * $by,2)') WHERE evento_id = ? AND resultado_id = '$id'");
     }
 
     // --- Saved, or calculated ------------------------------------------------
@@ -158,7 +158,7 @@ final class PublicReadingTest extends TestCase
     /** The saved texts have everything that the spoilers hide. */
     public function testAnEventOpenedAgainHidesWhatTheSpoilersHide(): void
     {
-        $this->sql("UPDATE resultado SET colunas = REPLACE(colunas, '\"header\": \"Pontos\"', '\"header\": \"Pontos\", \"val_spoilers\": \"?\"') WHERE evento_id = ?");
+        $this->sql("UPDATE resultado SET colunas = REPLACE(colunas, '\"header\": \"Pontos\"', '\"header\": \"Pontos\", \"val_spoilers\": \"\\'?\\'\"') WHERE evento_id = ?");
         $this->sql('UPDATE evento SET spoilers = 1 WHERE evento_id = ?');
         $this->save();
         $this->assertSame([2 => 63, 1 => 56, 3 => 49], self::points());
