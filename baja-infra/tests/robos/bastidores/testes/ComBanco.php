@@ -51,7 +51,7 @@ abstract class ComBanco extends TestCase
         $this->s = new Servicos($this->banco, new SystemClock());
         $this->quemRoda = UserQuery::create()->findOneByUsername('superadmin');
         // Those of HR: robos.sh has the forum make every account before the rest.
-        foreach (['robo-901', 'robo-902', 'robo-903', 'robo-904'] as $doRh) {
+        foreach (['robo-901', 'robo-902', 'robo-903', 'robo-904', 'robo-905'] as $doRh) {
             $this->conta($doRh, "$doRh@robos.invalid");
         }
         $this->preparo()->carregarExemplo('/var/www/html/scripts/voluntarios-exemplos');

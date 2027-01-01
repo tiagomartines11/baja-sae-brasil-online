@@ -10,6 +10,7 @@
 	import { site } from '#site';
 	import { onMount } from 'svelte';
 	import { browser } from '$app/env';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Notice from '#lib/components/Notice.svelte';
 	import { lastUser } from '#lib/screens/notas/device.ts';
@@ -23,6 +24,12 @@
 	const evt = $derived(parameters?.get('evt') ?? null);
 	const p = $derived(parameters?.get('p') ?? null);
 	const car = $derived(/^\d{1,6}$/.test(parameters?.get('carro') ?? '') ? Number(parameters?.get('carro')) : null);
+
+	/** The refused save somebody pressed "Abrir" for. Null as soon as it is open: each press opens it once. */
+	let solving = $state.raw<string | null>(null);
+	// From the browser's own address: page.url goes on asking for it after the
+	// screen has cleaned the address, and says nothing new when the same one is pressed again.
+	afterNavigate(() => (solving = new URLSearchParams(location.search).get('resolver')));
 
 	/** Whoever used this device last: without signal, nobody can say who it is now. */
 	let remembered = $state<string | null>(null);
@@ -44,7 +51,7 @@
 	{#if browser}<p>Escolha a prova no <a href="/">Início</a>.</p>{/if}
 {:else if user !== null}
 	{#key `${user}|${evt}|${p}`}
-		<ProvaPage {user} {evt} {p} {car} solving={parameters?.get('resolver') ?? null} />
+		<ProvaPage {user} {evt} {p} {car} {solving} onsolving={() => (solving = null)} />
 	{/key}
 {:else if session.status === 'loggedOut'}
 	<StatusBar user={null} />

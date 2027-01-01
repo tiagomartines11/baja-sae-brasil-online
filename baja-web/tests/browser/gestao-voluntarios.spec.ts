@@ -10,7 +10,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, logIn, test } from './fixtures';
-import { accountOf, cardOf, expectPhoto, linksOf, openAs, sendPhoto, slowAnswers } from './volunteers';
+import { accountOf, cardOf, expectPhoto, linksOf, openAs, picture, sendPhoto, slowAnswers } from './volunteers';
 
 const LIST = '/gestao/voluntarios?prog=BAJA';
 const record = (info: TestInfo) => `/gestao/voluntarios/cadastro?prog=BAJA&id=${linksOf(info).record}`;
@@ -237,6 +237,9 @@ test('a record: what is there, and what has to be asked for', async ({ page }, i
 	await expect(history.getByRole('heading', { level: 3 })).toHaveText('Nacional de Antes 2020');
 	await expect(history.getByRole('listitem')).toContainText('Projeto (confirmado)');
 	await expect(page.getByText(/^Em observação, desde/)).toBeVisible();
+	// An area that is not in the list, and whose words those are.
+	await expect(page.getByText('Outras áreas, escritas pela pessoa')).toBeVisible();
+	await expect(page.getByText('<b>Solda</b>, robótica', { exact: true })).toBeVisible();
 	// The phone opens a conversation, in another tab that does not learn where it came from.
 	const whatsapp = page.getByRole('link', { name: /^WhatsApp/ });
 	await expect(whatsapp).toHaveAttribute('href', 'https://api.whatsapp.com/send?phone=5511900000000');
@@ -532,4 +535,67 @@ test('HR removes a photo that is not suitable: the person reads why, sends anoth
 	await page.reload();
 	await expectPhoto(page, `Foto de ${name}`);
 	await hers.context().close();
+});
+
+test('HR changes a photo: with a file, and then cutting the same one again. The person reads why, and the note goes with their own photo', async ({ page, browser }, info) => {
+	const name = `Trícia Trocada de ${info.project.name}`;
+	await openAs(page, accountOf('rh', info), LIST);
+	await openRecord(page, name);
+	const section = page.getByRole('region', { name: 'Foto', exact: true });
+	const shown = () => section.getByRole('img').getAttribute('src');
+	const cutting = page.getByRole('dialog', { name: `Ajuste a foto de ${name}` });
+	const use = cutting.getByRole('button', { name: 'Usar esta foto' });
+	const reason = cutting.getByLabel(/^Motivo/);
+
+	// They sent none yet, so HR puts the first. Something that is not a picture is refused where it is chosen.
+	await expect(section).toContainText('A pessoa ainda não enviou.');
+	await section.getByRole('button', { name: 'Colocar uma foto' }).click();
+	const choosing = page.getByRole('dialog', { name: `Colocar uma foto de ${name}` });
+	await choosing.getByLabel('Escolher um arquivo').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('isto não é uma foto') });
+	await expect(choosing).toContainText('Não conseguimos abrir este arquivo.');
+	await choosing.getByLabel('Escolher um arquivo').setInputFiles(picture());
+	// Before confirming, HR reads that the person will read it. Without a reason it does not go.
+	await expect(cutting).toContainText('A pessoa lê o motivo no perfil, ao lado da foto nova');
+	await use.click();
+	await expect(cutting.getByRole('alert')).toHaveText('Escreva o motivo. A pessoa vai ler.');
+	await reason.fill('Você mandou esta por telefone.');
+	await use.click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expectPhoto(page, `Foto de ${name}`);
+	await expect(section).toContainText('Escolhida pelo RH em');
+	await expect(decision(page).getByText('Em análise')).toBeVisible(); // nothing else changed
+
+	// The photo that is there, cut again.
+	const first = await shown();
+	await section.getByRole('button', { name: 'Trocar a foto' }).click();
+	await page.getByRole('button', { name: 'Recortar a foto atual' }).click();
+	await cutting.getByRole('slider').press('ArrowRight');
+	await reason.fill('Ficou mais perto do rosto.');
+	await use.click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect.poll(shown).not.toBe(first);
+	await expectPhoto(page, `Foto de ${name}`);
+
+	// The person reads the last reason on both of their pages.
+	const theirs = await (await browser.newContext()).newPage();
+	await openAs(theirs, accountOf('fototroca', info), '/voluntarios');
+	await expect(theirs.getByText('O RH escolheu outra foto para o seu cadastro')).toBeVisible();
+	await expect(theirs.getByText('Ficou mais perto do rosto.')).toBeVisible();
+	await theirs.goto('/perfil');
+	await expect(cardOf(theirs, 'Foto')).toContainText('O RH escolheu esta foto para o seu cadastro. Motivo: Ficou mais perto do rosto.');
+	await expectPhoto(theirs, 'A sua foto');
+
+	// HR still has the page open, and the person sends another: HR's change is refused, and the page shows the new one.
+	await section.getByRole('button', { name: 'Trocar a foto' }).click();
+	await page.getByLabel('Escolher um arquivo').setInputFiles(picture(600, 800, [160, 60, 40]));
+	await reason.fill('Esta é melhor.');
+	const second = await shown();
+	await sendPhoto(theirs);
+	await expect(cardOf(theirs, 'Foto')).not.toContainText('O RH escolheu');
+	await use.click();
+	await expect(cutting.getByRole('alert')).toContainText('A foto mudou enquanto a página estava aberta. Nada foi feito.');
+	await cutting.getByRole('button', { name: 'Cancelar' }).click();
+	await expect.poll(shown).not.toBe(second);
+	await expect(section).toContainText('Enviada em');
+	await theirs.context().close();
 });

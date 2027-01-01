@@ -197,7 +197,7 @@ final class Registro
         $retrato = [];
         // As Pessoas::dados(): from the surviving record, or from another one when it is empty there.
         foreach ($this->banco->linhas(
-            "SELECT nome, apelido, telefone, empresa, empresa_cidade AS cidade, camiseta, usuario_forum, sae_associado, sem_convites_em AS sem_convites, CONCAT_WS('|', cpf_situacao, cpf_final) AS cpf_dito,
+            "SELECT nome, apelido, telefone, empresa, empresa_cidade AS cidade, outras_areas, camiseta, usuario_forum, sae_associado, sem_convites_em AS sem_convites, CONCAT_WS('|', cpf_situacao, cpf_final) AS cpf_dito,
                identidade_meio, identidade_conferida_em, identidade_conferida_por, identidade_indice
              FROM pessoa WHERE pessoa_id IN ($em) ORDER BY pessoa_id = {$registros[0]} DESC, pessoa_id"
         ) as $l) {

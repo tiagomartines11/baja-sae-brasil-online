@@ -20,7 +20,7 @@ final class CartaoTrabalho implements Cartao
 
     public function campos(): array
     {
-        return ['empresa' => ['empresa'], 'cidade' => ['cidade'], 'areas' => ['areas']];
+        return ['empresa' => ['empresa'], 'cidade' => ['cidade'], 'areas' => ['areas'], 'outras_areas' => ['outras_areas']];
     }
 
     public function ler(int $pessoaId, string $programaId): array
@@ -30,6 +30,8 @@ final class CartaoTrabalho implements Cartao
         return [
             'empresa' => $d['empresa'], 'cidade' => $d['empresa_cidade'],
             'areas' => $this->banco->coluna('SELECT DISTINCT nome FROM pessoa_area JOIN area_atuacao USING (area_id) WHERE pessoa_id IN (' . Banco::marcas($registros) . ') ORDER BY nome', $registros),
+            // Not in the list, and in their own words.
+            'outras_areas' => $d['outras_areas'],
         ];
     }
 
@@ -40,7 +42,7 @@ final class CartaoTrabalho implements Cartao
 
     public function vazio(array $dados): bool
     {
-        return $dados['empresa'] === null && $dados['cidade'] === null && $dados['areas'] === [];
+        return $dados['empresa'] === null && $dados['cidade'] === null && $dados['areas'] === [] && $dados['outras_areas'] === null;
     }
 
     public function problemas(int $pessoaId, string $programaId, array $dados): array
@@ -56,8 +58,11 @@ final class CartaoTrabalho implements Cartao
             'cidade' => static fn() => Entrada::linha($dados['cidade'] ?? null, 'cidade', Pessoas::CAMPOS['empresa_cidade']),
             // One they already had may have left the list since.
             'areas' => fn() => self::areas($dados['areas'] ?? [], [...$this->opcoes($programaId)['opcoes_areas'], ...$atual['areas']]),
+            'outras_areas' => static fn() => Entrada::linha($dados['outras_areas'] ?? null, 'outras_areas', Pessoas::CAMPOS['outras_areas']),
         ]);
-        $this->pessoas->definir($pessoaId, (array_key_exists('empresa', $dados) ? ['empresa' => $v['empresa']] : []) + (array_key_exists('cidade', $dados) ? ['empresa_cidade' => $v['cidade']] : []));
+        // Only what was sent.
+        $colunas = array_intersect_key(['empresa' => 'empresa', 'cidade' => 'empresa_cidade', 'outras_areas' => 'outras_areas'], $dados);
+        $this->pessoas->definir($pessoaId, array_combine($colunas, array_intersect_key($v, $colunas)));
         if (array_key_exists('areas', $dados)) {
             $registros = $this->pessoas->registros($pessoaId);
             $this->banco->executar('DELETE FROM pessoa_area WHERE pessoa_id IN (' . Banco::marcas($registros) . ')', $registros);

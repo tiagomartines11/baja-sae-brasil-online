@@ -27,6 +27,7 @@
 	const card = $derived(draft.card as CardOf<'photo'>);
 	const asked = $derived(card.fields.photo);
 	const removed = $derived(card.data.removed);
+	const changed = $derived(card.data.changed);
 	const box = new HeldHeight();
 	let chooser = $state<HTMLInputElement>();
 	/** The one being cut. */
@@ -76,7 +77,9 @@
 		<FieldFrame {draft} path="photo" label="Uma foto do seu rosto" why={asked.why} isOptional={!asked.is_required} isGroup>
 			{#snippet children({ describedBy, isWrong })}
 				{#if removed !== null}
-					<p class="removed"><strong>O RH retirou a foto que você tinha enviado.</strong> Motivo: {removed.reason}</p>
+					<p class="note removed"><strong>O RH retirou a foto que você tinha enviado.</strong> Motivo: {removed.reason}</p>
+				{:else if changed !== null}
+					<p class="note"><strong>O RH escolheu esta foto para o seu cadastro.</strong> Motivo: {changed.reason}<br />Se preferir outra, é só trocar.</p>
 				{/if}
 				<div class="photo">
 					<div class="frame">
@@ -112,13 +115,16 @@
 {/if}
 
 <style>
-	.removed {
+	.note {
 		margin-bottom: var(--space-3);
 		padding: var(--space-3) var(--space-4);
 		border-radius: var(--radius-control);
-		background: var(--warn-soft);
+		background: var(--info-soft);
 		overflow-wrap: anywhere;
 		white-space: pre-line;
+	}
+	.removed {
+		background: var(--warn-soft);
 	}
 	.photo {
 		display: flex;

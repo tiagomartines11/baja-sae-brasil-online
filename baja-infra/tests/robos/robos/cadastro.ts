@@ -165,7 +165,9 @@ export class Cadastro {
    * HR gave them a place without a sign-up. They come by the link, and send
    * the registration: nobody may accept the notice and the rules for them.
    */
-  async completar(): Promise<void> {
+  async completar(velho: string): Promise<void> {
+    const { status } = await this.#sessao.pedir('abrir um link que não vale mais', 'POST', 'volunteer/read-link', { secret: velho }, [200, 422])
+    this.#cena.diario.conferir('endereco_corrigido', this.#pessoa.conta, 'abrir o link mandado ao endereço antigo', status === 422, 'ainda funciona')
     await this.chegar()
     const tela = await this.#abrir()
     if (this.#cena.pede.foto) await mandarFoto(this.#cena, this.#pessoa, this.#sessao, tela.privacy.id)
@@ -222,7 +224,7 @@ export class Cadastro {
     if (faz.corrige) {
       const antes = (await this.visao()).me?.registration?.state
       const { cards, privacy } = await this.#perfil()
-      await this.#salvar(cards.find((c) => c.code === 'work')!, privacy.id, { company: 'Oficina Inventada', city: 'Cidade Inventada' })
+      await this.#salvar(cards.find((c) => c.code === 'work')!, privacy.id, { company: 'Oficina Inventada', city: 'Cidade Inventada', other_areas: 'Solda inventada, <b>robótica</b>' })
       const depois = (await this.visao()).me?.registration?.state
       diario.conferir('continua_aprovado', conta, 'mudar o perfil', antes === depois, `o cadastro foi de "${antes}" para "${depois}"`)
       await trocarFoto(this.#cena, this.#pessoa, this.#sessao, privacy.id)
@@ -255,6 +257,7 @@ export class Cadastro {
     const cpf = this.#pessoa.faz.usa_cpf_de === null ? this.#pessoa.cpf : cpfInventado(this.#cena.plano.semente, this.#pessoa.numero)
     this.#pessoa.cpf = cpf
     await this.#pedir(tela, { education: { items: this.#pessoa.formacoes }, ...(cpf === null ? {} : { identity: { cpf } }) }, [200])
+    this.#pessoa.rh.pede_cpf = false
     await this.#reler(false)
     diario.feito('cadastros corrigidos a pedido do RH')
   }

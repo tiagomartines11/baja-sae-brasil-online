@@ -37,6 +37,14 @@ test('finds two people to change places: on one day, on two different lines', ()
   assert.equal(dupla(quadro(linha(10, '2027-01-02', 1, 2), linha(12, '2027-01-03', 3))), null, 'two on the same line have nothing to change')
 })
 
+test('of all the pairs, takes one that people would notice, and any other when there is none', () => {
+  const tres = quadro(linha(10, '2027-01-02', 1), linha(11, '2027-01-02', 2), linha(12, '2027-01-02', 3))
+  assert.deepEqual(dupla(tres, new Set(), (d) => d.outro === 3), { dia: '2027-01-02', um: 1, outro: 3, linhas: [10, 12] })
+  assert.deepEqual(dupla(tres, new Set(), (d) => d.um === 2), { dia: '2027-01-02', um: 2, outro: 3, linhas: [11, 12] })
+  assert.deepEqual(dupla(tres, new Set(), () => false), dupla(tres))
+  assert.deepEqual(dupla(tres, new Set([1]), () => false), { dia: '2027-01-02', um: 2, outro: 3, linhas: [11, 12] }, 'never one of those who must stay')
+})
+
 test('finds somebody to move: better one who was told, or nobody would notice a change that shows too early', () => {
   const quem = (fora: number[], melhor: number[]): [number, number] | null => {
     const achou = alguemComLugar(normal, new Set(fora), new Set(melhor))

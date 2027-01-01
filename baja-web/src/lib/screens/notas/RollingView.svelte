@@ -23,13 +23,15 @@
 		model,
 		onlyCar,
 		solving,
+		onsolving,
 		address
 	}: {
 		model: ProvaModel;
 		/** Show every entry of this car, instead of the last ones of all. */
 		onlyCar: number | null;
-		/** The refused save the person came to solve. */
+		/** The refused save the person pressed "Abrir" for, until onsolving(): it opens once for each press. */
 		solving: string | null;
+		onsolving: () => void;
 		address: string;
 	} = $props();
 
@@ -178,6 +180,8 @@
 		const save = model.saves.find((one) => one.id === solving);
 		if (!save) return;
 		untrack(() => {
+			// Before anything else: this runs again whenever the waiting saves are read.
+			onsolving();
 			solve(save);
 			// Solved or left for later, the address must not open it again.
 			void goto(address, { replace: true, shallow: true });

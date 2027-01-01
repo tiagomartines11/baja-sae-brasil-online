@@ -276,11 +276,12 @@ export class Rh {
       const casos = await this.#listar([dona, errada], {})
       const [daDona, daErrada] = [dona, errada].map((p) => casos.find((c) => c.pessoa === p))
       if (daDona === undefined || daErrada === undefined) continue
-      const conferir = (caso: Caso, valeu: boolean, como: string): void => this.#cena.diario.conferir('cpf_da_dona', caso.pessoa.conta, 'RH: conferir um CPF que duas pessoas digitaram', valeu, como)
+      const conferir = (caso: Caso, valeu: boolean, como: string): boolean => this.#cena.diario.conferir('cpf_da_dona', caso.pessoa.conta, 'RH: conferir um CPF que duas pessoas digitaram', valeu, como)
       for (const caso of [daDona, daErrada]) conferir(caso, (await this.#abrir(s, caso))?.cpf_typed_by_others === true, 'a ficha não disse que mais alguém digitou este CPF')
 
       const { dados } = await s.pedir<{ others_asked_again: number }>('RH: conferir a identidade', 'POST', this.#url('registration/check-identity'), { id: daDona.linha.id, means: 'presencial', cpf: dona.cpf })
       conferir(daErrada, dados.others_asked_again === 1 && (await this.#abrir(s, daErrada))?.cpf === 'de_novo', 'continuou com o CPF da outra')
+      errada.rh.pede_cpf = true
       // Now it cannot be checked with the other one too.
       const { status } = await s.pedir('RH: conferir a identidade', 'POST', this.#url('registration/check-identity'), { id: daErrada.linha.id, means: 'presencial', cpf: dona.cpf }, [200, 409, 422])
       conferir(daErrada, status !== 200, 'o mesmo CPF foi conferido com duas pessoas')

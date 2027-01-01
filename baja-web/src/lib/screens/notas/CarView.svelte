@@ -24,14 +24,16 @@
 		model,
 		number,
 		solving,
+		onsolving,
 		address,
 		news,
 		onnews
 	}: {
 		model: ProvaModel;
 		number: number;
-		/** The refused save the person came to solve. */
+		/** The refused save the person pressed "Abrir" for, until onsolving(): it opens once for each press. */
 		solving: string | null;
+		onsolving: () => void;
 		address: string;
 		/** What happened to the car before this one. */
 		news: string;
@@ -123,7 +125,10 @@
 		if (solving === null) return;
 		const save = pending;
 		untrack(() => {
-			if (save?.id === solving && save.status === 'attention') takeUp(save);
+			const isThisOne = save?.id === solving && save.status === 'attention';
+			// Before anything else: this runs again whenever the waiting saves are read.
+			onsolving();
+			if (isThisOne) takeUp(save);
 			void goto(`${address}&carro=${number}`, { replace: true, shallow: true });
 		});
 	});

@@ -10,6 +10,7 @@ use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
 use Baja\Tests\Support\WritableTestDatabase;
 use Baja\Tests\Unit\Arquivo\FotoTeste;
+use Baja\Voluntario\AvisoFoto;
 use Baja\Voluntario\Cli\Comando;
 use Baja\Voluntario\Cli\RetencaoComando;
 use Baja\Voluntario\EstadoCandidatura;
@@ -29,6 +30,8 @@ use PHPUnit\Framework\Attributes\Group;
  * and the colour says whose photo came back. In foto(), null means "refused".
  *
  * THE EVENT goes from 18 to 21 March 2099.
+ *
+ * FotoTrocadaTest has what happens when HR changes a photo.
  */
 #[Group('voluntarios')]
 final class FotosTest extends InscricaoDbTestCase
@@ -223,7 +226,7 @@ final class FotosTest extends InscricaoDbTestCase
     public function testAtMostTwoAreOpenedAtOnce(): void
     {
         $ana = $this->novata('Ana Teste');
-        $com = fn(Vagas $vagas): Fotos => new Fotos($this->banco, $this->clock, $this->s->pessoas, $this->s->acesso, new Armazens(), $this->s->registro, $vagas);
+        $com = fn(Vagas $vagas): Fotos => new Fotos($this->banco, $this->clock, $this->s->pessoas, $this->s->acesso, new Armazens(), $this->s->registro, $vagas, new AvisoFoto($this->banco, $this->s->pessoas, $this->s->modelos, $this->s->fila));
         // The real one waits for 8 seconds. This one gives up at once.
         $comPressa = $com(new Vagas($this->banco, 'foto', 2, 0));
         $enviar = fn() => $comPressa->salvar($ana, FotoTeste::lisa(300, 300));

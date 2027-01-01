@@ -85,6 +85,7 @@ try {
             }
             // Next to real people nobody gets a permission that the test can do without.
             $naPilha || $plano['leitor'] === null || $sair('Quem pode ler respostas sigilosas é só para a pilha de teste.');
+            $naPilha || ($plano['regional'] ?? null) === null || $sair('O RH de um regional é só para a pilha de teste: as pessoas do regional são de verdade.');
             // On opening day there is nobody of HR, so nobody gives a role.
             $mostrar($preparo()->fazer($plano, $plano['rh'] === [] ? null : $autor(), in_array('--temporada', $argv, true)));
             break;

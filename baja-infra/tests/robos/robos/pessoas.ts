@@ -59,6 +59,8 @@ export interface Pessoa {
   /** Which of the two events they sign up for, in this order. */
   eventos: Evento[]
   historico: Historico
+  /** What is on record is of an event of the regional: its HR sees this person. Only on the test stack. */
+  na_regional: boolean
   dias: Dias
   /** texto: null is "não"; trocou: they had said "sim" before it. */
   equipe: { tipo: Vinculo; texto: string | null; trocou: boolean }
@@ -91,7 +93,7 @@ export interface Pessoa {
     sem_regras: boolean
   }
   /** equipe: null when HR has nothing to decide ("não"), or leaves it. tira_foto: HR removes the photo, and asks for another. */
-  rh: { decisao: Decisao; equipe: Resultado | null; os_dois_juntos: boolean; tira_foto: boolean; /** The activities HR kept them away from, by name: rh.ts writes them. */ longe_de: string[] }
+  rh: { decisao: Decisao; equipe: Resultado | null; os_dois_juntos: boolean; tira_foto: boolean; /** The activities HR kept them away from, by name: rh.ts writes them. */ longe_de: string[]; /** The CPF was another person's, HR checked it with them, and this one has not written their own yet. */ pede_cpf: boolean }
 }
 
 export interface Plano {
@@ -103,6 +105,8 @@ export interface Plano {
   leitor: string | null
   /** The caterer: only the list of how many people cannot eat what, and only of the robots' event. See cozinha.ts. */
   cozinha: string | null
+  /** HR of a regional. Only on the test stack: see regional.ts. */
+  regional: { conta: string; programa: string } | null
   /** Never signs up. In a whole season HR includes them in the last days: see inclusao.ts. */
   incluida: Pessoa | null
 }
@@ -111,11 +115,12 @@ const NOMES = ['Abel', "D'Ávila", 'Ana-Lia', 'Bia', 'Caio', 'Dora', 'Enzo', 'Fl
 const RH = ['robo-901', 'robo-902']
 const LEITOR = 'robo-903'
 const COZINHA = 'robo-904'
+const REGIONAL = { conta: 'robo-905', programa: 'BAJA_SU' }
 const INCLUIDA = 950
 
 /**
  * @param quantos from 20 (one of each kind) to 900
- * @param naPilha on the test stack: a few create their own forum account, and one more of HR may read sensitive answers. The rest of the plan is the same either way
+ * @param naPilha on the test stack: a few create their own forum account, one more of HR may read sensitive answers, and another is of a regional. The rest of the plan is the same either way
  */
 export function inventarPlano(semente: number, quantos: number, naPilha = false): Plano {
   if (!Number.isInteger(semente) || semente < 0 || !Number.isInteger(quantos) || quantos < 20 || quantos > 900) {
@@ -162,6 +167,7 @@ export function inventarPlano(semente: number, quantos: number, naPilha = false)
       ...estudos(n, formadas!.has(i), semFaculdade.has(i), !espera(chegada) && !semFormacao.has(i)),
       eventos: ['primeiro'],
       historico: (espera(chegada) ? dosNovos : dosAntigos).pop()!,
+      na_regional: false,
       dias: dias[i]!,
       equipe: { tipo, texto: VINCULOS[tipo].textos.length === 0 ? null : eu.um(VINCULOS[tipo].textos), trocou: false },
       faz: {
@@ -179,7 +185,7 @@ export function inventarPlano(semente: number, quantos: number, naPilha = false)
         usa_sugestao: eu.numero() < 0.4,
       },
       erra: { cpf: null, telefone: null, email: null, foto: null, formacao: null, sem_foto: false, sem_regras: false },
-      rh: { decisao: decisoes[i]!, equipe: decisoes[i] === 'deixar' || VINCULOS[tipo].decisoes.length === 0 ? null : eu.um(VINCULOS[tipo].decisoes), os_dois_juntos: false, tira_foto: false, longe_de: [] },
+      rh: { decisao: decisoes[i]!, equipe: decisoes[i] === 'deixar' || VINCULOS[tipo].decisoes.length === 0 ? null : eu.um(VINCULOS[tipo].decisoes), os_dois_juntos: false, tira_foto: false, longe_de: [], pede_cpf: false },
     }
   })
   digitarErrado(pessoas, new Sorte(semente, 'erros'))
@@ -196,8 +202,11 @@ export function inventarPlano(semente: number, quantos: number, naPilha = false)
     // Two newcomers, and one whose address is on file: connected only because the forum confirmed it.
     const quem = [...pessoas.filter((p) => p.chegada === 'nova').slice(0, 2), pessoas.find((p) => p.chegada === 'mesmo_email')!]
     for (const p of quem) p.cria_conta = true
+    // Every other one, so that there is always somebody the regional does not reach. First those with an answer for its HR to evaluate.
+    const deixaAvaliar = (p: Pessoa): number => Number(p.rh.equipe !== null && p.rh.equipe !== 'restrito' && !p.faz.vira_nao && !p.faz.desiste_no_meio)
+    pessoas.filter((p) => p.historico === 'registrado').sort((a, b) => deixaAvaliar(b) - deixaAvaliar(a)).forEach((p, i) => { p.na_regional = i % 2 === 0 })
   }
-  return { semente, pessoas, rh: RH, leitor: naPilha ? LEITOR : null, cozinha: COZINHA, incluida: quemNuncaVeio(semente) }
+  return { semente, pessoas, rh: RH, leitor: naPilha ? LEITOR : null, cozinha: COZINHA, regional: naPilha ? REGIONAL : null, incluida: quemNuncaVeio(semente) }
 }
 
 /** Does everything right, and quietly. HR types their other address, so that only the link can tell whose account it is. */
@@ -218,11 +227,12 @@ function quemNuncaVeio(semente: number): Pessoa {
     ...estudos(INCLUIDA, true, false, false),
     eventos: [],
     historico: 'nunca',
+    na_regional: false,
     dias: 'todos',
     equipe: { tipo: 'nao', texto: null, trocou: false },
     faz: { rascunho_e_volta: false, aperta_duas_vezes: false, corrige: false, duas_abas: false, desiste_no_meio: false, cancela: false, usa_cpf_de: null, sessao_cai: false, bisbilhota: false, vira_nao: false, tenta_o_outro_evento: false, usa_sugestao: false },
     erra: { cpf: null, telefone: null, email: null, foto: null, formacao: null, sem_foto: false, sem_regras: false },
-    rh: { decisao: 'deixar', equipe: null, os_dois_juntos: false, tira_foto: false, longe_de: [] },
+    rh: { decisao: 'deixar', equipe: null, os_dois_juntos: false, tira_foto: false, longe_de: [], pede_cpf: false },
   }
 }
 

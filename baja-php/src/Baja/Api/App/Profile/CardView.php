@@ -26,7 +26,7 @@ final class CardView
         'identity' => ['name' => 'nome', 'nickname' => 'apelido', 'cpf' => 'cpf', 'has_no_cpf' => 'sem_cpf'],
         'photo' => ['photo' => 'foto'],
         'education' => ['items' => 'formacoes'],
-        'work' => ['company' => 'empresa', 'city' => 'cidade', 'areas' => 'areas'],
+        'work' => ['company' => 'empresa', 'city' => 'cidade', 'areas' => 'areas', 'other_areas' => 'outras_areas'],
         'history' => ['facts' => 'fatos'],
         'teams' => ['has_tie' => 'tem_vinculo', 'text' => 'texto'],
         'preferences' => ['shirt' => 'camiseta', 'receives_invitations' => 'recebe_convites', 'kept_answers' => 'guardadas'],
@@ -75,7 +75,7 @@ final class CardView
                 // Not offered any more, and somebody still has it.
                 'old_levels' => self::levels($d['niveis_antigos']),
             ],
-            'work' => ['company' => $d['empresa'] ?? null, 'city' => $d['cidade'] ?? null, 'areas' => $d['areas'] ?? [], 'area_options' => $d['opcoes_areas']],
+            'work' => ['company' => $d['empresa'] ?? null, 'city' => $d['cidade'] ?? null, 'areas' => $d['areas'] ?? [], 'area_options' => $d['opcoes_areas'], 'other_areas' => $d['outras_areas'] ?? null],
             'history' => [
                 'facts' => array_map(static fn(array $f): array => [
                     'id' => $f['historico_id'], 'event' => $f['evento'], 'event_code' => $f['evento_codigo'], 'year' => $f['ano'],
@@ -102,10 +102,14 @@ final class CardView
      */
     public static function photo(array $d): array
     {
-        return [
-            'photo' => $d['codigo'], 'sent_at' => VolunteerArea::moment($d['enviada_em']),
-            'removed' => $d['removida'] === null ? null : ['at' => VolunteerArea::moment($d['removida']['em']), 'reason' => $d['removida']['motivo']],
-        ];
+        $note = static fn(?array $n): ?array => $n === null ? null : ['at' => VolunteerArea::moment($n['em']), 'reason' => $n['motivo']];
+        return ['photo' => $d['codigo'], 'sent_at' => VolunteerArea::moment($d['enviada_em']), 'removed' => $note($d['removida']), 'changed' => $note($d['trocada'])];
+    }
+
+    /** A file from the page, which comes as text (base64) inside the JSON. Null: that is not what it is. */
+    public static function picture(#[\SensitiveParameter] mixed $sent): ?string
+    {
+        return is_string($sent) ? base64_decode($sent, true) ?: null : null;
     }
 
     /** @param list<array<string, mixed>> $levels @return list<array{code: string, label: string}> */

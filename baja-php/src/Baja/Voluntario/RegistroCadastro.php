@@ -37,6 +37,18 @@ final class RegistroCadastro
         );
     }
 
+    /**
+     * Whose registration for this program was sent, or came with an import,
+     * and was not refused. Of two joined records, the one that counts says it.
+     *
+     * @return int[] of each record, also of the joined ones
+     */
+    public function pessoas(string $programaId): array
+    {
+        $ids = array_map(intval(...), $this->banco->coluna('SELECT DISTINCT pessoa_id FROM voluntario_cadastro WHERE programa_id = ?', [$this->programas->doCadastro($programaId)]));
+        return array_values(array_filter($ids, fn(int $id): bool => !in_array($this->vale($programaId, $id)['estado'], [EstadoCadastro::RASCUNHO->value, EstadoCadastro::RECUSADO->value], true)));
+    }
+
     public function criar(string $programaId, int $pessoaId, EstadoCadastro $estado, string $origem, ?string $motivo = null, ?int $autorId = null): int
     {
         $id = $this->banco->inserir('voluntario_cadastro', [

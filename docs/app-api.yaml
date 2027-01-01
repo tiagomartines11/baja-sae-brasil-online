@@ -2924,6 +2924,39 @@ paths:
                 properties:
                   photo: { $ref: '#/components/schemas/Photo' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/change-photo:
+    post:
+      summary: 'Puts another photo in the place of the one there is, if any. Nothing else of the person changes. They get an e-mail that says there is news'
+      operationId: changePhoto
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, photo, picture, reason]
+              properties:
+                id: { type: integer, description: The registration }
+                photo: { type: [string, 'null'], description: 'The code of the one on the screen, null for none. Refused (out_of_date) when it is another one by now' }
+                picture: { type: string, description: 'The new one, in base64. The same rules as when the person sends it' }
+                reason: { type: string, minLength: 1, maxLength: 500, description: The person reads this }
+      responses:
+        '200':
+          description: 'As it is now'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [photo]
+                properties:
+                  photo: { $ref: '#/components/schemas/Photo' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration/check-identity:
     post:
       summary: 'Writes down that a document was compared with the record'
@@ -7122,9 +7155,10 @@ components:
             - { type: 'null' }
             - type: object
               additionalProperties: false
-              required: [first_name, registration, photo_removed, cpf_asked_again, education, signups]
+              required: [first_name, registration, photo_removed, photo_changed, cpf_asked_again, education, signups]
               properties:
-                photo_removed: { type: [string, 'null'], description: 'Why HR removed their photo, until they send another' }
+                photo_removed: { type: [string, 'null'], description: 'Why HR removed their photo, until there is another' }
+                photo_changed: { type: [string, 'null'], description: 'Why HR chose the photo they have, until they send another' }
                 cpf_asked_again: { type: boolean, description: 'They have to write their CPF again, in the profile. Why is not said' }
                 first_name: { type: string }
                 education:
@@ -7439,12 +7473,22 @@ components:
     Photo:
       type: object
       additionalProperties: false
-      required: [photo, sent_at, removed]
+      required: [photo, sent_at, removed, changed]
       properties:
         photo: { type: [string, 'null'], description: 'The code to ask for it with, in /api/app/photo. Null: there is none' }
         sent_at: { type: [string, 'null'] }
         removed:
           description: 'HR removed it, and they have not sent another'
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [at, reason]
+              properties:
+                at: { type: string }
+                reason: { type: string, description: The person reads this }
+        changed:
+          description: 'HR chose this photo, and they have not sent another'
           oneOf:
             - { type: 'null' }
             - type: object
@@ -7556,12 +7600,13 @@ components:
         data:
           type: object
           additionalProperties: false
-          required: [company, city, areas, area_options]
+          required: [company, city, areas, area_options, other_areas]
           properties:
             company: { type: [string, 'null'] }
             city: { type: [string, 'null'] }
             areas: { type: array, items: { type: string } }
             area_options: { type: array, items: { type: string } }
+            other_areas: { type: [string, 'null'], description: 'Areas that are not in the list, in their own words' }
     HistoryCard:
       type: object
       additionalProperties: false
@@ -7720,7 +7765,7 @@ components:
         What changed in the card; a field that is not here stays as it is.
         contact: phone. identity: name, nickname, and cpf or has_no_cpf
         (true). education: items, always the whole list. work: company, city,
-        areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations.
+        areas, other_areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations.
         history is saved a fact at a time, in its own addresses.
       additionalProperties: false
       properties:
@@ -7733,6 +7778,7 @@ components:
         company: { type: [string, 'null'] }
         city: { type: [string, 'null'] }
         areas: { type: array, items: { type: string } }
+        other_areas: { type: [string, 'null'] }
         text: { type: [string, 'null'] }
         shirt: { type: [string, 'null'] }
         receives_invitations: { type: boolean }
@@ -10053,7 +10099,7 @@ components:
           type: object
           description: 'What is on file, in words. The CPF is masked'
           additionalProperties: false
-          required: [nickname, cpf, emails, phone, forum_username, company, education, teams, history, signups, registrations, created]
+          required: [nickname, cpf, emails, phone, forum_username, company, other_areas, education, teams, history, signups, registrations, created]
           properties:
             nickname: { type: array, items: { type: string } }
             cpf: { type: array, items: { type: string } }
@@ -10061,6 +10107,7 @@ components:
             phone: { type: array, items: { type: string } }
             forum_username: { type: array, items: { type: string } }
             company: { type: array, items: { type: string } }
+            other_areas: { type: array, items: { type: string } }
             education: { type: array, items: { type: string } }
             teams: { type: array, items: { type: string } }
             history: { type: array, items: { type: string } }
@@ -10122,7 +10169,7 @@ components:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
-      required: [committees, missing, wrong, motivation, photo, name_change, cpf_masked, cpf_typed_by_others, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
+      required: [committees, missing, wrong, motivation, photo, name_change, cpf_masked, cpf_typed_by_others, phone, company, company_city, sae_member, emails, education, teams, areas, other_areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
       properties:
         photo:
           description: 'Null: the program asks for none'
@@ -10185,6 +10232,7 @@ components:
               from: { type: [string, 'null'] }
               to: { type: [string, 'null'] }
         areas: { type: array, items: { type: string } }
+        other_areas: { type: [string, 'null'], description: 'Areas that are not in the list, as the person wrote them' }
         history:
           type: array
           items:

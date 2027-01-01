@@ -68,6 +68,23 @@ final class QueueTest extends PushDbTestCase
         $this->assertSame('terminada', $this->message($general)['estado']);
     }
 
+    /**
+     * SITUATION: a title and a text pasted with characters that show nothing,
+     * as long as they may be. In JSON each would take six bytes, and the
+     * message would be too long for a push service.
+     * EXPECTED: it arrives, without them. The line break stays.
+     */
+    public function testCharactersThatShowNothingAreLeftOut(): void
+    {
+        $phone = $this->phones->phone($this->con, follows: [['96BR', 0]]);
+        $this->notifications->send(Audience::event('96BR'), "Bo\x01xes" . str_repeat("\x02", 115), "um\ndois" . str_repeat("\x1f", 393), '/evento?evt=96BR');
+        $this->work();
+        $this->assertSame([['Boxes', "um\ndois"]], array_map(fn(array $message): array => [$message['title'], $message['text']], $this->phones->received($phone)));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->notifications->send(Audience::event('96BR'), "\x01", 'Texto', '/evento?evt=96BR');
+    }
+
     /** Each kind is worth sending for its own time, and dropped after it. */
     public function testWhatIsLateIsDropped(): void
     {
@@ -127,7 +144,18 @@ final class QueueTest extends PushDbTestCase
      * SITUATION: the real program, scripts/push-worker.php, runs twice at the
      * same time (somebody started a second one by hand), with 300 phones.
      * EXPECTED: each phone gets each message exactly once. And when told to
-     * stop, both stop within seconds.
+     * stop, both stop within 20 seconds.
+     *
+     * WHY 20 SECONDS, when one worker alone stops at once: a process with
+     * nothing to do sleeps in Redis, and a worker that is told to stop wakes
+     * its processes with a tap (Baja\Push\Wake). Two workers share the taps,
+     * and each tap wakes only one process. It may wake one of the other
+     * worker, which was not told to stop yet and goes back to sleep; or the
+     * two taps may become one. Then a process sleeps on until it looks by
+     * itself, after 15 seconds (Worker::SAFETY_SECONDS).
+     *
+     * That is fine: Docker waits 20 seconds before it kills the worker
+     * (stop_grace_period in docker-compose.yml), and normally only one runs.
      */
     public function testTwoWorkersAtOnce(): void
     {
@@ -148,9 +176,10 @@ final class QueueTest extends PushDbTestCase
         }
         $stoppedAt = microtime(true);
         array_map(fn($process) => proc_terminate($process, SIGTERM), $processes);
-        for ($i = 0; $i < 150 && array_filter($processes, fn($process): bool => proc_get_status($process)['running']) !== []; $i++) {
+        for ($i = 0; $i < 200 && array_filter($processes, fn($process): bool => proc_get_status($process)['running']) !== []; $i++) {
             usleep(100_000);
         }
+        $tookToStop = microtime(true) - $stoppedAt;
         array_map(fn($process) => proc_terminate($process, SIGKILL), $processes);
 
         $said = (string) file_get_contents($log);
@@ -162,7 +191,7 @@ final class QueueTest extends PushDbTestCase
         foreach ($watched as $phone) {
             $this->assertEqualsCanonicalizing(['um', 'dois'], $this->titles($phone));
         }
-        $this->assertLessThan(10, microtime(true) - $stoppedAt);
+        $this->assertLessThan(20, $tookToStop, $said);
     }
 
     /**

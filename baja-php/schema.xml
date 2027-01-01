@@ -1944,6 +1944,7 @@
         <parameter name="Collate" value="ascii_bin"/>
       </vendor>
     </column>
+    <column name="outras_areas" phpName="OutrasAreas" type="VARCHAR" size="200" description="areas of expertise that are not in area_atuacao, as the person wrote them, separated by commas"/>
     <foreign-key foreignTable="user" name="pessoa_user_id" phpName="UserIdRef" refPhpName="PessoaUserId" onDelete="SETNULL">
       <reference local="user_id" foreign="user_id"/>
     </foreign-key>
@@ -4567,13 +4568,14 @@
       <parameter name="Collate" value="utf8mb4_unicode_ci"/>
     </vendor>
   </table>
-  <table name="pessoa_foto_remocao" idMethod="native" phpName="PessoaFotoRemocao" description="Each photo that HR removed, and why.">
+  <table name="pessoa_foto_remocao" idMethod="native" phpName="PessoaFotoRemocao" description="Each photo that HR removed, or changed for another, and why.">
     <column name="remocao_id" phpName="RemocaoId" type="INTEGER" primaryKey="true" autoIncrement="true" required="true"/>
     <column name="pessoa_id" phpName="PessoaId" type="INTEGER" required="true"/>
     <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" required="true" description="written for the person, who reads it"/>
+    <column name="codigo_novo" phpName="CodigoNovo" type="CHAR" size="32" description="the photo HR put in its place (pessoa_foto.codigo). Empty: HR only removed it"/>
     <column name="autor_id" phpName="AutorId" type="INTEGER" description="who did it, empty when that login is deleted"/>
     <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
-    <column name="trocada_em" phpName="TrocadaEm" type="TIMESTAMP" sqlType="DATETIME" description="when the person sent another photo. Empty: they are still asked for one"/>
+    <column name="trocada_em" phpName="TrocadaEm" type="TIMESTAMP" sqlType="DATETIME" description="when another photo came, from the person or from HR. Until then they read the reason"/>
     <foreign-key foreignTable="pessoa" name="pessoa_foto_remocao_pessoa_id" phpName="PessoaIdRef" refPhpName="PessoaFotoRemocaoPessoaId" onDelete="CASCADE">
       <reference local="pessoa_id" foreign="pessoa_id"/>
     </foreign-key>

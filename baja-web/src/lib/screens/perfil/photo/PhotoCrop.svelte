@@ -11,11 +11,17 @@
 
 	let {
 		picture,
+		title = 'Ajuste a sua foto',
+		errorLines,
 		save,
 		onclose,
 		children
 	}: {
 		picture: ImageBitmap;
+		/** HR cuts the photo of somebody else. */
+		title?: string;
+		/** As in ConfirmDialog. */
+		errorLines?: number;
 		/** Throws when it was not saved. */
 		save: (photo: string) => Promise<void>;
 		onclose: () => void;
@@ -67,7 +73,7 @@
 	}
 </script>
 
-<ConfirmDialog title="Ajuste a sua foto" confirmLabel="Usar esta foto" {confirm} {onclose}>
+<ConfirmDialog {title} {errorLines} confirmLabel="Usar esta foto" {confirm} {onclose}>
 	<p id="photo-help">Arraste para centralizar o rosto.</p>
 	<!-- An "application": a screen reader leaves the arrow keys to it. No simple
 	     element can be dragged both ways, so the warnings do not apply. -->

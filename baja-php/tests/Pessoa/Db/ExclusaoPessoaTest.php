@@ -67,6 +67,7 @@ final class ExclusaoPessoaTest extends VoluntarioDbTestCase
         $this->assertSame($codigos, $this->s->exclusao->excluir($codigos[1], 'LGPD-TESTE-1', null));
 
         $this->assertSame([], $this->rastros($ana, $repetida));
+        $this->assertSame(1, $this->quantas('pessoa', "outras_areas = 'Solda inventada'"), 'What Ana wrote is gone; Bia wrote the same.');
         $this->assertSame($deBia, $this->rastros($bia));
         $this->assertSame([2, false], [$arquivos(), $this->s->fotos->ler($bia)['codigo'] === null], 'Only the photo of Bia is left, as files too.');
         $this->assertSame(0, $this->quantas('pessoa_duplicata', "pessoa_a_id = $ana"));

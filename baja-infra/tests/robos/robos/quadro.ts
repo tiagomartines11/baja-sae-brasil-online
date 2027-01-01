@@ -74,15 +74,32 @@ export function emDoisLugares(q: Quadro): number[] {
 
 export const lugarDe = (q: Quadro, pessoa: number, dia: string): Lugar | undefined => q.lines.find((l) => l.day === dia && l.placed.some((p) => p.person === pessoa))
 
-/** Two people with something to do on the same day, in different places, and none of `fora`. The first day comes last: durante() needs people who did not change places on it. */
-export function dupla(q: Quadro, fora: ReadonlySet<number> = new Set()): { dia: string; um: number; outro: number; linhas: [number, number] } | null {
+export interface Dupla {
+  dia: string
+  um: number
+  outro: number
+  linhas: [number, number]
+}
+
+/**
+ * Two people with something to do on the same day, in different places, and none of `fora`. The first day comes
+ * last: durante() needs people who did not change places on it.
+ *
+ * @param melhor two like these, if there are any
+ */
+export function dupla(q: Quadro, fora: ReadonlySet<number> = new Set(), melhor: (d: Dupla) => boolean = () => true): Dupla | null {
+  let primeira: Dupla | null = null
   for (const dia of [...q.days.slice(1), ...q.days.slice(0, 1)]) {
     const doDia = q.lines.filter((l) => l.day === dia).flatMap((l) => l.placed.map((p) => ({ linha: l.id, pessoa: p.person }))).filter((p) => !fora.has(p.pessoa))
-    const [um] = doDia
-    const outro = doDia.find((p) => p.linha !== um?.linha)
-    if (um !== undefined && outro !== undefined) return { dia, um: um.pessoa, outro: outro.pessoa, linhas: [um.linha, outro.linha] }
+    for (const [i, um] of doDia.entries()) {
+      for (const outro of doDia.slice(i + 1).filter((p) => p.linha !== um.linha)) {
+        const achada: Dupla = { dia, um: um.pessoa, outro: outro.pessoa, linhas: [um.linha, outro.linha] }
+        if (melhor(achada)) return achada
+        primeira ??= achada
+      }
+    }
   }
-  return null
+  return primeira
 }
 
 /** Somebody with something to do, and where: one of `melhor` if there is any, and none of `fora`. The first day comes last, as in dupla(). */

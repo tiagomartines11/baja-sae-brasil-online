@@ -59,13 +59,15 @@ final class ComandosTest extends ComBanco
     }
 
     /** On staging, real people's answers are in the same tables. */
-    public function testWhoMayReadSensitiveAnswersIsOnlyForTheTestStack(): void
+    public function testWhoMayReadSensitiveAnswersAndTheRegionalAreOnlyForTheTestStack(): void
     {
         $this->forumDe('bajasaebrasil.com.br', 'mailpit');
         $antes = $this->fotografia();
-        [$saiu, $disse] = $this->rodar('preparar', self::STAGING, json_encode(['leitor' => 'robo-903'] + self::plano(), JSON_THROW_ON_ERROR));
-        self::assertSame(1, $saiu, $disse);
-        self::assertStringContainsString('só para a pilha de teste', $disse);
+        foreach ([['leitor' => 'robo-903'], ['regional' => ['conta' => 'robo-905', 'programa' => 'BAJA_SU']]] as $aMais) {
+            [$saiu, $disse] = $this->rodar('preparar', self::STAGING, json_encode($aMais + self::plano(), JSON_THROW_ON_ERROR));
+            self::assertSame(1, $saiu, $disse);
+            self::assertStringContainsString('só para a pilha de teste', $disse);
+        }
         self::assertSame($antes, $this->fotografia());
     }
 

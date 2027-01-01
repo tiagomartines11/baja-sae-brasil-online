@@ -5,6 +5,7 @@ namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Voluntario\Formulario\RespostasInvalidas;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -93,6 +94,34 @@ final class PerfilTest extends InscricaoDbTestCase
         $this->salvarCartao($this->ana, 'trabalho', ['empresa' => 'Oficina Exemplo', 'cidade' => 'Santos', 'areas' => ['Eletrônica']]);
         $salvo = $this->salvarCartao($this->ana, 'trabalho', ['cidade' => null]);
         $this->assertSame(['Oficina Exemplo', null, ['Eletrônica']], [$salvo['dados']['empresa'], $salvo['dados']['cidade'], $salvo['dados']['areas']], 'Only what was sent changes, and an empty one is cleared.');
+    }
+
+    /**
+     * Ana's area is not in the list. She writes it, and nothing else on the
+     * card: it is not an empty card any more. The text is hers, HTML and all,
+     * on one line, and never in João's list. It has 200 letters at most.
+     */
+    public function testAreasThatAreNotInTheList(): void
+    {
+        $this->pedirParaSer($this->ana);
+        $this->assertNull($this->pagina($this->ana)['trabalho']['dados']['outras_areas']);
+        $this->assertFalse($this->pagina($this->ana)['trabalho']['campos']['outras_areas']['obrigatorio']);
+
+        $salvo = $this->salvarCartao($this->ana, 'trabalho', ['outras_areas' => "  <b>Solda</b>,\n robótica "]);
+        $this->assertSame(['<b>Solda</b>, robótica', false], [$salvo['dados']['outras_areas'], $salvo['vazio']]);
+        $this->assertSame([], $salvo['dados']['areas']);
+        $this->assertSame(0, $this->quantas('area_atuacao', "nome LIKE '%Solda%'"));
+
+        $this->assertSame('<b>Solda</b>, robótica', $this->salvarCartao($this->ana, 'trabalho', ['cidade' => 'Santos'])['dados']['outras_areas'], 'Not sent: it stays.');
+        $this->assertSame(str_repeat('é', 200), $this->salvarCartao($this->ana, 'trabalho', ['outras_areas' => str_repeat('é', 200)])['dados']['outras_areas']);
+        try {
+            $this->salvarCartao($this->ana, 'trabalho', ['outras_areas' => str_repeat('é', 201)]);
+            $this->fail('201 letters were accepted.');
+        } catch (RespostasInvalidas $e) {
+            $this->assertSame(['outras_areas' => 'Use até 200 letras.'], $e->erros);
+        }
+        $salvo = $this->salvarCartao($this->ana, 'trabalho', ['outras_areas' => ' ', 'cidade' => '']);
+        $this->assertSame([null, true], [$salvo['dados']['outras_areas'], $salvo['vazio']]);
     }
 
     /** She has the page open on the phone and on the computer. The second one to save must not erase, without anybody seeing, what the first one wrote. */

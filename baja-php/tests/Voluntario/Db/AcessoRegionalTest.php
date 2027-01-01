@@ -8,6 +8,7 @@ use Baja\Pessoa\AcessoPessoa;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\Scope\ScopeNode;
+use Baja\Tests\Unit\Arquivo\FotoTeste;
 use Baja\Tests\Voluntario\Db\Support\Regional;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -111,6 +112,8 @@ final class AcessoRegionalTest extends InscricaoDbTestCase
         $this->assertSame(self::cpf('123123123'), preg_replace('/\D/', '', (string) $this->s->cpf->ler($dela, $leitor, 'Teste')));
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->cpf->ler($deFora, $leitor, 'Teste'));
         $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->fotos->remover($deFora, 'Teste', $this->rhDoRegional));
+        $this->recusa(Recusado::SEM_PERMISSAO, fn() => $this->s->fotos->trocar($deFora, FotoTeste::lisa(300, 300), 'Teste', null, $this->rhDoRegional, 'ZZSUB'));
+        $this->assertSame(0, $this->quantas('pessoa_foto'));
         $this->assertSame(1, $this->quantas('pessoa_acesso_restrito', "tipo = 'cpf'"), 'only what was read is written down as read');
     }
 

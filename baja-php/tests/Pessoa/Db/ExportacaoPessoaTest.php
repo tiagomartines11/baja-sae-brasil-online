@@ -69,6 +69,7 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $secoes = array_keys((new \ReflectionClassConstant(ExportacaoPessoa::class, 'SECOES'))->getValue());
         $this->assertSame([], array_diff([...$secoes, 'CPF', 'Situação', 'Formulário 1: F, Campanha', 'Formulário 2: F, Campanha', 'Guardado para o próximo evento, a seu pedido'], array_keys($copia)), 'Parts that came out empty.');
         $this->assertSame('Ana Teste', $copia['Cadastro'][0]['Nome']);
+        $this->assertSame('Solda inventada', $copia['Cadastro'][0]['Outras áreas']);
         $this->assertSame([['CPF' => self::cpf('123123123')]], $copia['CPF']);
         $this->assertSame('p123123123@exemplo.invalid', $copia['E-mails'][0]['E-mail']);
         $this->assertSame(['Situação' => 'Em observação', 'Motivo' => 'Motivo inventado'], array_intersect_key($copia['Situação'][0], ['Situação' => 0, 'Motivo' => 0]));
@@ -79,7 +80,11 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         // Her photo is inside the page itself, so she can open it anywhere.
         $this->assertSame([300, 300], array_slice(getimagesizefromstring(base64_decode(explode(',', $copia['Foto'][0]['Foto'])[1])), 0, 2));
         $this->assertStringContainsString('<img src="data:image/jpeg;base64,', ExportacaoPessoa::pagina($copia, ''));
-        $this->assertSame('A foto era de um carro', $copia['Fotos que o RH retirou'][0]['Motivo']);
+        // HR took one photo away, and later chose the one she has now. She sent another in the place of the first.
+        $this->assertSame([
+            ['Quando' => '01/02/2099 10:00', 'O quê' => 'Retirou', 'Motivo' => 'A foto era de um carro', 'Substituída por outra em' => '01/03/2099 10:00'],
+            ['Quando' => '01/03/2099 10:00', 'O quê' => 'Trocou por outra', 'Motivo' => 'O rosto estava longe'],
+        ], $copia['Fotos que o RH retirou ou trocou']);
         // The wrong fact and its correction, both: nothing is hidden from her.
         $this->assertSame(['2099', '2098'], array_column($copia['Histórico de atividades'], 'Ano'));
         $this->assertSame(['De' => '10/03/2099 00:00', 'Até' => '11/03/2099 00:00'], array_intersect_key($copia['Disponibilidade'][0], ['De' => 0, 'Até' => 0]));
@@ -305,13 +310,15 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         }
     }
 
-    /** A name with HTML in it is shown as it was typed: the page runs nothing. */
+    /** A name with HTML in it is shown as it was typed, and so are the areas she wrote: the page runs nothing. */
     public function testThePageRunsNothing(): void
     {
         $ana = $this->pessoa('Ana <script>alert(1)</script>');
+        $this->s->pessoas->definir($ana, ['outras_areas' => '<script>alert(2)</script>Solda']);
         $pagina = ExportacaoPessoa::pagina($this->s->exportacao->montar($ana, $this->admin, 'LGPD-1'), '01/03/2099 10:00');
         $this->assertStringNotContainsString('<script', $pagina);
         $this->assertStringContainsString('Ana &lt;script&gt;', $pagina);
+        $this->assertStringContainsString('&lt;/script&gt;Solda', $pagina);
     }
 
     // ------------------------------------------------------------------

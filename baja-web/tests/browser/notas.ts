@@ -55,16 +55,61 @@ export async function onServer(page: Page, prova: string, car: number) {
 	return { ...sheet.cars.find((one: { number: number }) => one.number === car), form: sheet.form };
 }
 
-/** Another judge saves the car, straight at the server. `context` is logged in as them. */
-export async function saveAs(context: BrowserContext, prova: string, car: number, action: string, values: Record<string, unknown>) {
+/** Another judge saves the car, or one `entry` of it, straight at the server. `context` is logged in as them. */
+export async function saveAs(context: BrowserContext, prova: string, car: number, action: string, values: Record<string, unknown>, entry: string | null = null) {
 	const session = await (await context.request.get('/api/app/session')).json();
 	const page = context.pages()[0];
 	const { version, form } = await onServer(page, prova, car);
 	const answer = await context.request.post(`/api/app/scores?evt=${EVENT}&p=${prova}`, {
 		headers: { 'X-CSRF-Token': session.csrf_token, Origin: 'http://app.baja.local' },
-		data: { id: crypto.randomUUID(), action, car, form, version: action === 'add' ? null : version, values }
+		data: { id: crypto.randomUUID(), action, car, form, version: action === 'add' ? null : version, entry, values }
 	});
 	expect((await answer.json()).result).toBe('saved');
+}
+
+/**
+ * The phone locks and unlocks, or the judge looks at another app and comes
+ * back. The page then reads again what waits on the device, and asks the server.
+ */
+export async function hideAndShow(page: Page) {
+	const answer = page.waitForResponse('**/api/app/scores?*');
+	await page.evaluate(() => {
+		for (const isHidden of [true, false]) {
+			Object.defineProperty(document, 'hidden', { configurable: true, get: () => isHidden });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+	});
+	await answer;
+	await page.waitForTimeout(500); // whatever that changes on the page has happened
+}
+
+/** The server refuses every save of this car, until told otherwise. */
+export async function refuseSaves(page: Page, car: number) {
+	let isRefusing = true;
+	await page.route('**/api/app/scores?*', (route) =>
+		route.request().method() === 'POST' && route.request().postDataJSON().car === car && isRefusing
+			? route.fulfill({ status: 400, json: { error: 'Recusada para o teste.', code: 'invalid_fields' } })
+			: route.fallback()
+	);
+	return () => (isRefusing = false);
+}
+
+/** The saves of this car reach the server only after the returned function is called. */
+export async function holdSaves(page: Page, car: number) {
+	let release = () => {};
+	const isReleased = new Promise<void>((done) => (release = done));
+	await page.route('**/api/app/scores?*', async (route) => {
+		if (route.request().method() === 'POST' && route.request().postDataJSON().car === car) await isReleased;
+		await route.fallback();
+	});
+	return () => release();
+}
+
+/** "Abrir" of the refused score, in the list behind the status bar. */
+export async function openRefused(page: Page) {
+	await statusBar(page).getByRole('button').click();
+	await page.getByRole('dialog').getByRole('link', { name: 'Abrir' }).click();
+	await expect(page.getByRole('dialog', { name: 'Notas neste aparelho' })).toHaveCount(0);
 }
 
 /** Fills in the normal prova NOR. A test names only what matters to it. */

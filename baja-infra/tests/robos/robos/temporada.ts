@@ -10,6 +10,7 @@ import { Alocacao, recadoPara, type Fora } from './alocacao.ts'
 import { NOTA_INTERNA, emFila, type Cena } from './cena.ts'
 import { aVista, type Vista } from './comparar.ts'
 import { Cozinha } from './cozinha.ts'
+import { enderecosErrados } from './endereco.ts'
 import { Inclusao } from './inclusao.ts'
 import { aParte, lemOResultado, nadaMudou, type Estados, type Onde } from './leitura.ts'
 import { robosCitados } from './nome.ts'
@@ -83,7 +84,7 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
       return lidas
     },
     atividades: (p, fazer) => voluntario(p).emAtividades(codigo, fazer),
-    completar: (p) => voluntario(p).completar(),
+    completar: (p, velho) => voluntario(p).completar(velho),
     desistir: (quem) => cada(quem, (p) => voluntario(p).desistirDe(codigo)),
   }
   const alocacao = new Alocacao(rodada, fora)
@@ -109,7 +110,10 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
   contar('Todos lendo os próprios e-mails...')
   await cada(pessoas, (p) => lerEmails(cena, p, alocacao.comRecado.has(p.conta)))
   const { incluida } = cena.plano
-  if (incluida !== null) await lerEmails(cena, { ...incluida, email: incluida.email_no_cadastro! }, true)
+  if (incluida === null) return
+  // What HR wrote to them went out with the inclusion, when the address on file was still the wrong one.
+  await lerEmails(cena, { ...incluida, email: enderecosErrados(incluida)[0] }, true)
+  await lerEmails(cena, { ...incluida, email: incluida.email_no_cadastro! }, false)
 }
 
 /** The whole mailbox of one robot: nothing of HR's or of somebody else's, and what HR wrote to them. */

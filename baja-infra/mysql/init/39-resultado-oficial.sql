@@ -1,7 +1,7 @@
 -- The official results of ended events (BAJAAPP-160), for the dev database.
 -- schema.xml explains the tables. They start empty.
 --
--- Runs once, on the first boot of the mysql container, after 36. The same SQL
+-- Runs once, on the first boot of the mysql container, after 38. The same SQL
 -- as PropelMigration_1799800000, which it records as applied so that
 -- `propel migration:migrate` does not run it again.
 

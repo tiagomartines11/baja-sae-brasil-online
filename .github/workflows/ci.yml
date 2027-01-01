@@ -325,7 +325,9 @@ jobs:
       #   33  schools and permanent teams, empty (BAJAAPP-13)
       #   34  the forum account of each user (BAJAAPP-161)
       #   35  test events (BAJAAPP-160)
-      #   37  the official results, empty (BAJAAPP-160)
+      #   37  areas of expertise in the person's own words (BAJAAPP-173)
+      #   38  a photo that HR changed (BAJAAPP-175)
+      #   39  the official results, empty (BAJAAPP-160)
       # 03 and 04 are the forum databases, which SKIP_AUTH pages never read.
       - name: Load the dev seed
         working-directory: baja-infra/mysql/init
@@ -375,7 +377,9 @@ jobs:
           mysql -uroot -proot < 34-user-conta-forum.sql
           mysql -uroot -proot < 35-evento-teste.sql
           mysql -uroot -proot < 36-notificacoes-falhas.sql
-          mysql -uroot -proot < 37-resultado-oficial.sql
+          mysql -uroot -proot < 37-pessoa-outras-areas.sql
+          mysql -uroot -proot < 38-foto-trocada.sql
+          mysql -uroot -proot < 39-resultado-oficial.sql
           mysql -uroot -proot -e "CREATE USER 'snapshot'@'%' IDENTIFIED BY 'snapshot'; GRANT SELECT ON baja_resultados.* TO 'snapshot'@'%';"
 
       # The tool writes nothing, and takes an event of any competition

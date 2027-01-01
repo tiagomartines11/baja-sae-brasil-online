@@ -110,7 +110,7 @@ final class WhoMayTest extends HrApiTestCase
         $manager = $this->with('volunteer_manager');
         $this->assertSame(['Ana Teste'], array_column($this->listed($manager), 'name'));
         $this->assertSame(200, $this->record($manager, $ana)->status);
-        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/correct-email', '/relations/clear', '/registration/evaluate-relation', '/registration/remove-photo'] as $path) {
+        foreach (['/registration/ask', '/registration/approve', '/registration/refuse', '/registration/reopen', '/registrations/approve', '/registration/check-name', '/registration/correct-email', '/relations/clear', '/registration/evaluate-relation', '/registration/remove-photo', '/registration/change-photo'] as $path) {
             $this->assertRefused(403, 'forbidden', $this->manage($manager, ltrim($path, '/'), $this->requests($ana, 0, 0)[$path]));
         }
         // They prepare the selection. How many must approve it, and publishing its rules, is HR's.

@@ -113,8 +113,9 @@ export class Voluntario {
     return this.#entrarE(() => this.#cadastro.dizerSouEu())
   }
 
-  completar(): Promise<void> {
-    return this.#entrarE(() => this.#cadastro.completar())
+  /** @param velho the secret of a link that must no longer work */
+  completar(velho: string): Promise<void> {
+    return this.#entrarE(() => this.#cadastro.completar(velho))
   }
 
   mandarOutraFoto(velha: string): Promise<void> {

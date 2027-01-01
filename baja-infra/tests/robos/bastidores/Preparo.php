@@ -93,7 +93,7 @@ final class Preparo
             $cena = $this->criarEventos($autor?->getUserId());
             foreach ($plano['pessoas'] as $p) {
                 if ($p['chegada'] !== 'nova') {
-                    $this->jaNoCadastro($p, $this->s->campanhas->id(Robo::EVENTO));
+                    $this->jaNoCadastro($p, $this->s->campanhas->id(Robo::EVENTO), $plano['regional']['programa'] ?? null);
                 }
             }
             foreach ($plano['rh'] as $i => $conta) {
@@ -102,6 +102,9 @@ final class Preparo
             }
             if ($plano['leitor'] !== null) {
                 $this->darPapeis($plano['leitor'], [self::PAPEL, self::PAPEL_DO_LEITOR], ScopeNode::programa(Robo::PROGRAMA), $autor);
+            }
+            if ($temporada && ($plano['regional'] ?? null) !== null) {
+                $this->darPapeis($plano['regional']['conta'], [self::PAPEL], ScopeNode::programa($plano['regional']['programa']), $autor);
             }
             if ($temporada && ($plano['cozinha'] ?? null) !== null) {
                 $this->darPapeis($plano['cozinha'], [self::PAPEL_DA_COZINHA], ScopeNode::evento(Robo::COMPETICAO), $autor);
@@ -113,7 +116,7 @@ final class Preparo
     /** Better to know it now than after half an hour of robots signing up. */
     private function conferirTemporada(): void
     {
-        $falta = array_map(static fn(string $codigo): string => "o texto do e-mail \"$codigo\"", array_filter([...Modelos::DEPOIS_DA_INSCRICAO, Modelos::INCLUSAO], function (string $codigo): bool {
+        $falta = array_map(static fn(string $codigo): string => "o texto do e-mail \"$codigo\"", array_filter([...Modelos::DEPOIS_DA_INSCRICAO, Modelos::INCLUSAO, Modelos::EMAIL_CORRIGIDO], function (string $codigo): bool {
             try {
                 $this->s->modelos->id(Robo::PROGRAMA, $codigo);
                 return false;
@@ -165,7 +168,7 @@ final class Preparo
                 throw new RuntimeException('O plano tem uma conta que não é de robô.');
             }
         }
-        foreach (array_filter([...$plano['rh'], $plano['leitor'], $plano['cozinha'] ?? null]) as $conta) {
+        foreach (array_filter([...$plano['rh'], $plano['leitor'], $plano['cozinha'] ?? null, $plano['regional']['conta'] ?? null]) as $conta) {
             Robo::ehNome($conta) || throw new RuntimeException('O plano tem alguém do RH que não é robô.');
         }
     }
@@ -279,8 +282,10 @@ final class Preparo
     /**
      * Somebody from an old spreadsheet: approved years ago, never opened the
      * site. Their address on file may not be the one of their forum account.
+     *
+     * @param string|null $regional whose event some of them were at
      */
-    private function jaNoCadastro(array $p, int $campanhaId): void
+    private function jaNoCadastro(array $p, int $campanhaId, ?string $regional): void
     {
         $pessoa = $this->s->pessoas->criar(['nome' => $p['nome'], 'telefone' => $p['telefone_no_cadastro'] ?? $p['telefone']], 'manual');
         $this->s->pessoas->adicionarEmail($pessoa, $p['email_no_cadastro'] ?? $p['email']);
@@ -291,11 +296,19 @@ final class Preparo
         }
         if ($p['historico'] === 'registrado') {
             $atividade = $this->s->cadastros->catalogoEmOrdem(Robo::PROGRAMA)[0]['atividade_catalogo_id'] ?? throw new RuntimeException('Não há nenhuma atividade no catálogo. O RH precisa carregar um antes.');
-            $this->s->historico->registrar($pessoa, ['atividade_catalogo_id' => (int) $atividade, 'certeza' => Historico::ALOCADO, 'evento_texto' => 'Evento Inventado', 'ano' => 2018], null);
+            $this->s->historico->registrar($pessoa, ['atividade_catalogo_id' => (int) $atividade, 'certeza' => Historico::ALOCADO] + (($p['na_regional'] ?? false) ? $this->eventoDe($regional) : ['evento_texto' => 'Evento Inventado', 'ano' => 2018]), null);
         }
         if ($p['chegada'] === 'convidada') {
             // Not scripts/voluntarios-convidar.php: that one invites everybody on file, real people too.
             $this->s->fila->colocar("convite:$campanhaId:$pessoa", Modelos::CONVITE, Robo::PROGRAMA, $pessoa, ['campanha_id' => $campanhaId]);
         }
+    }
+
+    /** Any competition of a regional, for the history: that is what ties a person to its HR. @return array{evento_id: string, ano: int} */
+    private function eventoDe(?string $regional): array
+    {
+        $evento = $this->s->banco->linha('SELECT evento_id, ano FROM evento WHERE programa_id = ? ORDER BY evento_id LIMIT 1', [$regional])
+            ?? throw new RuntimeException('Não há nenhuma competição do regional para pôr no histórico.');
+        return ['evento_id' => $evento['evento_id'], 'ano' => (int) $evento['ano']];
     }
 }

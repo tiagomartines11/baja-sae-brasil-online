@@ -78,7 +78,7 @@ final class TemporadaTest extends ComBanco
         $this->s->publicacao->publicar($this->rodada, $this->rh);
     }
 
-    /** Everybody is told; then one of them goes to an extra place, and is told again; another gives up; and HR includes somebody who never signed up. */
+    /** Everybody is told; then one of them goes to an extra place, and is told again; another gives up; and HR includes somebody who never signed up, and corrects their address. */
     private function alocar(): void
     {
         $this->avisarTodos();
@@ -88,6 +88,7 @@ final class TemporadaTest extends ComBanco
         $this->s->inscricoes->desistir((int) $sai['candidatura_id'], (int) $sai['pessoa_id']);
         $nova = ['nome' => 'Robô Sete', 'telefone' => '11 90000-0950', 'email' => 'robo-950@robos.invalid', 'sem_cpf' => true];
         $this->s->inclusoes->incluir($this->rodada, $nova, Lugar::atividade($this->atividades[2], $this->dia), new Mudanca($this->rh, 'NOTA-INTERNA-DO-RH: teste', mesmoAssim: true, avisar: true), ['tem_vinculo' => false]);
+        $this->s->correcaoEmail->corrigir((int) $this->banco->valor("SELECT pessoa_id FROM pessoa_email WHERE email = 'robo-950@robos.invalid'"), 'robo-950-antigo@robos.invalid', 'NOTA-INTERNA-DO-RH: teste', $this->rh, Robo::PROGRAMA);
     }
 
     private function avisarTodos(): void
@@ -110,7 +111,7 @@ final class TemporadaTest extends ComBanco
     {
         self::assertSame([], $this->quebradas());
         $semNada = array_keys(array_filter(array_column((new Regras($this->banco, $this->armazens))->conferir(), 'vezes', 'frase'), static fn(int $vezes): bool => $vezes === 0));
-        self::assertSame([], array_values(preg_grep('/aviso|lugar a mais|incluiu sem inscrição|dois lugares|linha tem|limite|aprovações pedidas/', $semNada)));
+        self::assertSame([], array_values(preg_grep('/aviso|lugar a mais|RH corrigiu|incluiu sem inscrição|dois lugares|linha tem|limite|aprovações pedidas/', $semNada)));
     }
 
     public function testCleaningTakesAwayEverythingASeasonLeaves(): void
@@ -152,6 +153,7 @@ final class TemporadaTest extends ComBanco
             'worked there until an hour at which they were already somewhere else' => ["INSERT INTO voluntario_alocacao (candidatura_id, demanda_id, origem, autor_id, criado_em, encerrada_em, trabalhou_de, trabalhou_ate) SELECT {c}, demanda_id, 'rh', {rh}, NOW(), NOW(), CONCAT(dia, ' 08:00:00'), CONCAT(dia, ' 12:00:00') FROM voluntario_demanda WHERE demanda_id = {l}; INSERT INTO voluntario_alocacao (candidatura_id, demanda_id, origem, autor_id, criado_em, encerrada_em, trabalhou_de, trabalhou_ate) SELECT {c}, demanda_id, 'rh', {rh}, NOW(), NOW(), CONCAT(dia, ' 10:00:00'), CONCAT(dia, ' 11:00:00') FROM voluntario_demanda WHERE demanda_id = {l}", 'dois lugares ao mesmo tempo'],
             'an extra place without a reason' => ['UPDATE voluntario_alocacao SET motivo = NULL WHERE alocacao_id = {a}', 'lugar a mais'],
             'included, and nobody knows why' => ["UPDATE voluntario_inclusao SET motivo = ' '", 'incluiu sem inscrição tem o motivo'],
+            'an address was corrected, and the old one was not told' => ["DELETE FROM voluntario_email WHERE chave LIKE 'email_corrigido:%'", 'Cada e-mail que o RH corrigiu'],
             'told, and no e-mail' => ["DELETE FROM voluntario_email WHERE chave = CONCAT('alocacao:', $aviso)", 'teve um e-mail'],
             'told again what they had already read' => ["UPDATE voluntario_alocacao_envio SET encerrado_em = NULL WHERE candidatura_id = {c}; UPDATE voluntario_alocacao_envio SET impressao = REPEAT('0', 64) WHERE candidatura_id = {c}", 'sem nada de novo'],
             "HR's reason in what they were told" => ["UPDATE voluntario_alocacao_envio SET mensagem = 'NOTA-INTERNA-DO-RH: x' WHERE envio_id = $aviso", 'escreveu para si'],

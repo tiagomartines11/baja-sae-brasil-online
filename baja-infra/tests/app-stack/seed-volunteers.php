@@ -447,6 +447,7 @@ foreach (['celular', 'computador'] as $device) {
     $register($newcomer($u('lote3'), "Luz Lotada de $device"));
     $known = $waiting('ficha', 'Fabi Fichada', ['teams' => 'Fui da Equipe Inventada até 2019.']);
     $told[$device]['record'] = $registration($known);
+    $s->pessoas->definir($known, ['outras_areas' => '<b>Solda</b>, robótica']);
     $s->historico->registrar($known, ['atividade_catalogo_id' => $s->cadastros->idDoCodigo('atividade_catalogo', PROGRAM, 'projeto'), 'certeza' => 'confirmado', 'evento_texto' => 'Nacional de Antes', 'ano' => 2020], null);
     $s->ficha->mudarSituacao($known, PROGRAM, 'observacao', $day('-30 days'), 'Motivo que poucos podem ler', null);
     // Two people with one CPF. HR checks it with Cora, and Caio is asked for his: the one kept in "novo".
@@ -614,6 +615,7 @@ foreach (['celular', 'computador'] as $device) {
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');
+    $waiting('fototroca', 'Trícia Trocada');
     $waiting('ultimodia', 'Eva Escalada');
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
     $signUp($known, $eats = ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);

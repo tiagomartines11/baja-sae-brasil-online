@@ -20,9 +20,13 @@ use Baja\Voluntario\Email\Modelos;
  *
  * WHO is invited: whoever has history in the campaign's program, or signed up
  * to an earlier campaign of it. Programs above and below count: BAJA_SU
- * invites who worked in BAJA. Not invited: who asked to stop, has no address,
- * is suspended today, or already sent the form of this one. Somebody who is
- * in it only because a report round was imported is invited.
+ * invites who worked in BAJA. And whoever has a registration as a volunteer
+ * of the program, sent and not refused: a spreadsheet brings people who never
+ * worked and did not sign up, because that year they could not come.
+ *
+ * Not invited: who asked to stop, has no address, is suspended today, or
+ * already sent the form of this one. Somebody who is in it only because a
+ * report round was imported is invited.
  *
  * A campaign may be only for people with a finished degree, or without (Publico).
  * Somebody whose education we don't know is not invited unless HR asks for
@@ -43,6 +47,7 @@ final class Convites
         private Fila $fila,
         private Publicos $publicos,
         private Registro $registro,
+        private RegistroCadastro $registroCadastro,
     ) {
     }
 
@@ -121,7 +126,7 @@ final class Convites
              UNION SELECT i.pessoa_id FROM voluntario_inscricao i JOIN voluntario_campanha c USING (campanha_id) WHERE i.estado = 'enviada' AND c.campanha_id <> ? AND c.programa_id IN ($em)",
             [...$programas, $campanhaId, ...$programas]
         );
-        $finais = array_unique(array_map(fn($id) => $this->pessoas->sobrevivente((int) $id), $ids));
+        $finais = array_unique(array_map(fn($id) => $this->pessoas->sobrevivente((int) $id), [...$ids, ...$this->registroCadastro->pessoas($programaId)]));
         sort($finais);
         return $finais;
     }

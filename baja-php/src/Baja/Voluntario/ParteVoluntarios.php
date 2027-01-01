@@ -26,6 +26,7 @@ final class ParteVoluntarios implements ParteDaPlataforma
         'trabalho.empresa' => [false, self::SO_PARA_VER],
         'trabalho.cidade' => [false, self::SO_PARA_VER],
         'trabalho.areas' => [false, self::SO_PARA_VER],
+        'trabalho.outras_areas' => [false, 'É opcional. Separe por vírgulas. Quem cuida dos voluntários vê no seu cadastro.'],
         'historico.fatos' => [false, 'A sua experiência conta na hora de escolher as atividades.'],
         'equipes.texto' => [true, 'Para ninguém avaliar uma equipe com que tem vínculo.'],
         'preferencias.camiseta' => [false, 'Para a camiseta do evento. Você confirma antes.'],

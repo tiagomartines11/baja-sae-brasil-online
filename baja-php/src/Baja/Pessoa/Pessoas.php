@@ -22,7 +22,7 @@ final class Pessoas
     /** The columns a form or an import may fill in, with their longest value. */
     public const CAMPOS = [
         'nome' => 200, 'apelido' => 60, 'telefone' => 30, 'empresa' => 120, 'empresa_cidade' => 100,
-        'usuario_forum' => 100, 'sae_associado' => null, 'camiseta' => 8,
+        'usuario_forum' => 100, 'sae_associado' => null, 'camiseta' => 8, 'outras_areas' => 200,
     ];
 
     /** Start of a query: "dono" says who each record belongs to (raiz: the surviving record). For lists, where registros() would be one query per person. */

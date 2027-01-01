@@ -10,7 +10,8 @@ use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * The photo of a volunteer: sending it, who sees it, and HR removing one.
+ * The photo of a volunteer: sending it, who sees it, and HR removing or
+ * changing one.
  *
  * WHY IT MATTERS
  *
@@ -156,5 +157,60 @@ final class PhotoTest extends HrApiTestCase
         $this->assertSame([null, null], [$new['removed'], $this->get($ana)->body['me']['photo_removed']]);
         $this->assertRefused(409, 'out_of_date', $remove($old));
         $this->assertSame('green', $this->colour($hr, $new['photo']));
+    }
+
+    /**
+     * HR puts a green photo in the place of Ana's red one, and says why. She
+     * reads it on both of her pages, beside the new photo, until she sends
+     * another. Her registration does not change. A colleague who still has the
+     * red one on the screen changes nothing.
+     */
+    public function testHrChangesOne(): void
+    {
+        $this->askForPhoto('obrigatoria');
+        $ana = $this->newcomer('Ana Teste');
+        $old = $this->send($ana, self::RED)->body['card']['data']['photo'];
+        $this->assertSame(200, $this->askToVolunteer($ana)->status);
+        [$hr, $id] = [$this->hr(), $this->registrationOf($ana)];
+        $change = fn(?string $seen, ?string $picture = null, string $reason = 'Estava muito escura.'): Answer => $this->manage($hr, 'registration/change-photo', [
+            'id' => $id, 'photo' => $seen, 'picture' => $picture ?? base64_encode(FotoTeste::lisa(300, 300, 'png', self::GREEN)), 'reason' => $reason,
+        ]);
+
+        // No reason; and four that are not a picture, or are too small.
+        $this->assertSame(['reason'], array_keys($change($old, reason: ' ')->body['fields']));
+        foreach (['', 'not base64!', base64_encode('not a picture'), base64_encode(FotoTeste::lisa(255, 255))] as $wrong) {
+            $answer = $change($old, $wrong);
+            $this->assertRefused(422, 'invalid_fields', $answer);
+            $this->assertSame(['picture'], array_keys($answer->body['fields']));
+        }
+        $this->assertSame('red', $this->colour($ana, $old), 'nothing was changed by these');
+
+        $after = $change($old);
+        $this->assertSame(200, $after->status, (string) json_encode($after->body));
+        $new = $after->body['photo'];
+        $this->assertSame(['Estava muito escura.', null, 'green', null], [$new['changed']['reason'], $new['removed'], $this->colour($ana, $new['photo']), $this->colour($ana, $old)]);
+        $this->assertSame('em_analise', $this->state($id));
+        $me = $this->get($ana)->body['me'];
+        $this->assertSame(['Estava muito escura.', null], [$me['photo_changed'], $me['photo_removed']]);
+        $this->assertSame('Estava muito escura.', $this->card($ana, 'photo')['data']['changed']['reason']);
+
+        $this->assertRefused(409, 'out_of_date', $change($old));
+        $this->assertSame($new, $this->record($hr, $id)->body['photo'], 'and the page loads the one of now');
+
+        $this->assertNull($this->send($ana, self::RED)->body['card']['data']['changed']);
+        $this->assertNull($this->get($ana)->body['me']['photo_changed']);
+    }
+
+    /** Bia never sent a photo: HR puts one. Where the program does not ask for photos, HR puts none either. */
+    public function testHrGivesAPhotoToSomebodyWithoutOne(): void
+    {
+        $this->askForPhoto('opcional');
+        [$hr, $id] = [$this->hr(), $this->waiting('Bia Teste')];
+        $change = fn(): Answer => $this->manage($hr, 'registration/change-photo', ['id' => $id, 'photo' => null, 'picture' => base64_encode(FotoTeste::lisa(300, 300, 'png', self::GREEN)), 'reason' => 'Mandou por WhatsApp.']);
+        $this->assertSame('green', $this->colour($hr, $change()->body['photo']['photo']));
+        $this->assertRefused(409, 'out_of_date', $change());
+
+        $this->askForPhoto(null);
+        $this->assertRefused(404, 'not_found', $change());
     }
 }

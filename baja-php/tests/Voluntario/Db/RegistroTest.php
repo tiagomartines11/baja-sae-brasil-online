@@ -281,6 +281,22 @@ final class RegistroTest extends InscricaoDbTestCase
         $this->assertSame([['telefone' => 'mudou'], null, null], [$linhas[0]['campos'], $linhas[0]['antes'], $linhas[0]['depois']]);
     }
 
+    /** The areas in her own words are kept like the company: that they came, changed and went, and never which. */
+    public function testTheAreasInHerOwnWords(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $this->pedirParaSer($ana);
+        $this->salvarCartao($ana, 'trabalho', ['empresa' => null, 'outras_areas' => null]);
+        $this->lidas();
+        foreach (['Solda', 'Solda, pintura', null] as $areas) {
+            $this->salvarCartao($ana, 'trabalho', ['empresa' => $areas === null ? null : "Oficina $areas", 'outras_areas' => $areas]);
+        }
+        $linhas = $this->novas();
+        $this->assertSame(array_map(static fn(string $o) => ['empresa' => $o, 'outras_areas' => $o], ['entrou', 'mudou', 'saiu']), array_column($linhas, 'campos'));
+        $this->assertSame([null, null, null], array_column($linhas, 'depois'));
+        $this->assertSame([null, null, null], array_column($linhas, 'antes'));
+    }
+
     /**
      * Ana does everything a person can: asks to volunteer with a CPF, signs
      * up, sends a photo, answers about food. HR checks who she is. Nothing
@@ -305,6 +321,28 @@ final class RegistroTest extends InscricaoDbTestCase
         }
         foreach ($this->banco->coluna('SELECT cpf_indice FROM pessoa_documento UNION SELECT codigo FROM pessoa_foto UNION SELECT token_hash FROM pessoa_link') as $codigo) {
             $this->assertStringNotContainsString($codigo, $tudo);
+        }
+    }
+
+    /**
+     * HR changes the photo Ana sent. The record says that her photo changed,
+     * and that it was Rosa. It never has the picture, the code that is its
+     * address, nor the reason: that one is beside the photo, for Ana to read.
+     */
+    public function testHrChangesAPhoto(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $this->carregar(['programa' => 'ZZEXEMPLO', 'cadastro' => ['privacidade' => 'privacidade', 'foto' => 'opcional']]);
+        $antes = $this->s->fotos->salvar($ana, FotoTeste::lisa(300, 300))['codigo'];
+        $rh = $this->usuarioCom('rh-da-foto', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+        $this->lidas();
+        $this->s->fotos->trocar($ana, FotoTeste::lisa(300, 300), 'Estava escura', $antes, $rh, 'ZZEXEMPLO');
+
+        $linhas = $this->novas();
+        $this->assertSame([['foto' => 'mudou']], array_column($linhas, 'campos'));
+        $this->assertSame([$ana, 'usuario', $rh->getUserId(), null, null], [(int) $linhas[0]['pessoa_id'], $linhas[0]['quem'], (int) $linhas[0]['autor_id'], $linhas[0]['antes'], $linhas[0]['depois']]);
+        foreach ([$antes, $this->s->fotos->ler($ana)['codigo'], 'escura'] as $nunca) {
+            $this->assertStringNotContainsString($nunca, (string) json_encode($linhas));
         }
     }
 

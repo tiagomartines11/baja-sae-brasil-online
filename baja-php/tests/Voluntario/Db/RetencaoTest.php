@@ -128,6 +128,7 @@ final class RetencaoTest extends InscricaoDbTestCase
         $this->salvarCartao($gabi, 'formacao', self::cartoes()['formacao']);
         $this->s->retencao->definir('pessoa', 1000, null);
         $codigo = $this->banco->valor("SELECT codigo FROM pessoa WHERE nome = 'Ana Teste'");
+        $this->banco->executar("UPDATE pessoa SET outras_areas = 'Solda' WHERE nome = 'Ana Teste'");
 
         $this->assertSame([], $this->aplicar('2101-12-15 10:00:00'));
         $this->assertSame(['pessoa' => 1], $this->aplicar('2101-12-17 10:00:00', gravar: false));
@@ -135,6 +136,7 @@ final class RetencaoTest extends InscricaoDbTestCase
         $this->assertSame(['pessoa' => 1], $this->aplicar('2101-12-17 10:00:00'));
 
         $this->assertSame(['Bia Teste', 'Caio Teste', 'Duda Teste', 'Duda Testes', 'Eva Teste', 'Gabi Teste'], $this->banco->coluna('SELECT nome FROM pessoa ORDER BY nome'));
+        $this->assertSame(0, $this->quantas('pessoa', 'outras_areas IS NOT NULL'));
         $this->assertSame(0, $this->quantas('voluntario_candidatura'));
         $this->assertSame([['pedido' => 'retencao-2101-12-17', 'pessoa_codigo' => $codigo]], $this->s->exclusao->pendentes(), 'the operator still has to put it in the erasure log');
         $this->assertSame([], $this->aplicar('2101-12-18 10:00:00'));

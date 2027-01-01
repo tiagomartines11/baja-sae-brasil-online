@@ -26,9 +26,10 @@ export function aVista(p: Pessoa, pagina: Awaited<ReturnType<Cadastro['oQueVe']>
   // Joined with an old record, a person has that one's history; and who stopped
   // in the middle still has things to correct. Compared only with others like them.
   const parou = p.faz.desiste_no_meio && [p.telefone_no_cadastro !== null, p.formacoes_no_cadastro]
+  // Whoever is asked for their CPF again reads that on their page, and is meant to.
   // Why somebody is not eligible is different for each reason, and is meant to be read. Until the result is out there is none: see leitura.ts.
   const partes = inscricoes.map((i) => [i.event.code, i.state, i.parts.map(({ code, state, explanation, confirm, to_do, activities }) => [code, state, explanation, confirm, to_do, activities])])
-  const grupo = JSON.stringify([p.chegada === 'repetida', parou, cadastro?.state, cadastro?.sent_at, partes])
+  const grupo = JSON.stringify([p.chegada === 'repetida', parou, p.rh.pede_cpf, cadastro?.state, cadastro?.sent_at, partes])
   return { conta: p.conta, resultado: p.rh.equipe ?? 'sem decisão', grupo, pagina, inscricoes }
 }
 

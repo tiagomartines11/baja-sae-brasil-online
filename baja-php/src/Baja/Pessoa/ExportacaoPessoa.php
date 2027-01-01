@@ -48,7 +48,7 @@ final class ExportacaoPessoa
      */
     private const SECOES = [
         // A CPF that is on another record reads as given, nothing more: the other person is not their business.
-        'Cadastro' => 'SELECT p.nome AS "Nome", p.apelido AS "Apelido", p.telefone AS "Telefone", p.empresa AS "Empresa", p.empresa_cidade AS "Cidade da empresa", p.usuario_forum AS "Usuário do fórum informado",
+        'Cadastro' => 'SELECT p.nome AS "Nome", p.apelido AS "Apelido", p.telefone AS "Telefone", p.empresa AS "Empresa", p.empresa_cidade AS "Cidade da empresa", p.outras_areas AS "Outras áreas", p.usuario_forum AS "Usuário do fórum informado",
             p.forum_user_id AS "Número da conta do fórum ligada", u.username AS "Login na área de juízes", p.sae_associado AS "?Associação à SAE BRASIL", p.identidade_meio AS "#Identidade conferida por", p.identidade_conferida_em AS "Identidade conferida em",
             p.origem AS "#Origem do cadastro", p.criado_em AS "Criado em", p.atualizado_em AS "Atualizado em", p.sem_convites_em AS "Pediu para não receber convites em", p.camiseta AS "Tamanho da camiseta",
             IF(p.cpf_situacao = "em_conflito", "informado", p.cpf_situacao) AS "#O que você disse do CPF", p.codigo AS "Código"
@@ -59,7 +59,7 @@ final class ExportacaoPessoa
         'Mudanças do seu nome' => 'SELECT nome_antes AS "Antes", nome_depois AS "Depois", criado_em AS "Quando", decidido_em AS "Conferida pelo RH em" FROM pessoa_nome_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
         'Conta do fórum: ligações' => 'SELECT criado_em AS "Quando", acao AS "#O quê", meio AS "#Como", forum_user_id AS "Número da conta", motivo AS "!Motivo" FROM pessoa_conta_mudanca WHERE pessoa_id IN ({em}) ORDER BY mudanca_id',
         'Foto' => 'SELECT enviada_em AS "Enviada em" FROM pessoa_foto WHERE pessoa_id IN ({em}) ORDER BY enviada_em DESC, foto_id DESC LIMIT 1',
-        'Fotos que o RH retirou' => 'SELECT criado_em AS "Quando", motivo AS "Motivo", trocada_em AS "Você enviou outra em" FROM pessoa_foto_remocao WHERE pessoa_id IN ({em}) ORDER BY remocao_id',
+        'Fotos que o RH retirou ou trocou' => 'SELECT criado_em AS "Quando", IF(codigo_novo IS NULL, "Retirou", "Trocou por outra") AS "O quê", motivo AS "Motivo", trocada_em AS "Substituída por outra em" FROM pessoa_foto_remocao WHERE pessoa_id IN ({em}) ORDER BY remocao_id',
         'Formação' => 'SELECT nivel AS "#Nível", curso AS "Curso", escola AS "Escola", ano_conclusao AS "Ano de conclusão", concluida AS "?Concluída", confirmada_em AS "Você confirmou em" FROM pessoa_formacao WHERE pessoa_id IN ({em}) ORDER BY formacao_id',
         'Áreas de atuação' => 'SELECT a.nome AS "Área" FROM pessoa_area p JOIN area_atuacao a USING (area_id) WHERE p.pessoa_id IN ({em}) ORDER BY a.nome',
         'Vínculos com equipes' => 'SELECT t.nome AS "Tipo", v.equipe AS "Equipe", v.escola AS "Escola", g.nome AS "Programa", v.inicio AS "Início", v.fim AS "Fim", v.origem AS "#Origem", v.criado_em AS "Guardado em"
@@ -144,7 +144,8 @@ final class ExportacaoPessoa
         'Textos que você viu ou aceitou' => 'SELECT t.titulo AS "Texto", t.versao AS "Versão", t.endereco AS "Endereço", a.tipo AS "#O quê", a.criado_em AS "Quando", a.retirado_em AS "Retirado em" FROM voluntario_aceite a JOIN voluntario_texto t USING (texto_id) WHERE a.pessoa_id IN ({em}) ORDER BY a.aceite_id',
         'E-mails que mandamos' => 'SELECT m.assunto AS "Modelo", c.nome AS "Evento", COALESCE(d.email, q.email) AS "Para", e.estado AS "#Situação", e.erro AS "#Problema", e.tentativas AS "Tentativas", e.enviado_em AS "Enviado em", e.criado_em AS "Criado em", IF(e.estado = \'pendente\', e.enviar_apos, NULL) AS "Sai depois de"
             FROM voluntario_email e JOIN voluntario_email_modelo m USING (modelo_id) LEFT JOIN voluntario_campanha c ON c.campanha_id = e.campanha_id LEFT JOIN pessoa_email d ON d.email_id = e.email_id LEFT JOIN pessoa_email_pendente q ON q.pendente_id = e.pendente_id WHERE e.pessoa_id IN ({em}) ORDER BY e.email_fila_id',
-        'Links de acesso' => 'SELECT l.finalidade AS "#Para quê", c.nome AS "Evento", d.email AS "Mandado para", l.criado_em AS "Criado em", l.expira_em AS "Vale até", l.usado_em AS "Usado em", l.usado_por_conta AS "Usado pela conta do fórum número", l.cancelado_em AS "Cancelado em"
+        'Links de acesso' => 'SELECT l.finalidade AS "#Para quê", c.nome AS "Evento", d.email AS "Mandado para", l.criado_em AS "Criado em",
+            IF(l.finalidade = "convite" AND c.estado = "aberta", GREATEST(l.expira_em, COALESCE(c.fecha_em, l.expira_em)), l.expira_em) AS "Vale até", l.usado_em AS "Usado em", l.usado_por_conta AS "Usado pela conta do fórum número", l.cancelado_em AS "Cancelado em"
             FROM pessoa_link l JOIN pessoa_email d USING (email_id) LEFT JOIN voluntario_campanha c ON c.campanha_id = l.campanha_id WHERE l.pessoa_id IN ({em}) ORDER BY l.link_id',
         // Mostly which fields changed: what they had before was never kept (Baja\Registro\Registro).
         'Mudanças no seu cadastro' => 'SELECT r.criado_em AS "Quando", r.acao AS "#O quê", r.quem AS "#Por",
@@ -178,7 +179,7 @@ final class ExportacaoPessoa
     /** The fields of a change (Registro::pessoa(), Assunto::campos()), in words. */
     private const CAMPOS = [
         'nome' => 'Nome', 'apelido' => 'Apelido', 'telefone' => 'Telefone', 'empresa' => 'Empresa', 'cidade' => 'Cidade da empresa', 'camiseta' => 'Tamanho da camiseta', 'usuario_forum' => 'Usuário do fórum',
-        'sae_associado' => 'Associação à SAE BRASIL', 'sem_convites' => 'Não receber convites', 'identidade' => 'Conferência da identidade', 'cpf' => 'CPF', 'emails' => 'E-mails', 'formacao' => 'Formação', 'areas' => 'Áreas de atuação',
+        'sae_associado' => 'Associação à SAE BRASIL', 'sem_convites' => 'Não receber convites', 'identidade' => 'Conferência da identidade', 'cpf' => 'CPF', 'emails' => 'E-mails', 'formacao' => 'Formação', 'areas' => 'Áreas de atuação', 'outras_areas' => 'Outras áreas',
         'vinculos' => 'Vínculos com equipes', 'participacoes' => 'Participações que você informou', 'foto' => 'Foto', 'guardadas' => 'Resposta guardada para o próximo evento', 'inscricoes' => 'Inscrições', 'itens' => 'Respostas enviadas depois da inscrição', 'dias' => 'Dias em que você pode ajudar', 'preferencias' => 'Atividades preferidas', 'pedido' => 'Pedido para ser voluntário',
         'motivacao' => 'Por que quer participar', 'nunca_participou' => 'Nunca participou', 'cargo_sugerido' => 'Cargo que a planilha sugeriu',
         'estado' => 'Situação', 'prazo' => 'Prazo', 'endereco' => 'Documento', 'recebido_em' => 'Recebido em', 'motivo' => 'Motivo', 'marca' => 'Presença',
