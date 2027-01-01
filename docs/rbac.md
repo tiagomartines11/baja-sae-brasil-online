@@ -150,6 +150,10 @@ the code and not in `role_permission`, so it is also true for a role somebody
 makes on the roles page, and for giving roles: who has `voluntario.manage` may
 give `volunteer_reader`.
 
+The pages that draw a round (Mapa, Dia, Pessoas and Seleção, BAJAAPP-176) and a
+person's card need `voluntario.read`, and add no permission. Moving somebody from them
+needs `voluntario.manage`, as before.
+
 `<EVT>_TIMER_<id>` gave one timer of an event. `timer.operate` is given on
 the whole event instead: a timer operator may run every timer of their
 event. This is decided, not an oversight. Timers aren't scope nodes, and

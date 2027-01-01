@@ -170,7 +170,7 @@ top of each.
 | the registrations, each person's page, photos, phones and e-mails, with the WhatsApp button | CPFs, not even that there is one |
 | who signed up, the dates of an event and its counts | what people answered about food, not even in totals: only how many answered and how many are missing |
 | the demand, who leads each activity (name, phone and e-mail), the selection, the result, the waitlist | the reasons and notes HR writes for itself, and head judges' requests |
-| who does what, and who came | links that let somebody in: WhatsApp groups, and the ones to complete a registration |
+| who does what, and who came; the selection in numbers, and how many people have each reason; a person's card | links that let somebody in: WhatsApp groups, and the ones to complete a registration |
 | what each person still has to do, and the totals | "Preparar", "Repetidos", the settings and the rules of a selection, "Avisos", "Depois do evento", the spreadsheet |
 
 - **The server doesn't send what is not for them.** The page only follows. In
@@ -951,6 +951,14 @@ along to the next run.
 and the seed of the draw. The same copy and seed always give the same result,
 and `selecoes->reproduz` checks it.
 
+**The run in numbers.** `panorama->ler` answers what HR is asked about a whole run:
+whether each day could be filled, what people asked for against what is needed, why
+the others got no place, and what changed since the run before. All of it is counted
+from the copies the run kept, so it goes on agreeing with the result when the demand
+changes later. To count the reasons, each person has a code beside the sentence
+(`motivo_codigo`; what each one means is above `Motor::PORQUES`). Runs from before
+the code existed have none, and the page says "motivo não registrado".
+
 **An approval is for one exact result.** It stops counting when the hours, the
 limit, the demand or the rules change, even after everybody approved: the round
 cannot be published until a new run is approved. The page says what changed
@@ -1011,6 +1019,21 @@ most one line a day.
 The board (`quadro`) goes on showing what is not right about each person, also
 when it became so later. `sugerir` proposes people for the empty places, only
 who fits with nothing to confirm. It moves nobody.
+
+### The same round, drawn in three ways
+
+"Mapa" shows all activities by all days, "Dia" the places of one day, and "Pessoas"
+what each person does from the first day to the last. They are one answer of the
+server, read once (`Alocacao\Painel`), so they always agree with each other.
+
+**Before the result is published** they show where the newest run of the selection
+would put people. Nobody has these places, so the pages say "Proposta da seleção,
+ainda não publicada" and nobody can be moved.
+
+**A person's card** (`resumoPessoa->ler`) opens when a name is touched: photo, rank,
+education, the city where they work, their days, what they asked for, where they
+worked before, and how to reach them. It never has the CPF, what they eat, the
+reasons and notes of HR, or what they answered about teams: that is not even read.
 
 ### How many people are there
 
@@ -3050,6 +3073,7 @@ the contract. In the order HR uses them:
 | run the selection | `selecoes->falta` (what is missing), then `rodar` |
 | the default activity of each day | `lugaresPadrao->ler`, `definir`. The activities to choose from: `demandas->opcoes` |
 | a proposal: its head, its people, one person | `selecoes->ler`, `candidatos`, `candidato`. In `ler`, `faltas` has who on the waitlist fits each empty place (`cabem`, `cabem_total`): show it as a warning |
+| the newest run in numbers | `panorama->ler($rodadaId, $user)`: see [What a run does](#what-a-run-does). Null when it never ran |
 | disagree, go back, approve | `selecoes->mudar`, `desfazer`, `aprovar`. Both of the first two answer with everybody whose result changed: show it. `aprovar` takes the `impressao` that `ler` gave to the page. `Recusado::DESATUALIZADO`: a colleague changed the result meanwhile, so show it again |
 | before publishing | `publicacao->previa($rodadaId, $user)`. `impede` says why it cannot be published, and `publicar` refuses for the same reason. One of them: the round has no active item of type `confirmacao`, so the selected would have no button to confirm. Not asked of a round that is already over |
 | after publishing: everybody, in any state | `candidatos->daRodada($rodadaId, $filtros, $user, $pagina)`. Filters `estado` and `texto`. With `estado` `lista_de_espera`, in the order of the waitlist |
@@ -3067,6 +3091,8 @@ What a definition of rules looks like is in [Rules](#rules).
 |---|---|
 | the timetable: who is on each line, what is missing, what is not right, and the totals | `alocacoes->quadro`. `tipo` of a line: `pedida`, `mao` (an extra place) or `padrao`, whose `quantidade` may be null |
 | the people: their days, and who has a free one | `alocacoes->pessoas` |
+| both of them at once, for a page that draws the round | `painel->daAlocacao`, or `daProposta` before the result is published; `pediram` has what each person asked for. One reading, however many people there are: do not call `quadro` and then `pessoas` |
+| one person in a card | `resumoPessoa->ler($rodadaId, $candidaturaId, $user)` |
 | who could go on a line | `alocacoes->quemPode` |
 | any change | `alocacoes->colocar`, `mover`, `tirar`, `trocar`, `substituir`: see [below](#changing-the-allocation) |
 | somebody who never signed up | `inclusoes->procurar`, `incluir`, `reenviarLink`: see [below](#including-somebody-who-never-signed-up) |

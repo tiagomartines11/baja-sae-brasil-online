@@ -44,7 +44,15 @@ export interface Step {
 	text: string;
 }
 
-export function stepsOf(round: RoundOverview): Step[] {
+/** @param today "2099-03-18", on Brasília's clock: during the event "Alocação" opens the day of today, and not the map of all days */
+export function stepsOf(round: RoundOverview, today = dayInBrasilia(new Date())): Step[] {
+	const isHappening = round.kind === 'presenca' && round.published_at !== null && round.from <= today && today <= round.to;
+	return allStepsOf(round).map((step) => (isHappening && step.page === 'alocacao' ? { ...step, page: 'alocacao/dia' } : step));
+}
+/** Sweden writes its dates as the server does. */
+const dayInBrasilia = (moment: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(moment);
+
+function allStepsOf(round: RoundOverview): Step[] {
 	const { requests, rules } = round;
 	// Who only reads gets neither: the settings, the head judges' requests and the rules are not theirs to see.
 	if (requests === null || rules === null) return [demandStep(round), selectionStep(round), publishingStep(round), ...afterStepsToRead(round)];

@@ -17,11 +17,11 @@ const on = (person: number, warnings: string[] = []) => ({ person, since: null, 
 const ana: AllocatedPerson = { id: 7, name: 'Ana Téste', nickname: 'Naná', role: 'Juiz', photo: null, phone: null, has_confirmed: true, included: null, free: [{ day: SAT, periods: [] }] };
 
 describe('the pages of the allocation', () => {
-	it('who only reads has the three that show something and change nothing', () => {
+	it('who only reads has the five that show something and change nothing', () => {
 		expect(allocationPages(false).every(({ isToRead }) => isToRead)).toBe(true);
-		expect(allocationPages(false)).toHaveLength(3);
+		expect(allocationPages(false).map(({ name }) => name)).toEqual(['Mapa', 'Dia', 'Pessoas', 'Seleção', 'Presença']);
 		expect(allocationPages(false).map(({ name }) => name)).not.toContain('Avisos');
-		expect(allocationPages(true).length).toBeGreaterThan(3);
+		expect(allocationPages(true).length).toBeGreaterThan(5);
 	});
 });
 
@@ -77,7 +77,11 @@ describe('the board', () => {
 		expect(dayOf(board, ana, SAT)).toEqual({ text: 'Livre', line: null, canCome: true });
 		expect(dayOf(board, ana, '2099-03-19').text).toBe('Não pode vir');
 		// HR included them, and nobody asked which days they can come.
-		expect(dayOf(board, { ...ana, free: [] }, '2099-03-19').text).toBe('Não disse se pode');
+		const included = { by: 'rh_teste', at: '2099-03-18T09:00:00-03:00', reason: 'Faltou alguém', must_complete: false };
+		expect(dayOf(board, { ...ana, free: [], included }, '2099-03-19').text).toBe('Não disse se pode');
+		expect(dayOf({ lines: [] }, { ...ana, free: [] }, '2099-03-19').text).toBe('Não disse se pode');
+		// Ana signed up, and works on the only day she can come. She has no free day left, and she did say that she cannot come on the 19th.
+		expect(dayOf(board, { ...ana, free: [] }, '2099-03-19').text).toBe('Não pode vir');
 		expect(hasProblem(board.lines[0])).toBe(true);
 	});
 });

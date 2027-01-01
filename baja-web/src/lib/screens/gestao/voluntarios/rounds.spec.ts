@@ -63,6 +63,26 @@ describe('where each step stands', () => {
 	});
 });
 
+// On an ordinary day HR looks at the whole event. In the middle of it, they need to know who is where now.
+describe('where "Alocação" leads', () => {
+	const published = '2099-01-20T10:00:00-03:00';
+	const pageOn = (today: string, change: Partial<RoundOverview> = {}) => stepsOf({ ...EMPTY, published_at: published, ...change }, today).find(({ name }) => name === 'Alocação')?.page;
+	it('during the event, to the day of today', () => {
+		expect(pageOn('2099-03-18')).toBe('alocacao/dia');
+		expect(pageOn('2099-03-19')).toBe('alocacao/dia');
+		expect(pageOn('2099-03-18', { requests: null, rules: null })).toBe('alocacao/dia'); // also for who only reads
+	});
+	it('before and after it, to the map of all days', () => {
+		expect(pageOn('2099-03-17')).toBe('alocacao');
+		expect(pageOn('2099-03-20')).toBe('alocacao');
+	});
+	// Reports are read at home, and have no day. And before the result nobody is anywhere.
+	it('never for reports, nor before the result', () => {
+		expect(pageOn('2099-03-18', { kind: 'entrega' })).toBe('alocacao');
+		expect(pageOn('2099-03-18', { published_at: null })).toBe('alocacao');
+	});
+});
+
 // SAE's staff change nothing: the server sends them no requests and no rules, and no step may tell them to do something.
 describe('the steps of who only reads', () => {
 	const read = (change: Partial<RoundOverview>) => stepsOf({ ...EMPTY, requests: null, rules: null, ...change });

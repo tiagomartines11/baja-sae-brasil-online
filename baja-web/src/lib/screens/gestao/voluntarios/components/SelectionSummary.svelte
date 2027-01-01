@@ -6,6 +6,7 @@
 <script lang="ts">
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { momentLabel } from '#lib/screens/voluntarios/dates.ts';
+	import { allocationAddress } from '../allocation.ts';
 	import { roundAddress } from '../rounds.ts';
 	import { approvalLine, defaultDayLine, fitsLine, gapLine, gapsLine, hasWhoFits, ranLine, whoFits, whyNotApprove, type SelectionPage, type SelectionRun } from '../selection.ts';
 
@@ -36,6 +37,8 @@
 <section aria-label="Situação da seleção">
 	<div class="ran">
 		<p>{ranLine(run)}</p>
+		<!-- Beside the sentence and not in it: the sentence changes when somebody else runs the selection, and the link stays where it is. -->
+		<a href={allocationAddress(program, page.id, 'panorama')}>Ver em números</a>
 		{#if mayPrepare && page.published_at === null}<button type="button" class="button" onclick={onrun}>Rodar de novo</button>{/if}
 	</div>
 	<p class="changes" class:warn={run.out_of_date.length > 0} role="status">
@@ -126,6 +129,12 @@
 	.ran .button,
 	.approve .button {
 		min-height: var(--size-touch);
+	}
+	.ran a {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--size-touch);
+		color: var(--link);
 	}
 	.changes {
 		min-height: 72px;

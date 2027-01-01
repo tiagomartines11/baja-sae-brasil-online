@@ -24,10 +24,12 @@ export type AllocationMessage = Schemas['AllocationMessage'];
 export type PersonAllocation = Schemas['PersonAllocation'];
 export type Counts = Pick<Allocation, 'untold' | 'told'>;
 
-/** The pages of the allocation, in the order of their links. "" is the board. */
+/** The pages of the allocation, in the order of their links. "" is the map. The first four show the same round in four ways. */
 export const ALLOCATION_PAGES = [
-	{ page: '', name: 'Quem faz o quê', isToRead: true },
+	{ page: '', name: 'Mapa', isToRead: true },
+	{ page: 'dia', name: 'Dia', isToRead: true },
 	{ page: 'pessoas', name: 'Pessoas', isToRead: true },
+	{ page: 'panorama', name: 'Seleção', isToRead: true },
 	{ page: 'avisos', name: 'Avisos', isToRead: false },
 	{ page: 'preencher', name: 'Preencher lugares', isToRead: false },
 	{ page: 'grupos', name: 'Grupos de WhatsApp', isToRead: false },
@@ -35,10 +37,11 @@ export const ALLOCATION_PAGES = [
 	{ page: 'presenca', name: 'Presença', isToRead: true },
 	{ page: 'historico', name: 'Depois do evento', isToRead: false }
 ] as const;
-/** Who only reads has three of them: in the others everything is a change, or lets somebody in. */
+/** Who only reads has five of them: in the others everything is a change, or lets somebody in. */
 export const allocationPages = (mayPrepare: boolean) => ALLOCATION_PAGES.filter(({ isToRead }) => mayPrepare || isToRead);
 export type AllocationPage = (typeof ALLOCATION_PAGES)[number]['page'];
-export const allocationAddress = (program: string, round: number, page: AllocationPage = '') => roundAddress(program, round, `alocacao${page === '' ? '' : `/${page}`}`);
+/** "Seleção" is about the step before this one, so its address is beside "alocacao" and not under it. */
+export const allocationAddress = (program: string, round: number, page: AllocationPage = '') => roundAddress(program, round, page === 'panorama' ? page : `alocacao${page === '' ? '' : `/${page}`}`);
 
 // ---- People to be told ------------------------------------------------------
 
@@ -103,8 +106,9 @@ export function dayOf(board: Pick<Allocation, 'lines'>, person: AllocatedPerson,
 	const line = lineOf(board, person.id, day);
 	if (line !== undefined) return { text: activitiesOf(line), line, canCome: true };
 	const canCome = day === null || person.free.some((free) => free.day === day);
-	// Whoever HR included was never asked: that is not a "no".
-	return { text: canCome ? 'Livre' : person.free.length === 0 ? 'Não disse se pode' : 'Não pode vir', line: null, canCome };
+	// Whoever HR included was never asked: that is not a "no". Somebody else without a free day may just have work on all the days they can come.
+	const wasAsked = person.free.length > 0 || (person.included === null && board.lines.some(({ placed }) => placed.some((one) => one.person === person.id)));
+	return { text: canCome ? 'Livre' : wasAsked ? 'Não pode vir' : 'Não disse se pode', line: null, canCome };
 }
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

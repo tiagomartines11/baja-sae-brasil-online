@@ -1,21 +1,24 @@
 <!--
 	Around every page of the allocation: the links between them, and how many
 	people still have to be told. That line is always there, and always as tall:
-	it is what HR forgets first, and nothing below it may move.
+	it is what HR forgets first, and nothing below it may move. Before the result
+	is published nobody can be told anything, and the page writes its own line there.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { allocationAddress, allocationPages, untoldLine, type AllocationPage, type Counts } from '../allocation.ts';
 
-	let { program, mayPrepare = true, round, here, counts, children }: { program: string; /** False: only to read. The pages that change something are for HR alone, and need not say it. */ mayPrepare?: boolean; round: number; here: AllocationPage; /** Null until they arrive. */ counts: Counts | null; children: Snippet } = $props();
+	let { program, mayPrepare = true, round, here, counts, note, isCalm = false, children }: { program: string; /** False: only to read. The pages that change something are for HR alone, and need not say it. */ mayPrepare?: boolean; round: number; here: AllocationPage; /** Null until they arrive. */ counts: Counts | null; /** Instead of how many people have to be told. */ note?: Snippet; /** The note asks nobody for anything. */ isCalm?: boolean; children: Snippet } = $props();
 	const line = $derived(counts === null ? null : untoldLine(counts));
 </script>
 
 <nav aria-label="Alocação">
 	{#each allocationPages(mayPrepare) as { page, name } (page)}<a href={allocationAddress(program, round, page)} aria-current={page === here ? 'page' : undefined}>{name}</a>{/each}
 </nav>
-<div class="untold" class:some={line !== null && line.link !== null} role="status">
-	{#if line !== null}
+<div class="untold" class:some={note !== undefined ? !isCalm : (line !== null && line.link !== null)} role="status">
+	{#if note !== undefined}
+		{@render note()}
+	{:else if line !== null}
 		<span>{line.text}</span>
 		{#if mayPrepare && line.link !== null && here !== 'avisos'}<a href={allocationAddress(program, round, 'avisos')}>{line.link}</a>{/if}
 	{/if}
@@ -51,7 +54,8 @@
 		border-radius: var(--radius-control);
 		line-height: 22px;
 	}
-	.untold a {
+	.untold :global(a) {
+		color: var(--link);
 		flex: none;
 	}
 	.some {
