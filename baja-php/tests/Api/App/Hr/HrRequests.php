@@ -122,6 +122,8 @@ trait HrRequests
             '/round/led/was-saved' => ['round' => $round, 'since' => '2099-01-10T10:00:00-03:00', 'people' => [1]],
             '/round/led/changes' => ['round' => $round, 'page' => 1],
             '/round/allocation/changes' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
+            '/round/changes/email' => "&round=$round",
+            'POST /round/changes/email' => ['round' => $round, 'is_on' => true],
             '/round/allocation/messages' => "&round=$round",
             '/round/allocation/tell' => ['round' => $round, 'people' => [['id' => 1, 'mark' => 'x']]],
             '/round/allocation/answer' => ['round' => $round, 'person' => 1, 'seen' => null, 'answer' => 'confirmed', 'comment' => 'Texto'],

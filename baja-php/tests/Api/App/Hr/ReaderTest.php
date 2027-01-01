@@ -66,7 +66,7 @@ final class ReaderTest extends HrApiTestCase
         'GET /round/requests', 'POST /round/requests/find', 'POST /round/requests/add', 'POST /round/requests/withdraw',
         'GET /round/rules', 'POST /round/rules', 'POST /round/rules/publish',
         'POST /round/demand/save', 'POST /round/demand/close', 'POST /round/demand/reopen', 'POST /round/demand/copy', 'POST /activity/people',
-        'GET /round/led', 'POST /round/led/change', 'POST /round/led/was-saved', 'POST /round/led/changes', 'POST /round/allocation/changes',
+        'GET /round/led', 'POST /round/led/change', 'POST /round/led/was-saved', 'POST /round/led/changes', 'POST /round/allocation/changes', 'GET /round/changes/email', 'POST /round/changes/email',
         'POST /round/leaders/find', 'POST /round/leaders/appoint', 'POST /round/leaders/remove',
         'POST /round/selection/run', 'POST /round/selection/decide', 'POST /round/selection/undo', 'POST /round/selection/approve', 'POST /round/publish',
         'POST /round/waitlist/call', 'POST /round/people/decide', 'POST /round/items/mark', 'POST /round/items/document', 'POST /round/items/deadline',

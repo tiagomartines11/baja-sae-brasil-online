@@ -37,23 +37,25 @@ final class Modelos
     public const ALOCACAO = 'alocacao';
     /** HR put them in a round without a sign-up: the link to connect an account and complete the registration. */
     public const INCLUSAO = 'inclusao';
+    /** To HR and to who leads an activity: somebody else changed the allocation (AvisosMudanca). How many changes and where, and nobody's name. */
+    public const MUDANCAS = 'mudancas_alocacao';
     /** Needed for publishing a result or for what comes after it, not for opening a campaign. */
     public const DEPOIS_DA_INSCRICAO = [self::RESULTADO_SELECIONADO, self::RESULTADO_PUBLICADO, self::ALOCACAO];
     /** To an address somebody typed on their profile. It may be a stranger's: the text cannot say who asked. */
     public const CONFIRMAR_EMAIL = 'confirmar_email';
     /** To the address that was on a record, when HR corrected it (CorrecaoEmail). It may be a stranger's, so it has no name, and it never says which is the new one. */
     public const EMAIL_CORRIGIDO = 'email_corrigido';
-    /** Without the text of CONFIRMAR_EMAIL only one button of the profile does not work, and without that of EMAIL_CORRIGIDO only one of HR's. Without those that come after the sign-up, no result can be published and no allocation sent. Without INCLUSAO, nobody can be included. Any other one stops a campaign from opening. */
-    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, self::EMAIL_CORRIGIDO, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
+    /** Without the text of CONFIRMAR_EMAIL only one button of the profile does not work, and without that of EMAIL_CORRIGIDO only one of HR's. Without those that come after the sign-up, no result can be published and no allocation sent. Without INCLUSAO, nobody can be included. Without MUDANCAS, the changes are only in the list on the page. Any other one stops a campaign from opening. */
+    private const OPCIONAIS = [self::CONFIRMAR_EMAIL, self::EMAIL_CORRIGIDO, self::INCLUSAO, self::MUDANCAS, ...self::DEPOIS_DA_INSCRICAO];
 
     /** What HR calls each one. */
     public const NOMES = [
         self::CONVITE => 'Convite', self::INSCRICAO_RECEBIDA => 'Inscrição recebida', self::LEMBRETE => 'Lembrete', self::RESULTADO_SELECIONADO => 'Resultado: quem tem lugar', self::RESULTADO_PUBLICADO => 'Resultado: os demais',
-        self::ALOCACAO => 'O que vai fazer', self::INCLUSAO => 'Incluída pelo RH', self::LINK_CONTA => 'Link para entrar', self::CONTA_LIGADA => 'Conta ligada ao cadastro', self::CADASTRO => 'Novidade no cadastro', self::CONFIRMAR_EMAIL => 'Confirmar outro e-mail', self::EMAIL_CORRIGIDO => 'E-mail do cadastro mudado',
+        self::ALOCACAO => 'O que vai fazer', self::INCLUSAO => 'Incluída pelo RH', self::MUDANCAS => 'Mudanças na alocação (para o RH e os líderes)', self::LINK_CONTA => 'Link para entrar', self::CONTA_LIGADA => 'Conta ligada ao cadastro', self::CADASTRO => 'Novidade no cadastro', self::CONFIRMAR_EMAIL => 'Confirmar outro e-mail', self::EMAIL_CORRIGIDO => 'E-mail do cadastro mudado',
     ];
 
     /** The ones that are about one campaign. */
-    public const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, self::INCLUSAO, ...self::DEPOIS_DA_INSCRICAO];
+    public const DA_CAMPANHA = [self::CONVITE, self::INSCRICAO_RECEBIDA, self::LEMBRETE, self::INCLUSAO, self::MUDANCAS, ...self::DEPOIS_DA_INSCRICAO];
 
     /** @var array<string, array<string, array{0: string, 1?: bool}>> e-mail => what it may have: an example, and whether it must be there */
     private const CAMPOS = [
@@ -75,6 +77,10 @@ final class Modelos
         self::INCLUSAO => [
             'nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'],
             'link' => ['https://app.exemplo.invalid/voluntarios/entrar#exemplo', true], 'validade' => ['03/02/2099 10:00', true],
+        ],
+        self::MUDANCAS => [
+            'nome' => ['Maria Exemplo'], 'campanha' => ['Nacional 2099'], 'rodada' => ['Competição'], 'quantas' => ['3 mudanças', true], 'atividades' => ["- Tenda 1: 2\n- Tenda 2: 1", true],
+            'link' => ['https://app.exemplo.invalid/voluntarios/lideranca', true],
         ],
         self::CONFIRMAR_EMAIL => ['link' => ['https://app.exemplo.invalid/perfil/email#exemplo', true], 'validade' => ['03/01/2099 10:00', true]],
         self::EMAIL_CORRIGIDO => ['contato' => ['voluntarios@exemplo.invalid', true]],
@@ -193,11 +199,11 @@ final class Modelos
         throw new Recusado(Recusado::NAO_EXISTE, "Falta o texto do e-mail $codigo no programa $programaId.");
     }
 
-    /** Is there a text for it, in this program or one above? */
-    public function existe(string $programaId, string $codigo): bool
+    /** Is there a text for it, of this campaign, in this program or in one above? */
+    public function existe(string $programaId, string $codigo, ?int $campanhaId = null): bool
     {
         try {
-            $this->id($programaId, $codigo);
+            $this->id($programaId, $codigo, $campanhaId);
             return true;
         } catch (Recusado) {
             return false;

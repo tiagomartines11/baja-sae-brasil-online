@@ -1103,6 +1103,33 @@ selection gave are not in it, because they are where it starts.
 Somebody who gives up their place is there too, and so is a call from the
 waitlist.
 
+**An e-mail says that there is something new in the list** (`AvisosMudanca`). It
+has how many changes, in which activities, and the link. Never the name of a
+volunteer.
+
+| Who changed it | HR | Who leads that activity, or one above it |
+|---|---|---|
+| somebody who leads | yes | yes |
+| HR, also from the waitlist | no | yes |
+| the person, who gave up | no | yes |
+
+- **Nobody is told of their own change.** Somebody who is HR and also leads gets
+  one message, with both.
+- **HR is who has the role `volunteer_hr`** in the program or above it. An admin
+  without that role gets nothing.
+- **Many changes, one message.** The first change waits 5 minutes, and takes with
+  it all that came meanwhile. The next message goes 30 minutes after that one at
+  the earliest. What happened in between is in it.
+- **No change is lost.** If the mail server refuses a message for good, the next
+  one counts from where that one did.
+- **Only from HR's first sending to the last day of the round**, as the list.
+- **The address is of the volunteer record** connected to the login. Somebody of
+  HR who has no record gets nothing, and "Mudanças" says so, with the link to
+  create one.
+- **Each person may turn it off** on that page, for one campaign.
+- Without the text `mudancas_alocacao` no message goes, and everything else
+  works.
+
 ### An extra place
 
 HR can put somebody in any activity of the round, also when the demand asked for
@@ -1522,7 +1549,7 @@ one and when, and never which.
 
 ## E-mails
 
-There are twelve, and their texts are in the JSON file:
+There are thirteen, and their texts are in the JSON file:
 
 | Text | When it goes |
 |---|---|
@@ -1538,9 +1565,10 @@ There are twelve, and their texts are in the JSON file:
 | `resultado_publicado` | the result is out, for everybody else in the round |
 | `alocacao` | HR sent them their activities, or sent them again |
 | `inclusao` | HR included them without a sign-up, and they have to finish their registration. The link works for 30 days, and a new one cancels it. Without this text nobody can be included, and everything else works |
+| `mudancas_alocacao` | to HR and to who leads an activity: somebody else [changed the allocation](#the-list-of-changes). Without this text only this e-mail is missing |
 
-A campaign can open without the last four, but **no result can be published
-without the two of the result**, and no allocation can be sent without its own. A text with a field that does not exist is refused when it is loaded. To see one
+A campaign can open without the last five, but **no result can be published
+without the two of the result**, and no allocation can be sent without `alocacao`. A text with a field that does not exist is refused when it is loaded. To see one
 as it arrives (add `--campanha=<code>` for the texts of one campaign):
 
 ```
@@ -2763,7 +2791,8 @@ they are skipped, unless you copy it:
 `PropelMigration_1798650000` only adds. `PropelMigration_1798650100` removes
 what is [no longer used](#what-went-away). `PropelMigration_1798650200` adds one
 column, for the rank an import suggests, `PropelMigration_1799710000` the
-other areas, and `PropelMigration_1799720000` the photo that HR chose.
+other areas, `PropelMigration_1799720000` the photo that HR
+chose, and `PropelMigration_1799900000` who turned off an e-mail.
 
 | Table | Change |
 |---|---|
@@ -2776,6 +2805,7 @@ other areas, and `PropelMigration_1799720000` the photo that HR chose.
 | `voluntario_cadastro` | + `motivacao`, `nunca_participou_em`; + `cargo_sugerido_id`, the rank an import suggests to HR |
 | `voluntario_campanha` | + `publico` |
 | `voluntario_campanha_excecao` | new: campaign, person, who, why |
+| `voluntario_aviso_desligado` | new: who does not want the e-mail about [changes](#the-list-of-changes), in which campaign, since when |
 | `voluntario_email_modelo` | + `campanha_id`, empty for the program's |
 | `voluntario_email` | + `pendente_id`, for the link that proves an address |
 | `voluntario_inscricao` | + `equipes_confirmada_em` |

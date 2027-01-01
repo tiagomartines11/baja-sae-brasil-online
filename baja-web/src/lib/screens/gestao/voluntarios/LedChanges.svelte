@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { changesOf } from './changes.ts';
+	import ChangesEmail from './components/ChangesEmail.svelte';
 	import ChangesTable from './components/ChangesTable.svelte';
 	import { demandQuery } from './demandBoard.svelte.ts';
 	import { API } from './words.ts';
@@ -13,5 +14,7 @@
 </script>
 
 <p>As mudanças nas suas atividades, desde que o RH avisou as pessoas pela primeira vez.</p>
-<button type="button" class="button" disabled={list.isLoading} onclick={() => list.load()}>Atualizar</button>
-<ChangesTable {list} />
+<ChangesEmail query={demandQuery(program, activity)} {round}>
+	<button type="button" class="button" disabled={list.isLoading} onclick={() => list.load()}>Atualizar</button>
+	<ChangesTable {list} />
+</ChangesEmail>

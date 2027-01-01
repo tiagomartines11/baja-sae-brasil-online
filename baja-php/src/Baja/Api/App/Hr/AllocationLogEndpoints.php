@@ -20,8 +20,12 @@ use Baja\Voluntario\Pagina;
  *     POST round/allocation/changes    for HR: every change, with the reasons
  *     POST round/led/changes           for who leads an activity: what touches
  *                                      theirs, and never a reason
+ *     GET  round/changes/email?round=12  does whoever asks get the e-mail about
+ *                                      changes, at which address, or why not
+ *     POST round/changes/email         turns their own on or off
  *
- * POST, as every list that comes a page at a time. They change nothing.
+ * The lists are POST, as every one that comes a page at a time. They change
+ * nothing. The last two are the same for HR and for who leads an activity.
  */
 final class AllocationLogEndpoints
 {
@@ -29,6 +33,7 @@ final class AllocationLogEndpoints
     /** The columns of the table, which are also what it can be sorted by: MudancasAlocacao::ORDENS. */
     private const SORT = ['when' => 'quando', 'who' => 'quem', 'person' => 'pessoa', 'day' => 'dia', 'from' => 'de', 'to' => 'para'];
     private const MADE_BY = ['rh' => 'hr', 'lider' => 'leader', 'espera' => 'waitlist', 'pessoa' => 'person'];
+    private const WHY_NOT = ['sem_papel' => 'no_role', 'sem_cadastro' => 'no_record', 'sem_email' => 'no_address', 'sem_texto' => 'no_text'];
 
     /** @return Endpoint[] */
     public static function all(): array
@@ -36,6 +41,8 @@ final class AllocationLogEndpoints
         return [
             new Endpoint('POST', self::PATH . '/allocation/changes', Access::permission(Permission::VOLUNTARIO_MANAGE), HrArea::handler(self::toHr(...)), Place::programa()),
             new Endpoint('POST', self::PATH . '/led/changes', Access::permission(Permission::VOLUNTARIO_DEMAND), HrArea::handler(self::toLeader(...)), Place::programaOuAtividade()),
+            new Endpoint('GET', self::PATH . '/changes/email', Access::permission(Permission::VOLUNTARIO_DEMAND), HrArea::handler(self::email(...)), Place::programaOuAtividade(), RoundArea::QUERY),
+            new Endpoint('POST', self::PATH . '/changes/email', Access::permission(Permission::VOLUNTARIO_DEMAND), HrArea::handler(self::turnEmail(...)), Place::programaOuAtividade()),
         ];
     }
 
@@ -55,6 +62,24 @@ final class AllocationLogEndpoints
         $round = RoundArea::ofProgram($area, $request, AcessoRodada::ler($area->services->banco, RoundArea::id($request)));
         HrArea::filters($request, []); // It has none.
         return self::answer($area->services->mudancasAlocacao->deQuemLidera((int) $round['rodada_id'], HrArea::user($request), HrArea::sort($request, self::SORT), self::page($request)));
+    }
+
+    private static function email(HrArea $area, Request $request): array
+    {
+        $round = RoundArea::ofProgram($area, $request, AcessoRodada::ler($area->services->banco, RoundArea::id($request)));
+        $e = $area->services->avisosMudanca->situacao((int) $round['rodada_id'], HrArea::user($request));
+        return ['is_on' => $e['ligado'], 'address' => $e['email'], 'why_not' => $e['motivo'] === null ? null : self::WHY_NOT[$e['motivo']], 'event' => $round['campanha_nome']];
+    }
+
+    private static function turnEmail(HrArea $area, Request $request): array
+    {
+        $round = RoundArea::ofProgram($area, $request, AcessoRodada::ler($area->services->banco, RoundArea::id($request)));
+        $on = $request->body['is_on'] ?? null;
+        if (!is_bool($on)) {
+            throw ApiError::invalidFields(['is_on' => 'Escolha ligado ou desligado.']);
+        }
+        $area->services->avisosMudanca->ligar((int) $round['rodada_id'], HrArea::user($request), $on);
+        return self::email($area, $request);
     }
 
     private static function answer(Pagina $page): array

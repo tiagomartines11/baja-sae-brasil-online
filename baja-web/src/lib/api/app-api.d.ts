@@ -3262,6 +3262,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/changes/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Does whoever asks get the e-mail about changes of the allocation? For HR, and for who leads an activity */
+        get: operations["getChangesEmail"];
+        put?: never;
+        /** Turns their own e-mail about changes on or off, for this event */
+        post: operations["turnChangesEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/allocation/messages": {
         parameters: {
             query?: never;
@@ -6008,6 +6026,18 @@ export interface components {
             total: number;
             page: number;
             pages: number;
+        };
+        ChangesEmail: {
+            /** @description They did not turn it off */
+            is_on: boolean;
+            /** @description Their own, where it goes */
+            address: string | null;
+            /**
+             * @description Why they get none although it is on. no_role: neither HR of this program nor leads anything here. no_record: no volunteer record is connected to this login. no_address: the record has no e-mail. no_text: the program does not have the text of this e-mail
+             * @enum {string|null}
+             */
+            why_not: "no_role" | "no_record" | "no_address" | "no_text" | null;
+            event: string;
         };
         AllocationChangeMade: {
             id: string;
@@ -15173,6 +15203,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AllocationChanges"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getChangesEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only about themselves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesEmail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    turnChangesEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    is_on: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description How it is now. 409 "not_possible_now": they have no record, so there is nothing to turn off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesEmail"];
                 };
             };
             default: components["responses"]["Error"];

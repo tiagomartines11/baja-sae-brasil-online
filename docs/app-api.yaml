@@ -5379,6 +5379,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/AllocationChanges'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/changes/email:
+    get:
+      summary: 'Does whoever asks get the e-mail about changes of the allocation? For HR, and for who leads an activity'
+      operationId: getChangesEmail
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'Only about themselves'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesEmail'
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 'Turns their own e-mail about changes on or off, for this event'
+      operationId: turnChangesEmail
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, is_on]
+              properties:
+                round: { type: integer }
+                is_on: { type: boolean }
+      responses:
+        '200':
+          description: 'How it is now. 409 "not_possible_now": they have no record, so there is nothing to turn off'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesEmail'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/allocation/messages:
     get:
       summary: 'Everybody with a place: what they would read, what changed since they were told, and what they answered'
@@ -8723,6 +8767,15 @@ components:
         total: { type: integer }
         page: { type: integer }
         pages: { type: integer }
+    ChangesEmail:
+      type: object
+      additionalProperties: false
+      required: [is_on, address, why_not, event]
+      properties:
+        is_on: { type: boolean, description: 'They did not turn it off' }
+        address: { type: [string, 'null'], description: 'Their own, where it goes' }
+        why_not: { type: [string, 'null'], enum: [no_role, no_record, no_address, no_text, null], description: 'Why they get none although it is on. no_role: neither HR of this program nor leads anything here. no_record: no volunteer record is connected to this login. no_address: the record has no e-mail. no_text: the program does not have the text of this e-mail' }
+        event: { type: string }
     AllocationChangeMade:
       type: object
       additionalProperties: false

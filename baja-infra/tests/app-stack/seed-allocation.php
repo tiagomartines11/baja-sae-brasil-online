@@ -18,6 +18,10 @@ declare(strict_types=1);
  *     Projeto  0 of 2, or 1 of 2 with the first person of the list
  *     Final    1 of 1, the second person of the list
  *
+ * In "lidera", somebody leads Projeto and Suspensão, which is part of it. The third
+ * person is in Suspensão, and EVERYBODY WAS TOLD: only then may a leader change
+ * anything.
+ *
  * Everybody else is free. The third event is happening now: it began yesterday,
  * and its normal day lasts the whole day, so that at any hour a test runs the
  * work of today has begun and is not over.
@@ -37,6 +41,7 @@ const ALLOCATIONS = [
     'sinal' => ['Balcão sem Sinal', false, ['sinal1' => 'Yara Escalada', 'sinal2' => 'Zeca Escalado']],
     'balcao' => ['Balcão', false, ['balcao1' => 'Sara Escalada', 'balcao2' => 'Tomé Escalado']],
     'tecla' => ['Alocação sem Mouse', false, ['tecla1' => 'Mara Teclado', 'tecla2' => 'Noel Teclado']],
+    'lidera' => ['Alocação de Quem Lidera', false, ['lidera1' => 'Nara Liderada', 'lidera2' => 'Otto Alheio', 'lidera3' => 'Ravi Liderado']],
 ];
 
 return [
@@ -92,6 +97,13 @@ return [
             $candidacies = array_column(array_values($people), 1);
             foreach ([$project, $final] as $i => $line) {
                 $s->alocacoes->colocar($candidacies[$i], Lugar::linha($line), new Mudanca($hr, mesmoAssim: true, motivo: 'Preparado para o teste'));
+            }
+            if ($code === 'lidera') {
+                $s->alocacoes->colocar($candidacies[2], Lugar::linha($ask('projeto-suspensao', $first, 1)), new Mudanca($hr, mesmoAssim: true, motivo: 'Preparado para o teste'));
+                $register($leader = $newcomer("vol-lideranca-$device", "Lena Líder de $device"));
+                $s->analiseCadastros->aprovar($registration($leader), $rank, $hr, semCpf: true);
+                $s->lideres->nomear($activity('projeto'), $leader, $hr);
+                $s->enviosAlocacao->enviar($round, array_column($s->enviosAlocacao->previa($round, null, $hr)->itens, 'impressao', 'candidatura_id'), $hr);
             }
             if ($code === 'impede') {
                 // She works in Segurança on the second day, and then HR decided that she may not. Nobody can tell her anything until that is solved.

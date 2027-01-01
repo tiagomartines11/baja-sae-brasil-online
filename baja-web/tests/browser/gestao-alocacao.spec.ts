@@ -69,6 +69,8 @@ test('two people swap places and are told, and later one is moved without being 
 	await button(dialog, '+ Escrever uma mensagem para Alda').click();
 	await dialog.getByLabel(/^Mensagem para Alda/).fill('Leve sapato fechado.');
 	await expect(dialog.getByText('A mensagem só vai com “Salvar e avisar”.')).toBeVisible();
+	// Nobody was told before these two: from now on, who leads an activity may move its people.
+	await expect(dialog.getByText('Depois deste envio, os líderes podem mudar as pessoas dentro das suas atividades.')).toBeVisible();
 	await button(dialog, 'Salvar e avisar').click();
 	await expect(dialog.getByRole('heading', { name: 'Mudança salva' })).toBeVisible();
 	await expect(dialog.getByRole('listitem').filter({ hasText: 'Alda' })).toContainText('Aviso enviado');

@@ -141,6 +141,30 @@ final class LedAllocationTest extends AllocationApiTestCase
         $this->assertRefused(403, 'forbidden', $this->send([], $this->rh, 'changes'));
     }
 
+    /**
+     * The e-mail about changes. HR of this test has no volunteer record, so there
+     * is no address: the page says so, and there is nothing to turn off. Leo, whose
+     * login is connected to a record, turns his off and on again.
+     */
+    public function testTheEmailAboutChanges(): void
+    {
+        $address = fn(string $code = 'seguranca'): string => "manage/volunteers/round/changes/email?prog=ZZEXEMPLO&activity={$this->activity($code)}";
+        $ask = fn(Caller $who): Answer => $this->get($who, "{$address()}&round={$this->rodada}");
+        $this->assertSame([true, null, 'no_record'], array_map(fn(string $f): mixed => $this->get($this->rh, "manage/volunteers/round/changes/email?prog=ZZEXEMPLO&round={$this->rodada}")->body[$f], ['is_on', 'address', 'why_not']));
+
+        $person = $this->novata('Leo Teste');
+        $this->banco->executar('UPDATE pessoa SET user_id = ? WHERE pessoa_id = ?', [$this->leo->user->getUserId(), $person]);
+        $email = $this->s->pessoas->emailPrincipal($person)['email'];
+        $this->assertSame(['is_on' => true, 'address' => $email, 'why_not' => null], array_diff_key($ask($this->leo)->body, ['event' => 0]));
+        $turn = fn(mixed $on): Answer => $this->post($this->leo, $address(), ['round' => $this->rodada, 'is_on' => $on]);
+        $this->assertFalse($turn(false)->body['is_on']);
+        $this->assertFalse($ask($this->leo)->body['is_on']);
+        $this->assertTrue($turn(true)->body['is_on']);
+        $this->assertSame(422, $turn('x')->status);
+        $this->assertRefused(403, 'forbidden', $this->get($this->leo, "{$address('projeto')}&round={$this->rodada}"));
+        $this->assertRefused(403, 'forbidden', $this->get($this->leo, "{$address()}&round=999999"));
+    }
+
     /** Who leads Projeto sees Bia and not Ana. HR reads everything here and moves nobody. HR of another program gets nothing. */
     public function testWhoSeesWhat(): void
     {

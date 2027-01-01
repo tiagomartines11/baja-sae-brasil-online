@@ -60,7 +60,7 @@ final class Fila
 
     /**
      * @param string $chave what makes it the same message
-     * @param array{email_id?: ?int, campanha_id?: ?int, candidatura_id?: ?int, pendente_id?: ?int, prioridade?: int} $mais email_id: this address and not the person's main one; pendente_id: one that they did not prove yet (EmailsPessoa); prioridade: when it is not its template's
+     * @param array{email_id?: ?int, campanha_id?: ?int, candidatura_id?: ?int, pendente_id?: ?int, prioridade?: int, esperar?: int} $mais email_id: this address and not the person's main one; pendente_id: one that they did not prove yet (EmailsPessoa); prioridade: when it is not its template's; esperar: seconds before it goes, when they are not its template's
      * @return bool false when this message was already in the queue, sent or not
      */
     public function colocar(string $chave, string $modelo, string $programaId, int $pessoaId, array $mais = []): bool
@@ -72,7 +72,7 @@ final class Fila
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE chave = chave',
             [
                 $chave, $this->modelos->id($programaId, $modelo, $mais['campanha_id'] ?? null), $pessoaId, $mais['email_id'] ?? null, $mais['campanha_id'] ?? null, $mais['candidatura_id'] ?? null, $mais['pendente_id'] ?? null,
-                'pendente', $mais['prioridade'] ?? self::prioridade($modelo), $this->daquiA(self::ANTES_DE_IR[$modelo] ?? 0), $this->agora(),
+                'pendente', $mais['prioridade'] ?? self::prioridade($modelo), $this->daquiA($mais['esperar'] ?? self::ANTES_DE_IR[$modelo] ?? 0), $this->agora(),
             ]
         ) === 1;
     }

@@ -9,6 +9,7 @@
 	import type { Allocation } from './allocation.ts';
 	import { changesOf, MADE_BY } from './changes.ts';
 	import AllocationFrame from './components/AllocationFrame.svelte';
+	import ChangesEmail from './components/ChangesEmail.svelte';
 	import ChangesTable from './components/ChangesTable.svelte';
 	import type { RoundHead } from './rounds.ts';
 	import { API, type ManagedProgram } from './words.ts';
@@ -23,17 +24,19 @@
 
 <AllocationFrame program={program.id} round={round.id} here="mudancas" counts={board.data}>
 	<p>Cada mudança desde a publicação do resultado. Quem lidera vê as das suas atividades, sem os motivos.</p>
-	<div class="tools">
-		<label>
-			<span>Mostrar</span>
-			<select class="input" value={list.filters.made_by} onchange={(event) => list.filter({ made_by: event.currentTarget.value })}>
-				<option value="">Todas</option>
-				{#each Object.entries(MADE_BY) as [code, name] (code)}<option value={code}>{name}</option>{/each}
-			</select>
-		</label>
-		<button type="button" class="button" disabled={list.isLoading} onclick={() => list.load()}>Atualizar</button>
-	</div>
-	<ChangesTable {list} />
+	<ChangesEmail query="?prog={program.id}" round={round.id}>
+		<div class="tools">
+			<label>
+				<span>Mostrar</span>
+				<select class="input" value={list.filters.made_by} onchange={(event) => list.filter({ made_by: event.currentTarget.value })}>
+					<option value="">Todas</option>
+					{#each Object.entries(MADE_BY) as [code, name] (code)}<option value={code}>{name}</option>{/each}
+				</select>
+			</label>
+			<button type="button" class="button" disabled={list.isLoading} onclick={() => list.load()}>Atualizar</button>
+		</div>
+		<ChangesTable {list} />
+	</ChangesEmail>
 </AllocationFrame>
 
 <style>

@@ -52,6 +52,9 @@ use DateTimeImmutable;
  * version says all of their days, and it is for HR to say when. AlocacaoLider is
  * the service for their page.
  *
+ * WHO HAS TO KNOW OF A CHANGE, HR or who leads the activity, gets an e-mail some
+ * minutes later: AvisosMudanca.
+ *
  * Seeing and changing needs voluntario.manage, and telling people needs
  * voluntario.approve too. Everything is refused with ESTADO before the result
  * is published.
@@ -67,7 +70,7 @@ use DateTimeImmutable;
  */
 final class Alocacoes
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private Retratos $retratos, private EnviosAlocacao $envios)
+    public function __construct(private Banco $banco, private Clock $relogio, private Retratos $retratos, private EnviosAlocacao $envios, private AvisosMudanca $avisos)
     {
     }
 
@@ -389,7 +392,8 @@ final class Alocacoes
         return $this->banco->transacao(function () use ($rodadaId, $escolhidas, $autor): array {
             $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $autor, travar: true));
             $estados = $this->travar($r, array_map(static fn(array $e) => (int) $e['candidatura_id'], $escolhidas));
-            $plano = new Plano($this->retratos->de($r), new Mudanca($autor), $estados, $this->agora());
+            $quando = $this->agora();
+            $plano = new Plano($this->retratos->de($r), new Mudanca($autor), $estados, $quando);
             $feito = ['colocadas' => 0, 'recusadas' => []];
             foreach ($escolhidas as $e) {
                 try {
@@ -400,6 +404,7 @@ final class Alocacoes
                 }
             }
             $plano->gravar($this->banco, $rodadaId);
+            $this->avisos->avisar($rodadaId, $autor->getUserId(), deLider: false, atividades: $plano->atividades(), quando: $quando);
             return $feito;
         });
     }
@@ -480,7 +485,8 @@ final class Alocacoes
             $this->publicada($r);
             $estados = $this->travar($r, $candidaturaIds);
             $antes = $this->retratos->de($r);
-            $plano = new Plano(clone $antes, $como, $estados, $this->agora(), $alcada);
+            $quando = $this->agora();
+            $plano = new Plano(clone $antes, $como, $estados, $quando, $alcada);
             $passos($plano);
             $feito = $this->feito($r, $antes, $plano, $alcada);
             $mensagens = array_filter(array_map(Versoes::mensagem(...), $como->mensagens), static fn(?string $m) => $m !== null);
@@ -500,6 +506,7 @@ final class Alocacoes
                 }
             }
             $plano->gravar($this->banco, $rodadaId);
+            $this->avisos->avisar($rodadaId, $como->autor->getUserId(), $alcada !== null, $plano->atividades(), $quando);
             $comoEstao = $this->envios->comoEstao($plano->retrato, array_column($avisar, 'candidatura_id'));
             $mandar = array_column(array_filter($avisar, static fn(array $p) => $comoEstao[$p['candidatura_id']]['por_avisar']), 'pessoa_id', 'candidatura_id');
             if (array_diff_key($mensagens, $mandar) !== []) {

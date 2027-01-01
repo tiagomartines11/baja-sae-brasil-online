@@ -4,8 +4,12 @@
 	only the last one is left.
 	Their role is only on that activity, so HR's pages are not theirs. They are
 	volunteers too, and read "parte do evento", never "rodada".
+
+	The e-mail about changes opens it at ?rodada=12&ver=mudancas.
 -->
 <script lang="ts">
+	import { browser } from '$app/env';
+	import { page } from '$app/state';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { dayRange } from '#lib/screens/voluntarios/dates.ts';
@@ -28,9 +32,10 @@
 
 	const screen = loadScreen<MyDemand>(() => `${API}/demand/mine`);
 	const marking = loadScreen<AttendanceRounds>(() => `${API}/attendance`);
-	let chosen = $state<number | null>(null);
+	const inAddress = (name: string) => (browser ? page.url.searchParams.get(name) : null);
+	let chosen = $state<number | null>(inAddress('rodada') === null ? null : Number(inAddress('rodada')));
 	/** Until they choose, the first one: during the event who came, and before it who comes. */
-	let asked = $state<Shown | null>(null);
+	let asked = $state<Shown | null>(inAddress('ver') === 'mudancas' ? 'changes' : null);
 </script>
 
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para ver as atividades que você lidera.">

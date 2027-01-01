@@ -13,6 +13,7 @@ use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Clock;
 use Baja\Url;
 use Baja\Voluntario\AvisoFoto;
+use Baja\Voluntario\AvisosMudanca;
 use Baja\Voluntario\Campanhas;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Itens;
@@ -42,7 +43,7 @@ final class Mensagens
     public const PAGINA_INICIAL = '/voluntarios';
     public const PAGINA_EMAIL = '/perfil/email';
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas, private ConfirmacaoUniao $confirmacao, private CpfInformado $cpf)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private Links $links, private Modelos $modelos, private Itens $itens, private Publicos $publicos, private MarcasInclusao $marcas, private ConfirmacaoUniao $confirmacao, private CpfInformado $cpf, private AvisosMudanca $mudancas)
     {
     }
 
@@ -150,6 +151,13 @@ final class Mensagens
                     return 'nada_pendente';
                 }
                 $valores['itens'] = implode("\n", array_map(static fn(array $i) => "- {$i['nome']}: até " . date('d/m/Y H:i', strtotime($i['prazo'])), $pendentes));
+                break;
+            case Modelos::MUDANCAS:
+                $ditas = $this->mudancas->valores($linha['chave'], $pessoaId);
+                if (is_string($ditas)) {
+                    return $ditas;
+                }
+                $valores = $ditas + $valores;
                 break;
             case Modelos::RESULTADO_SELECIONADO:
             case Modelos::RESULTADO_PUBLICADO:

@@ -1,6 +1,6 @@
 /** What the list of changes says in each line. All names are invented. */
 import { describe, expect, it } from 'vitest';
-import { placesOf, whoLine } from './changes.ts';
+import { emailLine, placesOf, whoLine } from './changes.ts';
 
 const place = (name: string, from = '08:00', to = '18:00') => ({ name, from, to });
 
@@ -21,4 +21,16 @@ describe('who made it', () => {
 		expect(whoLine({ by: 'rita', made_by: 'hr' })).toBe('rita (RH)');
 	});
 	it('the person, who gave up, has no username here', () => expect(whoLine({ by: null, made_by: 'person' })).toBe('A própria pessoa'));
+});
+
+describe('the e-mail about changes', () => {
+	const email = { is_on: true, address: 'rita@exemplo.invalid', why_not: null, event: 'Nacional 2099' };
+	it('where it goes', () => expect(emailLine(email)).toContain('vai para rita@exemplo.invalid'));
+	it('turned off by the person', () => expect(emailLine({ ...email, is_on: false })).toBe('Você desligou o e-mail sobre mudanças de Nacional 2099.'));
+	it('HR without a record reads why there is none, and what to do', () => {
+		const line = emailLine({ ...email, address: null, why_not: 'no_record' });
+		expect(line).toContain('não tem um cadastro');
+		expect(line).toContain('crie o seu cadastro');
+	});
+	it('each other reason has its own words', () => expect(new Set((['no_role', 'no_address', 'no_text'] as const).map((why_not) => emailLine({ ...email, why_not }))).size).toBe(3));
 });
