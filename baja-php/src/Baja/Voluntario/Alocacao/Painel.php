@@ -31,8 +31,8 @@ use Baja\Voluntario\LinhasDemanda;
  * a line is Retrato's to say. Alocacoes::quadro() and pessoas() are made of
  * the same two functions, so every page says the same.
  *
- * @phpstan-type Lido array{linhas: array<int, array<string, mixed>>, quadro: array<string, mixed>, pessoas: list<array<string, mixed>>}
- *         linhas: as LinhasDemanda::daRodada(). quadro: as Alocacoes::quadro(). pessoas: each one as Alocacoes::pessoas(), all of them, by name
+ * @phpstan-type Lido array{linhas: array<int, array<string, mixed>>, quadro: array<string, mixed>, contagem: array<string, array<string, mixed>>, pessoas: list<array<string, mixed>>}
+ *         linhas: as LinhasDemanda::daRodada(). quadro: as Alocacoes::quadro(). contagem: as Contagem::de(). pessoas: each one as Alocacoes::pessoas(), all of them, by name
  */
 final class Painel
 {
@@ -63,25 +63,55 @@ final class Painel
     public function daProposta(int $rodadaId, User $leitor): ?array
     {
         $r = AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
-        $s = $this->banco->linha('SELECT s.selecao_id, s.criado_em, u.username AS por, s.estado FROM voluntario_selecao s LEFT JOIN user u ON u.user_id = s.autor_id WHERE s.rodada_id = ? ORDER BY s.selecao_id DESC LIMIT 1', [$rodadaId]);
+        $proposta = self::proposta($this->banco, $rodadaId);
+        if ($proposta === null) {
+            return null;
+        }
+        $lugares = $proposta['lugares'];
+        $gente = array_map(
+            static fn(array $p) => ['estado' => EstadoCandidatura::SELECIONADO->value] + $p, // What the run proposes, whatever they are until somebody approves it.
+            $this->retratos->gente($r, array_keys($lugares))
+        );
+        return ['selecao' => array_diff_key($proposta, ['lugares' => 0])]
+            + $this->ler($r, self::comLugares($this->retratos->de($r), $lugares), $gente);
+    }
+
+    /**
+     * Where the newest run of the selection would put each person it selected. It does not ask who wants it.
+     *
+     * @return array{selecao_id: int, criado_em: string, por: ?string, aprovada: bool, lugares: array<int, int[]>}|null null: it never ran. lugares: candidatura_id => demanda_id
+     */
+    public static function proposta(Banco $banco, int $rodadaId): ?array
+    {
+        $s = $banco->linha('SELECT s.selecao_id, s.criado_em, u.username AS por, s.estado FROM voluntario_selecao s LEFT JOIN user u ON u.user_id = s.autor_id WHERE s.rodada_id = ? ORDER BY s.selecao_id DESC LIMIT 1', [$rodadaId]);
         if ($s === null) {
             return null;
         }
         $lugares = [];
         $sairam = [EstadoCandidatura::DESISTIU->value, EstadoCandidatura::RECUSADO->value];
-        foreach ($this->banco->linhas(
+        foreach ($banco->linhas(
             "SELECT k.candidatura_id, k.lugares FROM voluntario_selecao_candidato k JOIN voluntario_candidatura c USING (candidatura_id)
              WHERE k.selecao_id = ? AND k.resultado = 'selecionado' AND c.estado NOT IN (" . Banco::marcas($sairam) . ') ORDER BY k.ordem',
             [$s['selecao_id'], ...$sairam]
         ) as $c) {
             $lugares[(int) $c['candidatura_id']] = json_decode((string) $c['lugares'], true) ?? [];
         }
-        $gente = array_map(
-            static fn(array $p) => ['estado' => EstadoCandidatura::SELECIONADO->value] + $p, // What the run proposes, whatever they are until somebody approves it.
-            $this->retratos->gente($r, array_keys($lugares))
-        );
-        return ['selecao' => ['selecao_id' => (int) $s['selecao_id'], 'criado_em' => $s['criado_em'], 'por' => $s['por'], 'aprovada' => $s['estado'] === 'aprovada']]
-            + $this->ler($r, self::comLugares($this->retratos->de($r), $lugares), $gente);
+        return ['selecao_id' => (int) $s['selecao_id'], 'criado_em' => $s['criado_em'], 'por' => $s['por'], 'aprovada' => $s['estado'] === 'aprovada', 'lugares' => $lugares];
+    }
+
+    /**
+     * The activities each person of the round asked for, the favourite first.
+     *
+     * @return array<int, int[]> candidatura_id => atividade_id; who asked for none is left out
+     */
+    public function pediram(int $rodadaId, User $leitor): array
+    {
+        AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ);
+        $pediram = [];
+        foreach ($this->banco->linhas('SELECT p.candidatura_id, p.atividade_id FROM voluntario_preferencia p JOIN voluntario_candidatura c USING (candidatura_id) WHERE c.rodada_id = ? ORDER BY p.candidatura_id, p.ordem', [$rodadaId]) as $p) {
+            $pediram[(int) $p['candidatura_id']][] = (int) $p['atividade_id'];
+        }
+        return $pediram;
     }
 
     /**
@@ -114,6 +144,7 @@ final class Painel
         return [
             'linhas' => $retrato->linhas(),
             'quadro' => self::quadro($retrato, $gente, $this->relogio->now()->format('Y-m-d H:i:s')),
+            'contagem' => Contagem::de($retrato),
             'pessoas' => array_map(static fn(array $p) => self::comOsLugares($retrato, $p), array_values(self::comOsDiasLivres($retrato, $gente, self::quando($this->banco, (int) $rodada['rodada_id'])))),
         ];
     }
@@ -159,12 +190,14 @@ final class Painel
     /**
      * When each person said that they can come.
      *
+     * @param int|null $soEsta candidatura_id: only this person
      * @return array<int, list<array{inicio: string, fim: string, nota: ?string}>> by candidatura_id
      */
-    public static function quando(Banco $banco, int $rodadaId): array
+    public static function quando(Banco $banco, int $rodadaId, ?int $soEsta = null): array
     {
         $quando = [];
-        foreach ($banco->linhas('SELECT d.candidatura_id, d.inicio, d.fim, d.nota FROM voluntario_disponibilidade d JOIN voluntario_candidatura c USING (candidatura_id) WHERE c.rodada_id = ? ORDER BY d.inicio', [$rodadaId]) as $q) {
+        [$so, $valores] = $soEsta === null ? ['', [$rodadaId]] : [' AND c.candidatura_id = ?', [$rodadaId, $soEsta]];
+        foreach ($banco->linhas('SELECT d.candidatura_id, d.inicio, d.fim, d.nota FROM voluntario_disponibilidade d JOIN voluntario_candidatura c USING (candidatura_id) WHERE c.rodada_id = ?' . $so . ' ORDER BY d.inicio', $valores) as $q) {
             $quando[$q['candidatura_id']][] = array_diff_key($q, ['candidatura_id' => 0]);
         }
         return $quando;

@@ -2905,6 +2905,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/selection/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest run of the selection of a round, in numbers */
+        get: operations["getSelectionOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/selection/run": {
         parameters: {
             query?: never;
@@ -3050,6 +3067,40 @@ export interface paths {
         };
         /** Who works where, on each day: every day, every place and everybody */
         get: operations["getAllocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everybody and every place of a round, for the pages that draw it, with what each person asked for */
+        get: operations["getAllocationMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One person of a round in a card: what opens when their name is touched */
+        get: operations["getRoundPerson"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5588,8 +5639,186 @@ export interface components {
                 name: string;
                 level: number;
             }[];
+            /** @description Each activity that has a line on a day */
+            cells: components["schemas"]["AllocationCell"][];
             lines: components["schemas"]["AllocationLine"][];
             people: components["schemas"]["AllocatedPerson"][];
+        };
+        /** @description How many people an activity has on a day, against how many were asked for. The only count: every page shows this one */
+        AllocationCell: {
+            /** @description Null for reports */
+            day: string | null;
+            activity: number;
+            /** @description Who is there, extra people included, without "default" */
+            people: number;
+            /** @description How many the demand asks for */
+            asked: number;
+            /** @description Who is on the default activity of the day. Nobody asked for a number of them */
+            default: number;
+            /** @description Only what the two numbers do not say */
+            missing: {
+                count: number;
+                /** @description In words: "juiz", "com CNH", "das 13:00 às 18:00" */
+                what: string;
+            }[];
+            /** @description All of it in words, without "default": "4 de 4, falta 1 juiz". Null when nobody was asked for and nobody is there */
+            text: string | null;
+        };
+        AllocationMap: {
+            /**
+             * @description allocation: who is where, after the result is published. proposal: where the newest run of the selection would put people; nobody has these places yet. none: the selection never ran
+             * @enum {unknown}
+             */
+            source: "allocation" | "proposal" | "none";
+            /** @description Only when source is proposal */
+            proposal: {
+                at: string | null;
+                by: string | null;
+                is_approved: boolean;
+            } | null;
+            board: components["schemas"]["Allocation"];
+            /** @description The activities each person on the board asked for, without who asked for none */
+            asked: {
+                person: number;
+                /** @description The favourite first */
+                activities: number[];
+            }[];
+        };
+        /** @description Never with the CPF, what they eat, the reasons and notes of HR, or what they answered about teams, whoever asks */
+        PersonSummary: {
+            /** @description Their candidacy in this round */
+            id: number;
+            name: string;
+            nickname: string | null;
+            photo: string | null;
+            /** @description What they are at the event: Comitê, or their rank */
+            role: string | null;
+            /** @description Their rank, also of somebody who is Comitê */
+            rank: string | null;
+            education: components["schemas"]["Education"][];
+            /** @description The city of their job */
+            works_in: string | null;
+            /**
+             * @description As in AllocationMap: where "places" comes from
+             * @enum {unknown}
+             */
+            source: "allocation" | "proposal" | "none";
+            /** @description The days of the round. Empty for reports */
+            days: string[];
+            places: {
+                day: string | null;
+                from: string | null;
+                to: string | null;
+                activities: string[];
+                is_default: boolean;
+            }[];
+            /** @description Days on which they can come and have nothing to do. They cannot come on a day that is neither here nor in "places" */
+            free: components["schemas"]["FreeDay"][];
+            /** @description The activities they asked for, the favourite first */
+            asked: components["schemas"]["IdAndName"][];
+            /** @description The newest event first, without the ones where they were absent */
+            worked: {
+                event: string;
+                year: number;
+                activities: string[];
+            }[];
+            /** @description Null: this user may not have it */
+            contact: {
+                phone: string | null;
+                email: string | null;
+            } | null;
+            /** @description For the address of their full registration. Null: this user may not open it */
+            registration: number | null;
+        };
+        SelectionOverview: {
+            id: number;
+            name: string;
+            event: number;
+            event_name: string;
+            is_draft: boolean;
+            /** @enum {unknown} */
+            kind: "presenca" | "entrega";
+            from: string | null;
+            to: string | null;
+            linked_event: string | null;
+            published_at: string | null;
+            /** @description Null when it never ran */
+            run: components["schemas"]["SelectionRunOverview"] | null;
+        };
+        /** @description Everything is counted from the demand and the people as they were when it ran */
+        SelectionRunOverview: {
+            id: number;
+            at: string | null;
+            by: string | null;
+            is_approved: boolean;
+            limit: number;
+            counts: {
+                selecionado: number;
+                lista_de_espera: number;
+                nao_elegivel: number;
+                decidir: number;
+            };
+            /** @description Places the demand asks for, on all days */
+            asked: number;
+            /** @description How many of them nobody got */
+            missing: number;
+            /** @description Empty for reports */
+            days: {
+                day: string;
+                /** @description Who can come for some part of the day, without who is not eligible */
+                could_come: number;
+                /** @description Who got a place that day, also on its default activity */
+                placed: number;
+                asked: number;
+                missing: number;
+            }[];
+            areas: {
+                id: number;
+                name: string;
+                /** @description Its place among all the areas of the event, from 0, also those that are not here. For its colour */
+                order: number;
+                /** @description Who asked for it or for anything under it, without who is not eligible */
+                asked_for_it: number;
+                /** @description For how many of them it is the first choice */
+                first_choice: number;
+                /** @description People on its fullest day */
+                needs: number;
+                /** @description Which day that is */
+                day: string | null;
+            }[];
+            reasons: {
+                /** @enum {unknown} */
+                result: "lista_de_espera" | "nao_elegivel" | "decidir";
+                /**
+                 * @description Null for a run from before reasons were kept
+                 * @enum {unknown}
+                 */
+                reason: "vinculo" | "regra" | "falta_decidir" | "decisao_rh" | "sem_dias" | "cargo" | "credencial" | "equipe" | "dias" | "ocupados" | "limite" | "minimo" | null;
+                people: number;
+            }[];
+            /** @description The run before this one */
+            before: {
+                at: string | null;
+                by: string | null;
+                missing: number;
+                /** @description Have a place now, and had none */
+                came_in: components["schemas"]["PersonAndName"][];
+                /** @description Had a place, and have none now */
+                went_out: components["schemas"]["PersonAndName"][];
+            } | null;
+        };
+        PersonAndName: {
+            /** @description Their candidacy in this round */
+            person: number;
+            name: string;
+        };
+        FreeDay: {
+            day: string;
+            periods: {
+                from: string;
+                to: string;
+                note: string | null;
+            }[];
         };
         /**
          * @description asked: of the demand. extra: made by hand. default: the default activity of the day
@@ -5637,14 +5866,7 @@ export interface components {
             has_confirmed: boolean;
             included: components["schemas"]["InclusionMark"] | null;
             /** @description Days on which they can come and have nothing to do */
-            free: {
-                day: string;
-                periods: {
-                    from: string;
-                    to: string;
-                    note: string | null;
-                }[];
-            }[];
+            free: components["schemas"]["FreeDay"][];
         };
         /** @description One day, as the volunteer reads it */
         AllocationDay: {
@@ -14182,6 +14404,31 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getSelectionOverview: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionOverview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     runSelection: {
         parameters: {
             query: {
@@ -14499,6 +14746,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Allocation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAllocationMap: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationMap"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRoundPerson: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                round: string;
+                /** @description Their candidacy in this round */
+                person: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonSummary"];
                 };
             };
             default: components["responses"]["Error"];

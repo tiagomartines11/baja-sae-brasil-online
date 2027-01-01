@@ -34,10 +34,10 @@ final class ReaderTest extends HrApiTestCase
         'GET /programs', 'POST /registrations', 'GET /registration',
         'GET /events', 'GET /event', 'GET /event/totals', 'POST /event/signups',
         'GET /rounds', 'GET /round', 'GET /round/demand', 'GET /round/demand/event', 'GET /round/demand/changes', 'GET /round/leaders',
-        'GET /round/selection', 'POST /round/selection/people', 'GET /round/publication',
+        'GET /round/selection', 'GET /round/selection/overview', 'POST /round/selection/people', 'GET /round/publication',
         'GET /round/waitlist', 'POST /round/waitlist/people', 'POST /round/people', 'GET /round/people/changes',
         'GET /round/items', 'GET /round/items/totals', 'POST /round/items/people', 'GET /round/items/person',
-        'GET /round/allocation', 'GET /attendance/day',
+        'GET /round/allocation', 'GET /round/allocation/map', 'GET /round/person', 'GET /attendance/day',
     ];
 
     /** About what somebody leads or marks. Anybody logged in may ask, and the reader's answer is an empty list. */
@@ -210,6 +210,7 @@ final class ReaderTest extends HrApiTestCase
             'GET /round/demand/changes' => ["$round&line={$this->line}"],
             'GET /round/leaders' => [$round],
             'GET /round/selection' => [$round],
+            'GET /round/selection/overview' => [$round],
             'POST /round/selection/people' => [['selection' => $run] + $list],
             'GET /round/publication' => [$round],
             'GET /round/waitlist' => [$round],
@@ -221,6 +222,8 @@ final class ReaderTest extends HrApiTestCase
             'POST /round/items/people' => [$list],
             'GET /round/items/person' => $each("$round&person=", $this->people),
             'GET /round/allocation' => [$round],
+            'GET /round/allocation/map' => [$round],
+            'GET /round/person' => $each("$round&person=", $this->people),
             // Nobody has a place before the result is out.
             'GET /attendance/day' => $this->open === null ? [] : ["$round&day=" . self::FRI],
         ];

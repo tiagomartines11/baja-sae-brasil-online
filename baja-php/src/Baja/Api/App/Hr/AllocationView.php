@@ -25,7 +25,7 @@ final class AllocationView
     {
         // The allocation begins with the result. Before it there is nothing to show, and nobody to tell.
         return $round['resultado_publicado_em'] === null
-            ? self::head($area, $request, $round) + ['untold' => 0, 'told' => 0, 'activities' => [], 'lines' => [], 'people' => []]
+            ? self::head($area, $request, $round) + ['untold' => 0, 'told' => 0, 'activities' => [], 'cells' => [], 'lines' => [], 'people' => []]
             : self::head($area, $request, $round) + self::told($area, $request, $round)
                 + self::timetable($area, $request, $round, $area->services->painel->daAlocacao((int) $round['rodada_id'], HrArea::user($request)));
     }
@@ -77,6 +77,11 @@ final class AllocationView
                 static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'level' => $a['nivel']],
                 $area->services->demandas->opcoes((int) $round['rodada_id'], HrArea::user($request))['atividades']
             ),
+            // One count for every page. See Contagem for what counts.
+            'cells' => array_map(static fn(array $c): array => [
+                'day' => $c['dia'], 'activity' => $c['atividade_id'], 'people' => $c['pessoas'], 'asked' => $c['pedidas'], 'default' => $c['no_padrao'],
+                'missing' => array_map(static fn(array $f): array => ['count' => $f['quantas'], 'what' => $f['o_que']], $c['faltam']), 'text' => $c['texto'],
+            ], array_values($read['contagem'])),
             'lines' => array_map(static function (array $l) use ($asks, $from, $isHr): array {
                 $asked = $asks[$l['demanda_id']];
                 return [
@@ -94,11 +99,17 @@ final class AllocationView
             'people' => array_map(static fn(array $p): array => [
                 'id' => $p['candidatura_id'], 'name' => $p['nome'], 'nickname' => $p['apelido'], 'role' => $p['papel']['nome'] ?? null, 'photo' => $p['foto'],
                 'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'has_confirmed' => $p['estado'] !== 'selecionado', 'included' => self::included($p['incluida'], $isHr),
-                'free' => array_map(static fn(array $d): array => ['day' => $d['dia'], 'periods' => array_map(
-                    static fn(array $q): array => ['from' => self::hour($q['inicio']), 'to' => self::hour($q['fim']), 'note' => $q['nota']], $d['periodos']
-                )], $p['livre']),
+                'free' => self::free($p['livre']),
             ], $people),
         ];
+    }
+
+    /** The days on which somebody can come and has nothing to do. @param list<array<string, mixed>> $free see Alocacoes::livre() */
+    public static function free(array $free): array
+    {
+        return array_map(static fn(array $d): array => ['day' => $d['dia'], 'periods' => array_map(
+            static fn(array $q): array => ['from' => self::hour($q['inicio']), 'to' => self::hour($q['fim']), 'note' => $q['nota']], $d['periodos']
+        )], $free);
     }
 
     /** Somebody HR put in the round without a sign-up, in every list. Null: they signed up. @param array<string, mixed>|null $mark see MarcasInclusao */

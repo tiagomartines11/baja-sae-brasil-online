@@ -411,22 +411,4 @@ final class AllocationTest extends AllocationApiTestCase
         $done = $timed('swap and tell', 8, fn(): Answer => $this->save($swap, ['mark' => $mark, 'tell' => true]))->body;
         $this->assertSame([true, 0], [$done['saved'], $done['board']['untold']]);
     }
-
-    /** People with a place, put straight into the database: through the pages it would take minutes. */
-    private function crowd(int $how_many): void
-    {
-        $now = self::ABERTA;
-        $rank = $this->rank('assessor');
-        $this->banco->transacao(function () use ($how_many, $now, $rank): void {
-            for ($i = 1; $i <= $how_many; $i++) {
-                $p = $this->pessoa("Multidao $i");
-                $this->banco->inserir('pessoa_email', ['pessoa_id' => $p, 'email' => "multidao$i@exemplo.invalid", 'principal' => 1, 'criado_em' => $now]);
-                $this->banco->inserir('pessoa_cargo', ['pessoa_id' => $p, 'cargo_id' => $rank, 'inicio' => '2099-01-01', 'motivo' => 'Teste', 'criado_em' => $now]);
-                $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $p, 'programa_id' => self::PROGRAM, 'estado' => 'aprovado', 'origem' => 'pessoa', 'enviado_em' => $now, 'criado_em' => $now]);
-                $signup = $this->banco->inserir('voluntario_inscricao', ['campanha_id' => $this->campanha, 'pessoa_id' => $p, 'estado' => 'enviada', 'origem' => 'pessoa', 'enviada_em' => $now, 'criado_em' => $now]);
-                $c = $this->banco->inserir('voluntario_candidatura', ['inscricao_id' => $signup, 'rodada_id' => $this->rodada, 'estado' => 'selecionado', 'criado_em' => $now]);
-                $this->banco->inserir('voluntario_disponibilidade', ['candidatura_id' => $c, 'inicio' => self::WED . ' 00:00:00', 'fim' => '2099-03-22 00:00:00']);
-            }
-        });
-    }
 }

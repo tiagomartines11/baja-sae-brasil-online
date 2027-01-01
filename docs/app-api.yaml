@@ -4840,6 +4840,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/SelectionPage'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/selection/overview:
+    get:
+      summary: 'The newest run of the selection of a round, in numbers'
+      operationId: getSelectionOverview
+      x-access: permission:voluntario.read
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionOverview'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/selection/run:
     post:
       summary: 'Runs the selection, again or for the first time'
@@ -5074,6 +5090,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Allocation'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/map:
+    get:
+      summary: 'Everybody and every place of a round, for the pages that draw it, with what each person asked for'
+      operationId: getAllocationMap
+      x-access: permission:voluntario.read
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationMap'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/person:
+    get:
+      summary: 'One person of a round in a card: what opens when their name is touched'
+      operationId: getRoundPerson
+      x-access: permission:voluntario.read
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+        - { name: person, in: query, required: true, description: 'Their candidacy in this round', schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonSummary'
         default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/allocation/person:
     get:
@@ -8404,7 +8453,7 @@ components:
     Allocation:
       type: object
       additionalProperties: false
-      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, untold, told, may_tell, including, now, days, hours, activities, lines, people]
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, untold, told, may_tell, including, now, days, hours, activities, cells, lines, people]
       description: 'Before the result is published there are no lines and no people'
       properties:
         id: { type: integer }
@@ -8425,8 +8474,114 @@ components:
         days: { type: array, items: { type: string }, description: 'Empty for reports' }
         hours: { oneOf: [{ $ref: '#/components/schemas/DayHours' }, { type: 'null' }] }
         activities: { type: array, items: { type: object, additionalProperties: false, required: [id, name, level], properties: { id: { type: integer }, name: { type: string }, level: { type: integer } } } }
+        cells: { type: array, items: { $ref: '#/components/schemas/AllocationCell' }, description: 'Each activity that has a line on a day' }
         lines: { type: array, items: { $ref: '#/components/schemas/AllocationLine' } }
         people: { type: array, items: { $ref: '#/components/schemas/AllocatedPerson' } }
+    AllocationCell:
+      type: object
+      additionalProperties: false
+      required: [day, activity, people, asked, default, missing, text]
+      description: 'How many people an activity has on a day, against how many were asked for. The only count: every page shows this one'
+      properties:
+        day: { type: [string, 'null'], description: 'Null for reports' }
+        activity: { type: integer }
+        people: { type: integer, description: 'Who is there, extra people included, without "default"' }
+        asked: { type: integer, description: 'How many the demand asks for' }
+        default: { type: integer, description: 'Who is on the default activity of the day. Nobody asked for a number of them' }
+        missing: { type: array, items: { type: object, additionalProperties: false, required: [count, what], properties: { count: { type: integer }, what: { type: string, description: 'In words: "juiz", "com CNH", "das 13:00 às 18:00"' } } }, description: 'Only what the two numbers do not say' }
+        text: { type: [string, 'null'], description: 'All of it in words, without "default": "4 de 4, falta 1 juiz". Null when nobody was asked for and nobody is there' }
+    AllocationMap:
+      type: object
+      additionalProperties: false
+      required: [source, proposal, board, asked]
+      properties:
+        source: { enum: [allocation, proposal, none], description: 'allocation: who is where, after the result is published. proposal: where the newest run of the selection would put people; nobody has these places yet. none: the selection never ran' }
+        proposal: { oneOf: [{ type: object, additionalProperties: false, required: [at, by, is_approved], properties: { at: { type: [string, 'null'] }, by: { type: [string, 'null'] }, is_approved: { type: boolean } } }, { type: 'null' }], description: 'Only when source is proposal' }
+        board: { $ref: '#/components/schemas/Allocation' }
+        asked: { type: array, items: { type: object, additionalProperties: false, required: [person, activities], properties: { person: { type: integer }, activities: { type: array, items: { type: integer }, description: 'The favourite first' } } }, description: 'The activities each person on the board asked for, without who asked for none' }
+    PersonSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, nickname, photo, role, rank, education, works_in, source, days, places, free, asked, worked, contact, registration]
+      description: 'Never with the CPF, what they eat, the reasons and notes of HR, or what they answered about teams, whoever asks'
+      properties:
+        id: { type: integer, description: 'Their candidacy in this round' }
+        name: { type: string }
+        nickname: { type: [string, 'null'] }
+        photo: { type: [string, 'null'] }
+        role: { type: [string, 'null'], description: 'What they are at the event: Comitê, or their rank' }
+        rank: { type: [string, 'null'], description: 'Their rank, also of somebody who is Comitê' }
+        education: { type: array, items: { $ref: '#/components/schemas/Education' } }
+        works_in: { type: [string, 'null'], description: 'The city of their job' }
+        source: { enum: [allocation, proposal, none], description: 'As in AllocationMap: where "places" comes from' }
+        days: { type: array, items: { type: string }, description: 'The days of the round. Empty for reports' }
+        places:
+          type: array
+          items: { type: object, additionalProperties: false, required: [day, from, to, activities, is_default], properties: { day: { type: [string, 'null'] }, from: { type: [string, 'null'] }, to: { type: [string, 'null'] }, activities: { type: array, items: { type: string } }, is_default: { type: boolean } } }
+        free: { type: array, items: { $ref: '#/components/schemas/FreeDay' }, description: 'Days on which they can come and have nothing to do. They cannot come on a day that is neither here nor in "places"' }
+        asked: { type: array, items: { $ref: '#/components/schemas/IdAndName' }, description: 'The activities they asked for, the favourite first' }
+        worked: { type: array, items: { type: object, additionalProperties: false, required: [event, year, activities], properties: { event: { type: string }, year: { type: integer }, activities: { type: array, items: { type: string } } } }, description: 'The newest event first, without the ones where they were absent' }
+        contact:
+          oneOf:
+            - { type: object, additionalProperties: false, required: [phone, email], properties: { phone: { type: [string, 'null'] }, email: { type: [string, 'null'] } } }
+            - { type: 'null' }
+          description: 'Null: this user may not have it'
+        registration: { type: [integer, 'null'], description: 'For the address of their full registration. Null: this user may not open it' }
+    SelectionOverview:
+      type: object
+      additionalProperties: false
+      required: [id, name, event, event_name, is_draft, kind, from, to, linked_event, published_at, run]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event: { type: integer }
+        event_name: { type: string }
+        is_draft: { type: boolean }
+        kind: { enum: [presenca, entrega] }
+        from: { type: [string, 'null'] }
+        to: { type: [string, 'null'] }
+        linked_event: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'] }
+        run: { oneOf: [{ $ref: '#/components/schemas/SelectionRunOverview' }, { type: 'null' }], description: 'Null when it never ran' }
+    SelectionRunOverview:
+      type: object
+      additionalProperties: false
+      required: [id, at, by, is_approved, limit, counts, asked, missing, days, areas, reasons, before]
+      description: 'Everything is counted from the demand and the people as they were when it ran'
+      properties:
+        id: { type: integer }
+        at: { type: [string, 'null'] }
+        by: { type: [string, 'null'] }
+        is_approved: { type: boolean }
+        limit: { type: integer }
+        counts: { type: object, additionalProperties: false, required: [selecionado, lista_de_espera, nao_elegivel, decidir], properties: { selecionado: { type: integer }, lista_de_espera: { type: integer }, nao_elegivel: { type: integer }, decidir: { type: integer } } }
+        asked: { type: integer, description: 'Places the demand asks for, on all days' }
+        missing: { type: integer, description: 'How many of them nobody got' }
+        days:
+          type: array
+          items: { type: object, additionalProperties: false, required: [day, could_come, placed, asked, missing], properties: { day: { type: string }, could_come: { type: integer, description: 'Who can come for some part of the day, without who is not eligible' }, placed: { type: integer, description: 'Who got a place that day, also on its default activity' }, asked: { type: integer }, missing: { type: integer } } }
+          description: 'Empty for reports'
+        areas:
+          type: array
+          items: { type: object, additionalProperties: false, required: [id, name, order, asked_for_it, first_choice, needs, day], properties: { id: { type: integer }, name: { type: string }, order: { type: integer, description: 'Its place among all the areas of the event, from 0, also those that are not here. For its colour' }, asked_for_it: { type: integer, description: 'Who asked for it or for anything under it, without who is not eligible' }, first_choice: { type: integer, description: 'For how many of them it is the first choice' }, needs: { type: integer, description: 'People on its fullest day' }, day: { type: [string, 'null'], description: 'Which day that is' } } }
+        reasons:
+          type: array
+          items: { type: object, additionalProperties: false, required: [result, reason, people], properties: { result: { enum: [lista_de_espera, nao_elegivel, decidir] }, reason: { enum: [vinculo, regra, falta_decidir, decisao_rh, sem_dias, cargo, credencial, equipe, dias, ocupados, limite, minimo, null], description: 'Null for a run from before reasons were kept' }, people: { type: integer } } }
+        before:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [at, by, missing, came_in, went_out]
+              properties:
+                at: { type: [string, 'null'] }
+                by: { type: [string, 'null'] }
+                missing: { type: integer }
+                came_in: { type: array, items: { $ref: '#/components/schemas/PersonAndName' }, description: 'Have a place now, and had none' }
+                went_out: { type: array, items: { $ref: '#/components/schemas/PersonAndName' }, description: 'Had a place, and have none now' }
+            - { type: 'null' }
+          description: 'The run before this one'
+    PersonAndName: { type: object, additionalProperties: false, required: [person, name], properties: { person: { type: integer, description: 'Their candidacy in this round' }, name: { type: string } } }
+    FreeDay: { type: object, additionalProperties: false, required: [day, periods], properties: { day: { type: string }, periods: { type: array, items: { type: object, additionalProperties: false, required: [from, to, note], properties: { from: { type: string }, to: { type: string }, note: { type: [string, 'null'] } } } } } }
     AllocationKind: { enum: [asked, extra, default], description: 'asked: of the demand. extra: made by hand. default: the default activity of the day' }
     AllocationLine:
       type: object
@@ -8460,7 +8615,7 @@ components:
         phone: { type: [string, 'null'] }
         has_confirmed: { type: boolean, description: 'That they come to the event' }
         included: { oneOf: [{ $ref: '#/components/schemas/InclusionMark' }, { type: 'null' }] }
-        free: { type: array, items: { type: object, additionalProperties: false, required: [day, periods], properties: { day: { type: string }, periods: { type: array, items: { type: object, additionalProperties: false, required: [from, to, note], properties: { from: { type: string }, to: { type: string }, note: { type: [string, 'null'] } } } } } }, description: 'Days on which they can come and have nothing to do' }
+        free: { type: array, items: { $ref: '#/components/schemas/FreeDay' }, description: 'Days on which they can come and have nothing to do' }
     AllocationDay:
       type: object
       additionalProperties: false
