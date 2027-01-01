@@ -14,15 +14,16 @@
 	import EventDemandScreen from './EventDemandScreen.svelte';
 	import GuidanceScreen from './GuidanceScreen.svelte';
 	import LedAttendance from './LedAttendance.svelte';
+	import LedChanges from './LedChanges.svelte';
 	import LedPeople from './LedPeople.svelte';
 	import { type MyDemand } from './demand.ts';
 	import { API } from './words.ts';
 
-	type Shown = 'attendance' | 'people' | 'demand' | 'groups' | 'event';
-	const NAMES: Record<Shown, string> = { attendance: 'Presença', people: 'Quem vai trabalhar', demand: 'Demanda', groups: 'Grupo e recado', event: 'O evento inteiro' };
+	type Shown = 'attendance' | 'people' | 'changes' | 'demand' | 'groups' | 'event';
+	const NAMES: Record<Shown, string> = { attendance: 'Presença', people: 'Quem vai trabalhar', changes: 'Mudanças', demand: 'Demanda', groups: 'Grupo e recado', event: 'O evento inteiro' };
 	const shownIn = ({ mine, canMark }: Led): Shown[] => [
 		...(canMark ? ['attendance' as const] : []),
-		...(mine === null ? [] : [...(mine.is_published ? ['people' as const] : []), 'demand' as const, 'groups' as const, ...(mine.has_event ? ['event' as const] : [])])
+		...(mine === null ? [] : [...(mine.is_published ? ['people' as const, 'changes' as const] : []), 'demand' as const, 'groups' as const, ...(mine.has_event ? ['event' as const] : [])])
 	];
 
 	const screen = loadScreen<MyDemand>(() => `${API}/demand/mine`);
@@ -72,6 +73,8 @@
 			{#key mine.id}<EventDemandScreen program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else if shows === 'groups'}
 			{#key mine.id}<GuidanceScreen program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
+		{:else if shows === 'changes'}
+			{#key mine.id}<LedChanges program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else if shows === 'people'}
 			{#key mine.id}<LedPeople program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else}

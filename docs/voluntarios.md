@@ -1083,6 +1083,26 @@ send it yet: a new version says all of their days, and it is for HR to say when.
 The change is saved all the same, Leo reads that the person was not told, and HR
 finds them in `por_avisar`.
 
+### The list of changes
+
+"Mudanças" says who changed the allocation, whom, when, from where and to where.
+HR has it as a page of the allocation, and who leads an activity as a tab of
+"Atividades que lidero". Newest first, and every column sorts it.
+
+Nothing is stored for it. Each place of a person already says when and by whom it
+was given and ended, and `MudancasAlocacao` reads that: a place that ended and one
+that began in the same second, by the same author, are one change. The places the
+selection gave are not in it, because they are where it starts.
+
+| | HR | Who leads an activity |
+|---|---|---|
+| **Which** | all, since the result was published | the ones that touch their activities, after HR's first sending |
+| **The other place** | its name | its name, also when it is of another area, and nothing else |
+| **Why** | the reason, what a leader confirmed, and what the leader was not told | never |
+
+Somebody who gives up their place is there too, and so is a call from the
+waitlist.
+
 ### An extra place
 
 HR can put somebody in any activity of the round, also when the demand asked for

@@ -110,6 +110,7 @@ final class Servicos
     public readonly Candidatos $candidatos;
     public readonly Alocacoes $alocacoes;
     public readonly AlocacaoLider $alocacaoLider;
+    public readonly MudancasAlocacao $mudancasAlocacao;
     public readonly EnviosAlocacao $enviosAlocacao;
     public readonly Inclusoes $inclusoes;
     public readonly MinhaAlocacao $minhaAlocacao;
@@ -197,6 +198,7 @@ final class Servicos
         $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras, $marcas);
         $this->enviosAlocacao = new EnviosAlocacao($banco, $relogio, $this->candidaturas, $this->itens, $this->fila, $retratos, $versoes);
         $this->alocacoes = new Alocacoes($banco, $relogio, $retratos, $this->enviosAlocacao);
+        $this->mudancasAlocacao = new MudancasAlocacao($banco);
         $this->alocacaoLider = new AlocacaoLider($banco, $relogio, $retratos, $this->demandas, $this->alocacoes);
         $this->inclusoes = new Inclusoes(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->cpfInformado, $this->ficha, $this->registroCadastro, $this->relacoes, $this->candidaturas, $this->alocacoes, $this->itens, $publicos, $this->links, $this->fila, $marcas, $this->correcaoEmail, $this->registro

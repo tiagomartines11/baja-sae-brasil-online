@@ -3228,6 +3228,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/led/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What changed in the activities somebody leads: who, when, from where and to where */
+        post: operations["listLedAllocationChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every change of the allocation of a round: who, when, from where and to where, and why */
+        post: operations["listAllocationChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/allocation/messages": {
         parameters: {
             query?: never;
@@ -5968,6 +6002,41 @@ export interface components {
             }[];
             /** @description Read the page again */
             board: null;
+        };
+        AllocationChanges: {
+            items: components["schemas"]["AllocationChangeMade"][];
+            total: number;
+            page: number;
+            pages: number;
+        };
+        AllocationChangeMade: {
+            id: string;
+            at: string;
+            /** @description Username. Null: the person, or an account that is gone */
+            by: string | null;
+            /**
+             * @description waitlist: HR called them from it. person: they gave up
+             * @enum {unknown}
+             */
+            made_by: "hr" | "leader" | "waitlist" | "person";
+            /** @description Their candidacy in this round */
+            person: number;
+            name: string;
+            /** @description Null for reports */
+            day: string | null;
+            /** @description Null: they had no place that day */
+            from: components["schemas"]["PlaceOfChange"] | null;
+            /** @description Null: they have no place that day any more */
+            to: components["schemas"]["PlaceOfChange"] | null;
+            /** @description They have no place in the round any more */
+            left_event: boolean;
+            /** @description Only HR gets them */
+            reasons: string[];
+        };
+        PlaceOfChange: {
+            name: string;
+            from: string | null;
+            to: string | null;
         };
         LedAllocationWasSaved: {
             saved: boolean;
@@ -15018,6 +15087,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedAllocationWasSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listLedAllocationChanges: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description It has none */
+                    filters?: Record<string, never>;
+                    /**
+                     * @description Blank: newest first
+                     * @enum {string}
+                     */
+                    sort?: "" | "when" | "-when" | "who" | "-who" | "person" | "-person" | "day" | "-day" | "from" | "-from" | "to" | "-to";
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description From the first sending of HR on. "reasons" is always empty */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationChanges"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAllocationChanges: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    filters?: {
+                        /** @enum {unknown} */
+                        made_by?: "" | "hr" | "leader" | "waitlist" | "person";
+                    };
+                    /**
+                     * @description Blank: newest first
+                     * @enum {string}
+                     */
+                    sort?: "" | "when" | "-when" | "who" | "-who" | "person" | "-person" | "day" | "-day" | "from" | "-from" | "to" | "-to";
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationChanges"];
                 };
             };
             default: components["responses"]["Error"];

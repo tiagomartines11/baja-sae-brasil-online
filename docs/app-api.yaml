@@ -5320,6 +5320,65 @@ paths:
               schema:
                 $ref: '#/components/schemas/LedAllocationWasSaved'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/led/changes:
+    post:
+      summary: 'What changed in the activities somebody leads: who, when, from where and to where'
+      operationId: listLedAllocationChanges
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round]
+              properties:
+                round: { type: integer }
+                filters: { type: object, additionalProperties: false, description: 'It has none' }
+                sort: { type: string, enum: ['', when, -when, who, -who, person, -person, day, -day, from, -from, to, -to], description: 'Blank: newest first' }
+                page: { type: integer }
+      responses:
+        '200':
+          description: 'From the first sending of HR on. "reasons" is always empty'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationChanges'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/allocation/changes:
+    post:
+      summary: 'Every change of the allocation of a round: who, when, from where and to where, and why'
+      operationId: listAllocationChanges
+      x-access: permission:voluntario.manage
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round]
+              properties:
+                round: { type: integer }
+                filters: { type: object, additionalProperties: false, properties: { made_by: { enum: ['', hr, leader, waitlist, person] } } }
+                sort: { type: string, enum: ['', when, -when, who, -who, person, -person, day, -day, from, -from, to, -to], description: 'Blank: newest first' }
+                page: { type: integer }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationChanges'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/allocation/messages:
     get:
       summary: 'Everybody with a place: what they would read, what changed since they were told, and what they answered'
@@ -8655,6 +8714,32 @@ components:
         people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
         counts: { type: array, items: { type: object, additionalProperties: false, required: [activity, name, before, now], properties: { activity: { type: integer }, name: { type: string }, before: { $ref: '#/components/schemas/PeopleCount' }, now: { $ref: '#/components/schemas/PeopleCount' } } }, description: 'Of each activity it touches, on that day' }
         board: { type: 'null', description: 'Read the page again' }
+    AllocationChanges:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AllocationChangeMade' } }
+        total: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+    AllocationChangeMade:
+      type: object
+      additionalProperties: false
+      required: [id, at, by, made_by, person, name, day, from, to, left_event, reasons]
+      properties:
+        id: { type: string }
+        at: { type: string }
+        by: { type: [string, 'null'], description: 'Username. Null: the person, or an account that is gone' }
+        made_by: { enum: [hr, leader, waitlist, person], description: 'waitlist: HR called them from it. person: they gave up' }
+        person: { type: integer, description: 'Their candidacy in this round' }
+        name: { type: string }
+        day: { type: [string, 'null'], description: 'Null for reports' }
+        from: { oneOf: [{ $ref: '#/components/schemas/PlaceOfChange' }, { type: 'null' }], description: 'Null: they had no place that day' }
+        to: { oneOf: [{ $ref: '#/components/schemas/PlaceOfChange' }, { type: 'null' }], description: 'Null: they have no place that day any more' }
+        left_event: { type: boolean, description: 'They have no place in the round any more' }
+        reasons: { type: array, items: { type: string }, description: 'Only HR gets them' }
+    PlaceOfChange: { type: object, additionalProperties: false, required: [name, from, to], properties: { name: { type: string }, from: { type: [string, 'null'] }, to: { type: [string, 'null'] } } }
     LedAllocationWasSaved:
       type: object
       additionalProperties: false

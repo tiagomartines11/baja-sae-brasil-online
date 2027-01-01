@@ -120,6 +120,8 @@ trait HrRequests
             '/round/led' => "&round=$round",
             '/round/led/change' => ['round' => $round, 'change' => ['kind' => 'move', 'person' => 1, 'line' => 1, 'to' => ['kind' => 'same_hours', 'activity' => 1]], 'rehearsal' => true],
             '/round/led/was-saved' => ['round' => $round, 'since' => '2099-01-10T10:00:00-03:00', 'people' => [1]],
+            '/round/led/changes' => ['round' => $round, 'page' => 1],
+            '/round/allocation/changes' => ['round' => $round, 'filters' => (object) [], 'page' => 1],
             '/round/allocation/messages' => "&round=$round",
             '/round/allocation/tell' => ['round' => $round, 'people' => [['id' => 1, 'mark' => 'x']]],
             '/round/allocation/answer' => ['round' => $round, 'person' => 1, 'seen' => null, 'answer' => 'confirmed', 'comment' => 'Texto'],

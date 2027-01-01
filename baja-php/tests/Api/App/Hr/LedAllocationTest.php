@@ -113,6 +113,34 @@ final class LedAllocationTest extends AllocationApiTestCase
         $this->assertSame($before, $this->whoIsWhere());
     }
 
+    /**
+     * Leo moves Ana. HR reads it in its list, with all that came before, and Leo in
+     * his, without a reason. Each list is closed to who is not for it.
+     */
+    public function testTheListOfChanges(): void
+    {
+        $this->tell(['Ana', 'Bia']);
+        $this->clock->moveTo('2099-01-10 12:30:00');
+        $mark = $this->send(['change' => $this->toTenda1(), 'rehearsal' => true])->body['mark'];
+        $this->send(['change' => $this->toTenda1(), 'rehearsal' => false, 'mark' => $mark]);
+
+        $mine = $this->send(['sort' => '-when', 'page' => 1], path: 'changes')->body;
+        $this->assertSame([1, 1, 1], [$mine['total'], $mine['page'], $mine['pages']]);
+        $change = $mine['items'][0];
+        $this->assertSame(
+            [$this->leo->user->getUsername(), 'leader', 'Ana Teste', self::WED, ['name' => 'Segurança', 'from' => '08:00', 'to' => '18:00'], ['name' => 'Tenda 1', 'from' => '08:00', 'to' => '18:00'], false, []],
+            [$change['by'], $change['made_by'], $change['name'], $change['day'], $change['from'], $change['to'], $change['left_event'], $change['reasons']]
+        );
+
+        $hr = fn(array $body, ?Caller $who = null): Answer => $this->manage($who ?? $this->rh, 'round/allocation/changes', ['round' => $this->rodada] + $body);
+        $this->assertSame(['leader', 'hr', 'hr'], array_column($hr([])->body['items'], 'made_by'));
+        $this->assertSame(['Ana Teste'], array_column($hr(['filters' => ['made_by' => 'leader']])->body['items'], 'name'));
+        $this->assertSame(['Ana Teste', 'Ana Teste', 'Bia Teste'], array_column($hr(['sort' => 'person'])->body['items'], 'name'));
+        $this->assertSame([422, 422, 422], [$hr(['sort' => 'reason'])->status, $hr(['filters' => ['made_by' => 'x']])->status, $this->send(['filters' => ['made_by' => 'hr']], path: 'changes')->status]);
+        $this->assertRefused(403, 'forbidden', $hr([], $this->leo));
+        $this->assertRefused(403, 'forbidden', $this->send([], $this->rh, 'changes'));
+    }
+
     /** Who leads Projeto sees Bia and not Ana. HR reads everything here and moves nobody. HR of another program gets nothing. */
     public function testWhoSeesWhat(): void
     {

@@ -29,6 +29,7 @@ export const ALLOCATION_PAGES = [
 	{ page: '', name: 'Quem faz o quê', isToRead: true },
 	{ page: 'pessoas', name: 'Pessoas', isToRead: true },
 	{ page: 'avisos', name: 'Avisos', isToRead: false },
+	{ page: 'mudancas', name: 'Mudanças', isToRead: false },
 	{ page: 'preencher', name: 'Preencher lugares', isToRead: false },
 	{ page: 'grupos', name: 'Grupos de WhatsApp', isToRead: false },
 	{ page: 'papeis', name: 'Acesso à área dos juízes', isToRead: false },
