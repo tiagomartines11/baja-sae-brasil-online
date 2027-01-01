@@ -23,7 +23,7 @@
 	import { ApiError } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/app-api.d.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { activitiesOf, dayOf, FIRST_SENDING, firstName, lineOf, linesOf, placeName, placeTarget, whichDay, type AllocationTarget } from '../allocation.ts';
+	import { activitiesOf, allocationAddress, dayOf, FIRST_SENDING, firstName, lineOf, linesOf, placeName, placeTarget, whichDay, type AllocationTarget } from '../allocation.ts';
 	import { WHO_INCLUDES } from '../inclusion.ts';
 	import { Change } from '../allocationChange.svelte.ts';
 	import { API } from '../words.ts';
@@ -135,7 +135,7 @@
 	let isLinking = $state(false);
 </script>
 
-<StepDialog {change} mayTell={board.may_tell} {step} {title} {under} back={steps.length > 1 ? back : null} isChosen={'change' in opened} {review} {onclose}>
+<StepDialog {change} mayTell={board.may_tell} {step} {title} {under} back={steps.length > 1 ? back : null} isChosen={'change' in opened} {review} messages={allocationAddress(program, round, 'avisos')} {onclose}>
 	{#if step === 'person' && person !== null}
 		<div class="card">
 			<PersonPhoto code={person.photo} name={person.name} pixels={112} />

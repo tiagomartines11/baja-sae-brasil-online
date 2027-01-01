@@ -111,27 +111,35 @@ final class AlocacaoLiderTest extends LiderDbTestCase
 
     // ---- Who is told -------------------------------------------------------
 
-    /** All three read "Segurança". Ana goes from one tent to the other, and for her nothing changed: nothing is sent, and she confirms nothing again. */
-    public function testNothingChangesForThePerson(): void
+    /**
+     * Ana said that she is coming. Leo moves her from Tenda 1 to Tenda 2, and she
+     * is told at once: a new version on her page, and an e-mail. It is still
+     * Segurança, on the same day and at the same hours, so her "confirmada" stays
+     * and nobody asks her again. HR has nobody left to tell.
+     */
+    public function testThePersonIsToldAtOnceAndKeepsTheAnswer(): void
     {
         $this->confirmar($this->gente['Ana']);
-        $feito = $this->mover('Ana', 'seguranca-2')['pessoas'][0];
-        $this->assertSame([[], false, null], [$feito['mudancas'], $feito['avisada'], $feito['nao_avisa']]);
-        $this->assertSame(['confirmada', 1], [$this->situacao($this->gente['Ana']), $this->minha($this->gente['Ana'])['numero']]);
-    }
-
-    /** The volunteers can see Tenda 2 by its name. So Ana reads something new, and is told at once, with an e-mail. */
-    public function testThePersonIsTold(): void
-    {
-        $this->mostrar('seguranca-2');
-        $this->mandar($this->gente['Caio']);
-        $this->esvaziarFila();
         $previa = $this->mover('Ana', 'seguranca-2', ensaio: true)['pessoas'][0];
-        $this->assertSame([true, null], [$previa['a_avisar'], $previa['nao_avisa']]);
+        $this->assertSame([true, null, 1], [$previa['a_avisar'], $previa['nao_avisa'], count($previa['mudancas'])]);
+        $this->assertSame(1, $this->minha($this->gente['Ana'])['numero'], 'a rehearsal tells nobody');
+
         $this->assertTrue($this->mover('Ana', 'seguranca-2')['pessoas'][0]['avisada']);
         $minha = $this->minha($this->gente['Ana']);
-        $this->assertSame([2, ['Tenda 2']], [$minha['numero'], $minha['dias'][0]['atividades']]);
+        $this->assertSame([2, ['Tenda 2'], ['Segurança']], [$minha['numero'], $minha['dias'][0]['atividades'], $minha['dias'][0]['topos']]);
+        $this->assertSame(['confirmada', 'confirmada'], [$minha['resposta'], $this->situacao($this->gente['Ana'])]);
         $this->assertSame(1, $this->quantas('voluntario_email', "estado = 'pendente' AND chave LIKE 'alocacao:%'"));
+        $this->assertSame(0, $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar']);
+    }
+
+    /** Bia had not answered, and Caio cannot come on Wednesday. They change places: both are told, and what each of them said, or did not say, is the same as before. */
+    public function testASwapKeepsBothAnswers(): void
+    {
+        $this->naoPosso($this->gente['Caio'], [self::QUA], 'Tenho prova');
+        $feito = $this->s->alocacaoLider->trocar($this->gente['Bia'], $this->tenda1, $this->gente['Caio'], $this->tenda2, Mudanca::doLider($this->leo, confirmou: true));
+        $this->assertSame([true, true], array_column($feito['pessoas'], 'avisada'));
+        $this->assertSame(['sem_resposta', 'nao_pode'], [$this->situacao($this->gente['Bia']), $this->situacao($this->gente['Caio'])]);
+        $this->assertSame([['Tenda 2'], ['Tenda 1']], [$this->minha($this->gente['Bia'])['dias'][0]['atividades'], $this->minha($this->gente['Caio'])['dias'][0]['atividades']]);
     }
 
     /**
@@ -143,8 +151,6 @@ final class AlocacaoLiderTest extends LiderDbTestCase
     #[DataProvider('naoAvisadas')]
     public function testSomebodyWhoIsNotTold(Closure $antes): void
     {
-        $this->mostrar('seguranca-2');
-        $this->mandar($this->gente['Caio']);
         $antes->call($this);
         $enviadas = $this->quantas('voluntario_alocacao_envio');
         $previa = $this->mover('Ana', 'seguranca-2', ensaio: true)['pessoas'][0];
@@ -402,7 +408,7 @@ final class AlocacaoLiderTest extends LiderDbTestCase
         $this->assertSame([], $this->s->alocacaoLider->ultimas($this->rodada, $todos, $this->leo));
         $this->mover('Ana', 'seguranca-2');
         $this->rhMove('Caio', 'final');
-        $this->assertSame([$this->gente['Ana'] => ['mudou' => '2099-03-17 10:00:00', 'avisou' => null]], $this->s->alocacaoLider->ultimas($this->rodada, $todos, $this->leo));
+        $this->assertSame([$this->gente['Ana'] => ['mudou' => '2099-03-17 10:00:00', 'avisou' => '2099-03-17 10:00:00']], $this->s->alocacaoLider->ultimas($this->rodada, $todos, $this->leo));
         $this->assertSame([], $this->s->alocacaoLider->ultimas($this->rodada, [], $this->leo));
     }
 

@@ -51,6 +51,7 @@ export const REGRAS = {
   lider_no_seu: 'Quem lidera uma atividade só mexeu no que é dela: a demanda, e quem trabalha lá',
   lider_na_hora: 'Quem lidera não mudou ninguém antes do primeiro envio do RH',
   lider_avisa: 'Quem um líder mudou de lugar foi avisado, ou o líder leu que não foi',
+  resposta_fica: 'Quem um líder mudou só respondeu de novo se mudou o dia, a hora ou a atividade principal',
   lider_sem_porque: 'Quem lidera não leu por que o RH afasta alguém de uma atividade',
   lider_soube: 'Quem lidera recebeu o e-mail sobre o que o RH mudou nas atividades dele',
   lista_de_mudancas: 'Cada mudança de quem lidera está na lista do RH e na dele, com a conta de quem a fez',

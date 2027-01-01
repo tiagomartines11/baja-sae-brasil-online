@@ -9,12 +9,12 @@
  * A leader is meant to read names, so Sessao does not look for them here. HR's
  * internal notes are looked for in every answer.
  */
-import { mesmosDias } from './atividades.ts'
+import { compromisso, mesmosDias } from './atividades.ts'
 import type { Fora } from './alocacao.ts'
 import { NOTA_INTERNA } from './cena.ts'
 import type { Opcoes } from './necessidade.ts'
 import type { Pessoa } from './pessoas.ts'
-import { alguemDoLider, emDoisLugares, mudaram, parDoLider, type Aviso, type DoLider, type Quadro } from './quadro.ts'
+import { alguemDoLider, emDoisLugares, lugarDe, mudaram, parDoLider, type Aviso, type DoLider, type Quadro } from './quadro.ts'
 import { PODE_RECUSAR, type Rodada } from './rodada.ts'
 import { Sessao, type Resposta } from './sessao.ts'
 
@@ -179,23 +179,35 @@ export class Lideranca {
   // ---- One change, and what must be true of every one ----------------------------
 
   async #mudar(passo: string, change: Mudanca, tocados: number[]): Promise<void> {
-    const antes = await this.#quadro()
+    const [antes, liam] = [await this.#quadro(), await this.#avisos()]
     const ensaio = (await this.#pedir(change, { rehearsal: true, worked_until: {} })).dados
     this.#conferir('ensaio_nao_salva', `ver o que muda: ${passo}`, !ensaio.saved && mudaram(antes, await this.#quadro()).length === 0, 'alguém mudou de lugar')
     const feito = (await this.#pedir(change, salvar(ensaio))).dados
     this.#movidos.push(...tocados)
     this.#soEstes(passo, antes, await this.#quadro(), tocados)
-    for (const p of feito.people) this.#conferir('lider_avisa', passo, p.told || !p.would_be_told || p.cannot_tell !== null, 'alguém não foi avisado, e ninguém disse isso a quem lidera')
-    await this.#leram(passo, feito.people.filter((p) => p.told).map((p) => p.person))
+    // Another activity is always something new to read, also from one tent to the other.
+    for (const p of feito.people) this.#conferir('lider_avisa', passo, p.told || p.cannot_tell !== null, 'alguém não foi avisado, e ninguém disse isso a quem lidera')
+    await this.#leram(passo, feito.people.filter((p) => p.told).map((p) => p.person), liam)
   }
 
-  /** Who was told reads on their own page what HR's list says that they do. */
-  async #leram(passo: string, ids: number[]): Promise<void> {
-    const { people } = await this.#r.ler<{ people: Aviso[] }>('abrir os avisos', 'round/allocation/messages')
-    for (const { name, days } of people.filter((a) => ids.includes(a.id))) {
-      const pessoa = this.#r.robo(name)!
-      const pagina = await this.#fora.atividades(pessoa, (a) => a.ler())
-      this.#conferir('atividades_certas', passo, pagina !== null && mesmosDias(pagina.days, days), 'foi avisada, e a página mostra outra coisa', pessoa.conta)
+  /**
+   * Who was told reads on their own page what HR's list says that they do, each activity by its own name. What they
+   * had answered is still there when the day, the hours and the main activity are the same, and only then.
+   *
+   * @param antes HR's list before the change
+   */
+  async #leram(passo: string, ids: number[], antes: Aviso[]): Promise<void> {
+    const quadro = await this.#quadro()
+    for (const { id, name, days, answer } of (await this.#avisos()).filter((a) => ids.includes(a.id))) {
+      const { conta } = this.#r.robo(name)!
+      const pagina = await this.#fora.atividades(this.#r.robo(name)!, (a) => a.ler())
+      this.#conferir('atividades_certas', passo, pagina !== null && mesmosDias(pagina.days, days), 'foi avisada, e a página mostra outra coisa', conta)
+      const errado = (pagina?.days ?? []).find((d) => String(d.activities) !== String(lugarDe(quadro, id, d.day!)?.activities.map((a) => a.name) ?? ''))
+      this.#conferir('nome_certo', passo, errado === undefined, `lê "${errado?.activities.join(', ')}", e não é o nome do lugar em que está`, conta)
+      const lia = antes.find((a) => a.id === id)!
+      const fica = lia.answer !== null && compromisso(lia.days) === compromisso(days)
+      this.#conferir('resposta_fica', passo, (answer !== null) === fica, fica ? 'perdeu a resposta que já tinha dado' : 'ficou com uma resposta que era sobre outra coisa', conta)
+      if (fica) this.#r.feito('mudados por quem lidera, sem confirmar de novo')
     }
   }
 
@@ -241,6 +253,10 @@ export class Lideranca {
   /** Whom HR keeps away from some activities: #longeDaEquipe is about them. */
   async #presas(): Promise<Set<number>> {
     return new Set((await this.#quadro()).people.filter((p) => this.#r.robo(p.name)?.rh.equipe === 'restrito').map((p) => p.id))
+  }
+
+  async #avisos(): Promise<Aviso[]> {
+    return (await this.#r.ler<{ people: Aviso[] }>('abrir os avisos', 'round/allocation/messages')).people
   }
 
   #quadro(): Promise<Quadro> {

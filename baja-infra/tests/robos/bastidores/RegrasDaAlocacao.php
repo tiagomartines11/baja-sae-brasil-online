@@ -70,9 +70,10 @@ final class RegrasDaAlocacao
              UNION SELECT m.robo FROM mensagens m WHERE m.codigo = 'alocacao' AND NOT EXISTS (SELECT 1 FROM avisos v WHERE v.robo = m.robo AND m.chave = CONCAT('alocacao:', v.envio_id))",
             'foi avisada sem e-mail, ou recebeu um e-mail sem aviso',
         ],
+        // The fingerprint has no names: another name for the same work is something new.
         'Ninguém foi avisado de novo sem nada de novo para ler' => [
             'SELECT COUNT(*) FROM avisos WHERE numero > 1',
-            'SELECT v.robo FROM avisos v JOIN avisos antes ON antes.candidatura_id = v.candidatura_id AND antes.numero = v.numero - 1 AND antes.encerrado_em IS NULL AND antes.impressao = v.impressao',
+            'SELECT v.robo FROM avisos v JOIN avisos antes ON antes.candidatura_id = v.candidatura_id AND antes.numero = v.numero - 1 AND antes.encerrado_em IS NULL AND antes.impressao = v.impressao AND antes.conteudo = v.conteudo',
             'recebeu duas vezes o mesmo aviso',
         ],
         // "Aparece na inscrição" is only about the sign-up form: here it changes nothing.

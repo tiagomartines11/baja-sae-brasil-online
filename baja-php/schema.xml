@@ -2619,7 +2619,7 @@
     <column name="atividade_catalogo_id" phpName="AtividadeCatalogoId" type="INTEGER" required="true"/>
     <column name="nome" phpName="Nome" type="VARCHAR" size="120" description="empty: the name in the catalogue"/>
     <column name="ordem" phpName="Ordem" type="INTEGER" required="true" defaultValue="0"/>
-    <column name="mostrar_ao_voluntario" phpName="MostrarAoVoluntario" type="BOOLEAN" required="true" defaultValue="true" description="0: the volunteer is shown the activity above"/>
+    <column name="mostrar_ao_voluntario" phpName="MostrarAoVoluntario" type="BOOLEAN" required="true" defaultValue="true" description="0: the sign-up form does not offer it. Whoever works there reads its name all the same"/>
     <column name="avalia_equipes" phpName="AvaliaEquipes" type="BOOLEAN" required="true" defaultValue="false" description="a declared tie to a team matters here"/>
     <column name="prova_id" phpName="ProvaId" type="CHAR" size="3"/>
     <column name="fila_id" phpName="FilaId" type="INTEGER"/>

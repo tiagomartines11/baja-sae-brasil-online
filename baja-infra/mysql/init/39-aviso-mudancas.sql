@@ -20,5 +20,8 @@ CREATE TABLE IF NOT EXISTS `voluntario_aviso_desligado` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Who turned off the e-mail about changes of the allocation, in this campaign. No row: it is on.';
 
+ALTER TABLE `voluntario_atividade`
+    MODIFY COLUMN `mostrar_ao_voluntario` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '0: the sign-up form does not offer it. Whoever works there reads its name all the same';
+
 INSERT INTO `propel_migration` (`execution_datetime`, `version`) VALUES
   (NULL, 1799900000);

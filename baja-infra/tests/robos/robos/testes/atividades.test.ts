@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Atividades, mesmosDias, type Dia, type Pagina } from '../atividades.ts'
+import { Atividades, compromisso, mesmosDias, type Dia, type Pagina } from '../atividades.ts'
 import type { Cena } from '../cena.ts'
 import { Diario, type Regra } from '../diario.ts'
 import type { Pessoa } from '../pessoas.ts'
@@ -80,5 +80,13 @@ test('the same days are the same, and any difference is seen: the activity, the 
   assert.ok(!mesmosDias(um, [dia('2027-01-02', 'Final'), um[1]!]))
   assert.ok(!mesmosDias(um, [{ ...um[0]!, from: '09:00' }, um[1]!]))
   assert.ok(!mesmosDias(um, [{ ...um[0]!, tops: ['Segurança'] }, um[1]!]), 'the name of the one at the top')
-  assert.ok(!mesmosDias(um, [{ ...um[0]!, done: [{ from: '08:00', to: '09:00', activities: ['Final'] }] }, um[1]!]))
+  assert.ok(!mesmosDias(um, [{ ...um[0]!, done: [{ from: '08:00', to: '09:00', activities: ['Final'], tops: [null] }] }, um[1]!]))
+})
+
+/** Tenda 1 and Tenda 2 are both part of Segurança. */
+test('an answer is about the day, the hours and the main activity, and not about the tent', () => {
+  const tenda = (qual: string, mais: Partial<Dia> = {}): Dia => ({ ...dia('2027-01-02', qual), tops: ['Segurança'], ...mais })
+  assert.equal(compromisso([tenda('Tenda 1')]), compromisso([tenda('Tenda 2')]))
+  assert.equal(compromisso([tenda('Tenda 1')]), compromisso([dia('2027-01-02', 'Segurança')]))
+  for (const outra of [tenda('Tenda 1', { day: '2027-01-03' }), tenda('Tenda 1', { from: '12:00' }), dia('2027-01-02', 'Projeto')]) assert.notEqual(compromisso([tenda('Tenda 1')]), compromisso([outra]))
 })

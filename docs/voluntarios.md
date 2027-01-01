@@ -445,7 +445,9 @@ docker compose exec baja-app php scripts/voluntarios-cadastro-base.php \
 ```
 
 This only simulates. Add `--gravar` to write. Loading a file again changes
-nothing. Changing a name in it and loading again changes the name. The `codigo` of
+nothing. Changing a name in it and loading again changes the name. People who were
+already told their activities go on reading the old name of an activity, so the
+command says how many HR has to tell, and where. The `codigo` of
 each item never changes, and nothing is ever deleted: use `"ativo": false`.
 
 To link a round to its event once it exists, HR [chooses it on
@@ -1076,12 +1078,17 @@ the limits, and the change itself is the one of HR (`Alocacoes::mover` and
 He gives no reason. What he confirmed, and what he was not told, is written in
 the reason of the place, for HR.
 
-**The person is told at once**, if what they read changes. If Tenda 1 and Tenda 2
-both show as "Segurança" to volunteers, nothing goes out. Somebody is not told
-when HR never sent them anything, or changed something else for them and did not
-send it yet: a new version says all of their days, and it is for HR to say when.
-The change is saved all the same, Leo reads that the person was not told, and HR
-finds them in `por_avisar`.
+**The person is told at once.** Another activity is always something new to read,
+also from Tenda 1 to Tenda 2: they get a new version and the e-mail. It is the
+same day, the same hours and still Segurança, so what they had answered stays. If
+the place had started, or it is under another activity at the top, they are asked
+again.
+
+Somebody is not told when HR never sent them anything, or changed something else
+for them and did not send it yet: a new version says all of their days, and it is
+for HR to say when. The change is saved all the same, Leo reads that the person was
+not told, and HR finds them in `por_avisar`. A new name of an activity that HR did
+not send yet stops nobody: it goes with the same version.
 
 ### The list of changes
 
@@ -1243,6 +1250,11 @@ exactly as they read it.
   "Tenda 2" is one: they get a new version and the e-mail. The day, the hours and
   the activity at the top (Segurança) are the same, so **what they had answered
   stays**, and they do not confirm again. If one of the three is different, they do.
+- **Another name for an activity is a change too**, also of the one at the top above
+  it. Whoever reads the old name has to be told, and what they answered stays.
+- **How many people HR still has to tell** is on every page of the allocation, and
+  in the window after each change, with the link to "Avisos". Names change with
+  [the command](#setting-up-a-program), which says it at the end.
 - The page shows what was last sent, and not the plan of now. Versions from before
   v7 may say "Segurança" for Tenda 1, or "Atividade a combinar com o RH". They go
   on reading so, and those people are in `mudou` until HR sends again.

@@ -54,7 +54,10 @@ test('a leader swaps two people, fills a full place, and HR reads who did it', a
 	await moveButton(page, 'Nara').click();
 	await button(dialog, 'Trocar com alguém').click();
 	await button(dialog, /^Ravi Liderado/).click();
-	await button(dialog, /^Salvar/).click();
+	await button(dialog, 'Salvar e avisar Nara e Ravi').click();
+	// Both read something new, so both are told at once. How many others HR has to tell is not for Lena.
+	await expect(dialog.getByText(/^Aviso enviado/)).toHaveCount(2);
+	await expect(dialog.getByRole('link', { name: 'Ver quem' })).toHaveCount(0);
 	await button(dialog, 'Pronto').click();
 	await expect(activity(page, 'Suspensão')).toContainText('Nara Liderada');
 	await expect(activity(page, 'Projeto')).toContainText('Ravi Liderado');

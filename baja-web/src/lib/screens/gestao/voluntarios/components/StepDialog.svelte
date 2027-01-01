@@ -14,11 +14,11 @@
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
 	import WhatsAppButton from '#lib/components/WhatsAppButton.svelte';
-	import { fewNames, WHO_TELLS, type Allocation } from '../allocation.ts';
+	import { fewNames, untoldLine, WHO_TELLS, type Allocation } from '../allocation.ts';
 	import type { Change } from '../allocationChange.svelte.ts';
 	import ChangeReview from './ChangeReview.svelte';
 
-	let { change, mayTell, step, title, under = '', back = null, isChosen = false, forward, review, done, reading, saving, onclose, children }: {
+	let { change, mayTell, step, title, under = '', back = null, isChosen = false, forward, review, done, reading, saving, messages, onclose, children }: {
 		change: Change;
 		mayTell: boolean;
 		/** Which one HR is choosing in: another one starts at its top. */
@@ -38,6 +38,8 @@
 		reading?: Snippet;
 		/** The buttons that save, in place of HR's. */
 		saving?: Snippet;
+		/** The address of "Avisos", to say after a change how many people HR still has to tell. Only for HR. */
+		messages?: string;
 		/** @param saved the board after a change, or null: nothing was saved. @param isOld somebody else changed it: look again */
 		onclose: (saved: Allocation | null, outcome: string, isOld: boolean) => void;
 		children: Snippet;
@@ -45,6 +47,7 @@
 
 	const TITLES = { until: 'Este lugar já começou', review: 'Confira antes de salvar', unknown: 'A conexão caiu', old: 'Alguém mudou isto antes de você', done: 'Mudança salva' };
 	const isChoosing = $derived(change.step === 'choosing');
+	const untold = $derived(messages === undefined || change.board === null ? null : untoldLine(change.board));
 	/** What is on the screen. A new rehearsal is another screen too. */
 	const screen = $derived(isChoosing ? step : change.step === 'review' ? `review ${change.rehearsal?.mark ?? ''}` : change.step);
 
@@ -130,6 +133,7 @@
 					{/each}
 				</ul>
 				{@render done?.()}
+				{#if untold !== null && untold.link !== null}<p class="untold">{untold.text} <a href={messages} onclick={() => close()}>{untold.link}</a></p>{/if}
 			{:else}{@render children()}{/if}
 		</div>
 	{/key}
@@ -283,5 +287,14 @@
 	.done span {
 		color: var(--ink-muted);
 		font-size: 15px;
+	}
+	.untold {
+		margin-top: var(--space-4);
+	}
+	.untold a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--link);
 	}
 </style>

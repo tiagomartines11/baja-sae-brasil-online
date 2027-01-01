@@ -20,8 +20,8 @@ use Baja\Voluntario\Alocacao\Mudanca;
  *       Tenda 2        1 person asked for on Wednesday:  Caio
  *     Projeto          1 person asked for on Wednesday:  Davi
  *
- * Every place is taken, and HR told everybody what they do. The volunteers do
- * not see the tents: all three read "Segurança" on their pages.
+ * Every place is taken, and HR told everybody what they do. The sign-up form
+ * does not offer the tents. Who works in one reads its name all the same.
  */
 abstract class LiderDbTestCase extends AlocacaoDbTestCase
 {
@@ -51,17 +51,11 @@ abstract class LiderDbTestCase extends AlocacaoDbTestCase
         $this->esvaziarFila();
     }
 
-    /** One more activity of the competition, hidden from the volunteers unless $mostrar. */
-    protected function atividadeNova(string $codigo, string $nome, ?string $acima, bool $mostrar = false): void
+    /** One more activity of the competition, which the sign-up form does not offer. */
+    protected function atividadeNova(string $codigo, string $nome, ?string $acima): void
     {
         $catalogo = $this->s->cadastros->salvar('atividade_catalogo', 'ZZEXEMPLO', $codigo, ['nome' => $nome], null, $acima);
-        $this->s->rodadas->salvarAtividade($this->rodada, $catalogo, ['mostrar_ao_voluntario' => $mostrar, 'ordem' => 90], null);
-    }
-
-    /** From now on the volunteers see this activity by its name. */
-    protected function mostrar(string $codigo): void
-    {
-        $this->s->rodadas->salvarAtividade($this->rodada, $this->catalogo($codigo), ['mostrar_ao_voluntario' => true], null);
+        $this->s->rodadas->salvarAtividade($this->rodada, $catalogo, ['mostrar_ao_voluntario' => false, 'ordem' => 90], null);
     }
 
     /** Somebody HR appoints to lead this activity. They get a login, and the role until the last day of the event. */

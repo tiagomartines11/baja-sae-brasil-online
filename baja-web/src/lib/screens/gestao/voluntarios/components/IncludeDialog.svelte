@@ -13,7 +13,7 @@
 <script lang="ts">
 	import { ApiError } from '#lib/api/client.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { FIRST_SENDING, firstName, openingDay, placeName, placeTarget, whichDay, type Allocation, type AllocationLine, type AllocationTarget } from '../allocation.ts';
+	import { allocationAddress, FIRST_SENDING, firstName, openingDay, placeName, placeTarget, whichDay, type Allocation, type AllocationLine, type AllocationTarget } from '../allocation.ts';
 	import { Change, type Inclusion } from '../allocationChange.svelte.ts';
 	import { BY, foundText, inclusionPost, type By, type Found, type Included, type Search } from '../inclusion.ts';
 	import { roundAddress } from '../rounds.ts';
@@ -104,7 +104,7 @@
 	const title = $derived({ search: 'Incluir quem não se inscreveu', found: found.length === 1 ? 'É esta pessoa?' : 'É uma destas pessoas?', form: 'Quem é a pessoa?', teams: `${name} tem ligação com alguma equipe?`, where: `Para onde ${name} vai?` }[step]);
 </script>
 
-<StepDialog {change} mayTell={board.may_tell} {step} {title} under={line === null ? '' : [whichDay(line.day), placeName(line)].join(' · ')} back={steps.length > 1 ? () => (steps = steps.slice(0, -1)) : null} {onclose}>
+<StepDialog {change} mayTell={board.may_tell} {step} {title} under={line === null ? '' : [whichDay(line.day), placeName(line)].join(' · ')} back={steps.length > 1 ? () => (steps = steps.slice(0, -1)) : null} messages={allocationAddress(program, round, 'avisos')} {onclose}>
 	{#if step === 'search'}
 		<p class="skips">Isto pula a inscrição normal. Use só quando falta gente e não há mais tempo.</p>
 		<p>Primeiro, veja se a pessoa já está no sistema.</p>
