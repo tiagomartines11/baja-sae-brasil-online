@@ -1054,6 +1054,35 @@ nothing is saved, and HR reads who and why: they can save it without telling tha
 person. The answer has each person's telephone, because during the event an e-mail
 is too slow. Without `avisar`, `por_avisar` lists who still has to be told.
 
+### Who leads an activity moves their people
+
+Leo leads Segurança, and so also Tenda 1 and Tenda 2 below it. During the event
+he moves Ana from Tenda 1 to Tenda 2, or swaps Bia and Caio, on his own page
+("Atividades que lidero", "Quem vai trabalhar"). It counts at once, and HR can
+undo it. `AlocacaoLider` is the service for that page, `Alocacao\AlcadaLider` has
+the limits, and the change itself is the one of HR (`Alocacoes::mover` and
+`trocar`), with the same checks.
+
+| | |
+|---|---|
+| **When** | from HR's first sending in the round until its last day |
+| **Who** | whoever already works in an activity Leo leads |
+| **Where to** | another activity he leads, on the same day and at the same hours. If nobody is missing there, [an extra place](#an-extra-place) opens. The demand informs, and never stops him |
+| **Not his** | a line shared with an activity of somebody else, other days, other hours, people of other areas, the waitlist, and taking somebody off the event. These are HR's |
+| **Always refused** | HR keeps the person away from that activity because of a team, or the person already works somewhere else at that time. He reads that HR has to do it, and not why |
+| **He reads it and says yes** | the rank, the credential or Comitê that was asked for, and hours the person did not offer |
+| **Only HR reads it** | a registration not approved, and an answer about teams that nobody evaluated. The change is saved, and HR's board shows it |
+
+He gives no reason. What he confirmed, and what he was not told, is written in
+the reason of the place, for HR.
+
+**The person is told at once**, if what they read changes. If Tenda 1 and Tenda 2
+both show as "Segurança" to volunteers, nothing goes out. Somebody is not told
+when HR never sent them anything, or changed something else for them and did not
+send it yet: a new version says all of their days, and it is for HR to say when.
+The change is saved all the same, Leo reads that the person was not told, and HR
+finds them in `por_avisar`.
+
 ### An extra place
 
 HR can put somebody in any activity of the round, also when the demand asked for

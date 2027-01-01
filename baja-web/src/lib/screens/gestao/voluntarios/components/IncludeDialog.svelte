@@ -13,7 +13,7 @@
 <script lang="ts">
 	import { ApiError } from '#lib/api/client.ts';
 	import { session } from '#lib/session/session.svelte.ts';
-	import { firstName, openingDay, placeName, placeTarget, whichDay, type Allocation, type AllocationLine, type AllocationTarget } from '../allocation.ts';
+	import { FIRST_SENDING, firstName, openingDay, placeName, placeTarget, whichDay, type Allocation, type AllocationLine, type AllocationTarget } from '../allocation.ts';
 	import { Change, type Inclusion } from '../allocationChange.svelte.ts';
 	import { BY, foundText, inclusionPost, type By, type Found, type Included, type Search } from '../inclusion.ts';
 	import { roundAddress } from '../rounds.ts';
@@ -154,6 +154,7 @@
 	{/snippet}
 
 	{#snippet review()}
+		{#if board.may_tell && board.told === 0 && change.tellable.length > 0}<p>{FIRST_SENDING}</p>{/if}
 		{#if included !== null}
 			<p class="skips">Isto pula a inscrição normal.{#if included.sends_link}&nbsp;O cadastro de {name} continua “em análise”, e {name} recebe por e-mail um link para completar.{/if}</p>
 			{#each Object.entries(included.suggestions) as [field, better] (field)}

@@ -5899,6 +5899,8 @@ export interface components {
                 state: string;
                 /** @description Null until they confirm that they are coming, unless this user has voluntario.read */
                 phone: string | null;
+                /** @description When the place begins. Two people can swap when this and "to" are the same */
+                place_from: string | null;
                 /** @description Later than the place begins when they came from another one during the day */
                 from: string | null;
                 to: string | null;

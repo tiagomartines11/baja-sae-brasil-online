@@ -15,11 +15,14 @@
  */
 import { ApiError } from '#lib/api/client.ts';
 import type { components } from '#lib/api/app-api.d.ts';
+import type { LedAllocationChange } from './ledAllocation.ts';
 import { firstName, mayBeSaved, messagesToSend, namesOf, needsReason, offersReason, OTHER_REASON, type Allocation, type AllocationChange, type AllocationChanged, type AllocationTarget } from './allocation.ts';
 
 /** Somebody who never signed up gets a place: see inclusion.ts. */
 export type Inclusion = { kind: 'include' } & { who: components['schemas']['WhoIsIncluded']; teams: { has_ties: boolean; ties: string | null } | null; to: AllocationTarget };
 
+/** What the server is asked to do: by HR, or by who leads an activity. */
+type Wanted = AllocationChange | Inclusion | LedAllocationChange;
 type WasSaved = components['schemas']['AllocationWasSaved'];
 /** Sends to one of the addresses under round/allocation/. */
 export type Post = <Answer>(path: 'change' | 'was-saved', body: Record<string, unknown>) => Promise<Answer>;
@@ -49,7 +52,7 @@ export class Change {
 	/** What is wrong in each field, when the server says so. */
 	fields = $state.raw<Readonly<Record<string, string>>>({});
 
-	#wanted: AllocationChange | Inclusion | null = null;
+	#wanted: Wanted | null = null;
 	readonly #post: Post;
 	readonly #alwaysReason: boolean;
 
@@ -73,7 +76,7 @@ export class Change {
 	}
 	readonly hasMessage = $derived(Object.keys(messagesToSend(this.messages, this.people.map(({ person }) => person))).length > 0);
 
-	async rehearse(change: AllocationChange | Inclusion) {
+	async rehearse(change: Wanted) {
 		this.#wanted = change;
 		[this.until, this.absent, this.messages, this.reason, this.otherReason] = [{}, {}, {}, '', ''];
 		await this.#work('rehearsing', async () => {

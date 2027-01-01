@@ -6,6 +6,10 @@
 	Whoever uses it draws the steps in which HR chooses. The rest is the same for
 	every change, and is here: until when somebody worked, what would change,
 	saving, a lost connection, and who was told (allocationChange.svelte.ts).
+
+	Who leads an activity uses it too (LedChangeDialog.svelte). They read and
+	press something else in the last step: "reading" and "saving" are theirs, and
+	without them the window is HR's.
 -->
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
@@ -14,7 +18,7 @@
 	import type { Change } from '../allocationChange.svelte.ts';
 	import ChangeReview from './ChangeReview.svelte';
 
-	let { change, mayTell, step, title, under = '', back = null, isChosen = false, forward, review, done, onclose, children }: {
+	let { change, mayTell, step, title, under = '', back = null, isChosen = false, forward, review, done, reading, saving, onclose, children }: {
 		change: Change;
 		mayTell: boolean;
 		/** Which one HR is choosing in: another one starts at its top. */
@@ -30,6 +34,10 @@
 		/** Above what would change, and below who was told. */
 		review?: Snippet;
 		done?: Snippet;
+		/** What would change, in place of what HR reads. */
+		reading?: Snippet;
+		/** The buttons that save, in place of HR's. */
+		saving?: Snippet;
 		/** @param saved the board after a change, or null: nothing was saved. @param isOld somebody else changed it: look again */
 		onclose: (saved: Allocation | null, outcome: string, isOld: boolean) => void;
 		children: Snippet;
@@ -106,7 +114,7 @@
 				{/each}
 			{:else if change.step === 'review'}
 				{@render review?.()}
-				<ChangeReview {change} {mayTell} />
+				{#if reading === undefined}<ChangeReview {change} {mayTell} />{:else}{@render reading()}{/if}
 			{:else if change.step === 'unknown'}
 				<p>Não chegou resposta: a mudança pode ter sido salva ou não. Quando o sinal voltar, veja antes de fazer de novo.</p>
 			{:else if change.step === 'old'}
@@ -136,7 +144,8 @@
 			</div>
 			<div class="forward">
 				{#if change.step === 'review'}
-					{#if mayTell && change.tellable.length > 0}
+					{#if saving !== undefined}{@render saving()}
+					{:else if mayTell && change.tellable.length > 0}
 						<button type="button" class="button primary" disabled={change.busy !== ''} onclick={() => change.save(true)}>{tellLabel}</button>
 						<button type="button" class="button" disabled={change.busy !== ''} onclick={() => change.save(false)}>Salvar sem avisar</button>
 					{:else}

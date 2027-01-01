@@ -48,10 +48,10 @@ final class AlocacaoLider
      * The whole round, by day. Empty until the result is published.
      *
      * @return array{rodada_id: int, nome: string, campanha: string, inicio: string, fim: string, porque: ?string, atividades: list<array{atividade_id: int, nome: string, nivel: int, lidera: bool}>,
-     *         dias: list<array{dia: ?string, atividades: list<array{atividade_id: int, conta: ?string, no_padrao: int, pessoas: list<array{candidatura_id: int, demanda_id: int, nome: string, apelido: ?string, papel: ?string, estado: string, telefone: ?string, inicio: ?string, fim: ?string, porque: ?string}>}>}>}
+     *         dias: list<array{dia: ?string, atividades: list<array{atividade_id: int, conta: ?string, no_padrao: int, pessoas: list<array{candidatura_id: int, demanda_id: int, nome: string, apelido: ?string, papel: ?string, estado: string, telefone: ?string, lugar_inicio: ?string, inicio: ?string, fim: ?string, porque: ?string}>}>}>}
      *         porque: in words, why nobody can be moved now; null: they can. Of a person: why this one cannot
      *         atividades: what they lead and what is below, a tree in order. lidera: false for what only the demand of the program lets them read
-     *         dias: only with something to show, and each only with the activities that have somebody, or that somebody was asked for. conta: "4 de 5", see Contagem. inicio: from when this person is there, later than the place's when they came from another during the day
+     *         dias: only with something to show, and each only with the activities that have somebody, or that somebody was asked for. conta: "4 de 5", see Contagem. lugar_inicio: when the place begins. inicio: from when this person is there, later when they came from another during the day
      * @throws \Baja\Pessoa\Recusado SEM_PERMISSAO, also when there is no such round
      */
     public function quadro(int $rodadaId, User $leitor): array
@@ -142,7 +142,7 @@ final class AlocacaoLider
                 $pessoa = [
                     'candidatura_id' => $id, 'demanda_id' => $demandaId, 'nome' => $p['nome'], 'apelido' => $p['apelido'], 'papel' => $p['papel']['nome'] ?? null, 'estado' => $p['estado'],
                     'telefone' => $veTelefones || EstadoCandidatura::from($p['estado'])->confirmou() ? $p['telefone'] : null,
-                    'inicio' => $retrato->inicio($id, $demandaId), 'fim' => $l['fim'], 'porque' => AlcadaLider::porqueFica($l, $suas, $agora),
+                    'lugar_inicio' => $l['inicio'], 'inicio' => $retrato->inicio($id, $demandaId), 'fim' => $l['fim'], 'porque' => AlcadaLider::porqueFica($l, $suas, $agora),
                 ];
                 foreach ($l['atividades'] as $a) {
                     $dias[(string) $l['dia']][$a['atividade_id']]['pessoas'][] = $pessoa;

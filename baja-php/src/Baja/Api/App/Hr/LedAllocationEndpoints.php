@@ -63,7 +63,7 @@ final class LedAllocationEndpoints
                 'id' => $a['atividade_id'], 'count' => $a['conta'], 'by_default' => $a['no_padrao'],
                 'people' => array_map(static fn(array $p): array => [
                     'person' => $p['candidatura_id'], 'line' => $p['demanda_id'], 'name' => $p['nome'], 'nickname' => $p['apelido'], 'role' => $p['papel'], 'state' => $p['estado'],
-                    'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'from' => AllocationView::hour($p['inicio']), 'to' => AllocationView::hour($p['fim']), 'why_not' => $p['porque'],
+                    'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'place_from' => AllocationView::hour($p['lugar_inicio']), 'from' => AllocationView::hour($p['inicio']), 'to' => AllocationView::hour($p['fim']), 'why_not' => $p['porque'],
                 ], $a['pessoas']),
             ], $d['atividades'])], $b['dias']),
         ];

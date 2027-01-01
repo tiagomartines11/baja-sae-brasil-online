@@ -52,6 +52,9 @@ export function untoldLine({ untold, told }: Counts): { text: string; link: stri
 /** Who may tell people. Said to whoever may not. */
 export const WHO_TELLS = 'Quem avisa as pessoas é quem tem o papel “RH de voluntários”.';
 
+/** HR's first sending also lets the leaders move their people (BAJAAPP-174). Said before it, and never again. */
+export const FIRST_SENDING = 'Depois deste envio, os líderes podem mudar as pessoas dentro das suas atividades.';
+
 // ---- The board --------------------------------------------------------------
 
 /** During the event the board opens on today. Before and after it, on the first day. */

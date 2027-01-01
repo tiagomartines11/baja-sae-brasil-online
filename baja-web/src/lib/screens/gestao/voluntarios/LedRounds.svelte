@@ -9,12 +9,12 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { dayRange } from '#lib/screens/voluntarios/dates.ts';
-	import ActivityPeople from './components/ActivityPeople.svelte';
 	import { ledRounds, type AttendanceRounds, type Led } from './attendance.ts';
 	import DemandScreen from './DemandScreen.svelte';
 	import EventDemandScreen from './EventDemandScreen.svelte';
 	import GuidanceScreen from './GuidanceScreen.svelte';
 	import LedAttendance from './LedAttendance.svelte';
+	import LedPeople from './LedPeople.svelte';
 	import { type MyDemand } from './demand.ts';
 	import { API } from './words.ts';
 
@@ -30,7 +30,6 @@
 	let chosen = $state<number | null>(null);
 	/** Until they choose, the first one: during the event who came, and before it who comes. */
 	let asked = $state<Shown | null>(null);
-	let activity = $state<number | null>(null);
 </script>
 
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para ver as atividades que você lidera.">
@@ -74,16 +73,7 @@
 		{:else if shows === 'groups'}
 			{#key mine.id}<GuidanceScreen program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else if shows === 'people'}
-			{@const led = mine.activities.find(({ id }) => id === activity) ?? mine.activities[0]}
-			{#if mine.activities.length > 1}
-				<label>
-					<span>Atividade</span>
-					<select class="input" value={led.id} onchange={(event) => (activity = Number(event.currentTarget.value))}>
-						{#each mine.activities as { id, name } (id)}<option value={id}>{name}</option>{/each}
-					</select>
-				</label>
-			{/if}
-			{#key led.id}<ActivityPeople program={mine.program} activity={led.id} />{/key}
+			{#key mine.id}<LedPeople program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else}
 			{#key mine.id}<DemandScreen program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{/if}
