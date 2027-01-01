@@ -9,6 +9,7 @@ namespace Baja\Voluntario\Alocacao;
  *     Lugar::linha(12)                                  this line, if it has room
  *     Lugar::atividade(5, '2027-03-21')                 any activity of the round, on the normal day
  *     Lugar::atividade(5, '2027-03-21', '12:00', '18:00')   the same, at other hours
+ *     Lugar::mesmasHoras(5)                             any activity, on the day and at the hours of the place they leave
  *     Lugar::padrao('2027-03-21')                       the default activity of that day
  *     Lugar::nenhum()                                   nowhere
  *
@@ -38,6 +39,12 @@ final class Lugar
     public static function atividade(int $atividadeId, ?string $dia, ?string $inicio = null, ?string $fim = null): self
     {
         return new self('atividade', $atividadeId, $dia, $inicio, $fim);
+    }
+
+    /** Only to move somebody. When it is the default activity of that day and has room, they go there instead of to an extra place. */
+    public static function mesmasHoras(int $atividadeId): self
+    {
+        return new self('mesmas_horas', $atividadeId);
     }
 
     public static function padrao(string $dia): self

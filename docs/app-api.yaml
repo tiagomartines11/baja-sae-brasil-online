@@ -5242,6 +5242,84 @@ paths:
               schema:
                 $ref: '#/components/schemas/AllocationAccepted'
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/led:
+    get:
+      summary: 'Who works in the activities somebody leads, on each day, with "4 de 5"'
+      operationId: getLedAllocation
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - { name: round, in: query, required: true, schema: { type: string, pattern: '^\d{1,9}$' } }
+      responses:
+        '200':
+          description: 'For who leads an activity: only theirs and the ones below. Whoever writes the demand of the whole program reads all of them'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedAllocation'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/led/change:
+    post:
+      summary: 'Who leads an activity moves somebody among the activities they lead, or swaps two people. Who has to be told is told'
+      operationId: changeLedAllocation
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, change, rehearsal]
+              properties:
+                round: { type: integer }
+                change: { $ref: '#/components/schemas/LedAllocationChange' }
+                rehearsal: { type: boolean, description: 'Only says what would happen' }
+                confirmed: { type: boolean, description: 'They read what is in "confirm", and go on' }
+                worked_until: { type: object, additionalProperties: { type: [string, boolean] }, description: 'By person: "10:42", or false for who did not work' }
+                mark: { type: string, description: 'Of the rehearsal. Required to save' }
+      responses:
+        '200':
+          description: 'With "rehearsal", nothing was saved'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedAllocationChanged'
+        default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/round/led/was-saved:
+    post:
+      summary: 'The answer to a change of who leads an activity was lost on the way: did it work?'
+      operationId: wasLedAllocationSaved
+      x-access: permission:voluntario.demand
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/LedActivity'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [round, since, people]
+              properties:
+                round: { type: integer }
+                since: { type: string, description: '"at" of the rehearsal' }
+                people: { type: array, minItems: 1, items: { type: integer } }
+      responses:
+        '200':
+          description: 'It changes nothing'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedAllocationWasSaved'
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/round/allocation/messages:
     get:
       summary: 'Everybody with a place: what they would read, what changed since they were told, and what they answered'
@@ -8532,6 +8610,59 @@ components:
         is_extra: { type: boolean, description: 'It makes an extra place. A reason is welcome, and not required' }
         people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
         board: { oneOf: [{ $ref: '#/components/schemas/Allocation' }, { type: 'null' }] }
+    PeopleCount: { type: [string, 'null'], description: '"4 de 5", or "4 de 4, falta 1 juiz": who is there, against who was asked for. Null: nobody is there, and nobody was asked for' }
+    LedAllocation:
+      type: object
+      additionalProperties: false
+      required: [id, name, event_name, from, to, today, why_not, activities, days]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        event_name: { type: string }
+        from: { type: string }
+        to: { type: string }
+        today: { type: string, description: 'On our clock' }
+        why_not: { type: [string, 'null'], description: 'Why this user can move nobody now. Null: they can' }
+        activities: { type: array, items: { type: object, additionalProperties: false, required: [id, name, level, is_led], properties: { id: { type: integer }, name: { type: string }, level: { type: integer }, is_led: { type: boolean, description: 'False: they only read it' } } }, description: 'A tree, in order' }
+        days: { type: array, items: { type: object, additionalProperties: false, required: [day, activities], properties: { day: { type: [string, 'null'], description: 'Null for reports' }, activities: { type: array, items: { $ref: '#/components/schemas/LedAllocationActivity' } } } }, description: 'Only days and activities with something to show. Empty before the result is published' }
+    LedAllocationActivity:
+      type: object
+      additionalProperties: false
+      required: [id, count, by_default, people]
+      properties:
+        id: { type: integer }
+        count: { $ref: '#/components/schemas/PeopleCount' }
+        by_default: { type: integer, description: 'How many are there because it is the default activity of the day. Not in "count"' }
+        people: { type: array, items: { type: object, additionalProperties: false, required: [person, line, name, nickname, role, state, phone, from, to, why_not], properties: { person: { type: integer, description: 'Their candidacy in this round' }, line: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, role: { type: [string, 'null'] }, state: { type: string }, phone: { type: [string, 'null'], description: 'Null until they confirm that they are coming, unless this user has voluntario.read' }, from: { type: [string, 'null'], description: 'Later than the place begins when they came from another one during the day' }, to: { type: [string, 'null'] }, why_not: { type: [string, 'null'], description: 'Why this person cannot be moved by who leads' } } } }
+    LedAllocationChange:
+      description: 'Each names the place the person was on, so that an old page is refused'
+      oneOf:
+        - { type: object, additionalProperties: false, required: [kind, person, line, to], properties: { kind: { const: move }, person: { type: integer }, line: { type: integer }, to: { $ref: '#/components/schemas/SameHoursTarget' } } }
+        - { type: object, additionalProperties: false, required: [kind, person, line, other, other_line], properties: { kind: { const: swap }, person: { type: integer }, line: { type: integer }, other: { type: integer }, other_line: { type: integer } } }
+    SameHoursTarget: { type: object, additionalProperties: false, required: [kind, activity], properties: { kind: { const: same_hours }, activity: { type: integer } }, description: 'Another activity, on the day and at the hours of the place they leave' }
+    LedAllocationChanged:
+      type: object
+      description: 'As AllocationChanged. "photo" and "earlier_changes" are always empty, and the phone is there only for who confirmed that they are coming'
+      additionalProperties: false
+      required: [saved, mark, at, time, confirm, is_extra, people, counts, board]
+      properties:
+        saved: { type: boolean, description: 'False in a rehearsal' }
+        mark: { type: string }
+        at: { type: string }
+        time: { type: string, description: 'The hour on our clock' }
+        confirm: { type: array, items: { type: string }, description: 'What they have to read and confirm' }
+        is_extra: { type: boolean, description: 'It makes an extra place' }
+        people: { type: array, items: { type: object, additionalProperties: false, required: [person, name, nickname, photo, phone, changes, earlier_changes, confirm, worked_until, would_be_told, told, cannot_tell], properties: { person: { type: integer }, name: { type: string }, nickname: { type: [string, 'null'] }, photo: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' } }, earlier_changes: { type: array, items: { $ref: '#/components/schemas/AllocationDayChange' }, description: 'They were never told these: a new sending tells them too' }, confirm: { type: array, items: { type: string } }, worked_until: { type: [string, 'null'], description: 'Ask until when they worked, with this hour filled in. Null: do not ask' }, would_be_told: { type: boolean, description: 'Telling them sends something new. Only then a message can go' }, told: { type: boolean }, cannot_tell: { type: [string, 'null'], description: 'Why' } } } }
+        counts: { type: array, items: { type: object, additionalProperties: false, required: [activity, name, before, now], properties: { activity: { type: integer }, name: { type: string }, before: { $ref: '#/components/schemas/PeopleCount' }, now: { $ref: '#/components/schemas/PeopleCount' } } }, description: 'Of each activity it touches, on that day' }
+        board: { type: 'null', description: 'Read the page again' }
+    LedAllocationWasSaved:
+      type: object
+      additionalProperties: false
+      required: [saved, told_people, board]
+      properties:
+        saved: { type: boolean }
+        told_people: { type: array, items: { type: integer } }
+        board: { type: 'null', description: 'Read the page again' }
     AllocationIncluded:
       type: object
       additionalProperties: false

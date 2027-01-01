@@ -253,7 +253,7 @@ final class Demandas
     }
 
     /** @return list<array{atividade_id: int, atividade_catalogo_id: int, nome: string, parent_id: ?int, nivel: int}> the activities of a round, each one followed by those under it */
-    private function arvore(int $rodadaId): array
+    public function arvore(int $rodadaId): array
     {
         $abaixo = [];
         foreach ($this->banco->linhas('SELECT a.atividade_id, a.atividade_catalogo_id, COALESCE(a.nome, k.nome) AS nome, a.parent_id FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ? ORDER BY a.ordem, a.atividade_id', [$rodadaId]) as $a) {

@@ -24,6 +24,9 @@ use DateTimeImmutable;
  * trabalhou_ate), and on the same day they are somewhere else only from then on.
  *
  * IT KNOWS NOBODY'S NAME, because its refusals become messages and records.
+ *
+ * SOMEBODY WHO LEADS AN ACTIVITY may do less ($alcada, see AlcadaLider). Every
+ * step asks, and what they may not read goes to $soRh, for the record.
  */
 final class Plano
 {
@@ -31,6 +34,8 @@ final class Plano
 
     /** @var array<int, array{confirmar: string[], ate_sugerido: ?string}> by candidatura_id: everybody this touches */
     private array $pessoas = [];
+    /** @var array<int, string[]> candidatura_id => what is not right about them, and the leader who makes the change does not read */
+    private array $soRh = [];
     /** @var list<array{0: int, 1: int, 2: array{0: string, 1: string}|null}> who leaves which line, and from when until when they worked there */
     private array $saem = [];
     /** @var list<array{0: int, 1: int}> */
@@ -43,8 +48,9 @@ final class Plano
     /**
      * @param array<int, string|null> $estados candidatura_id => where they are in the round, just read and locked
      * @param string $agora AAAA-MM-DD HH:MM:SS
+     * @param AlcadaLider|null $alcada the limits of the leader who makes the change; null: HR does
      */
-    public function __construct(public readonly Retrato $retrato, private Mudanca $como, private array $estados, private string $agora)
+    public function __construct(public readonly Retrato $retrato, private Mudanca $como, private array $estados, private string $agora, private ?AlcadaLider $alcada = null)
     {
     }
 
@@ -75,6 +81,7 @@ final class Plano
     /** @throws Recusado ESTADO: they are not there any more. VALOR_INVALIDO: the hour until which they worked is missing, or is not possible */
     public function tirar(int $candidaturaId, int $demandaId): void
     {
+        $this->alcada?->conferirSaida($this->retrato->linhas()[$demandaId] ?? null);
         if (!in_array($demandaId, $this->retrato->lugares()[$candidaturaId] ?? [], true)) {
             throw new Recusado(Recusado::ESTADO, 'Esta pessoa não está mais neste lugar. Veja de novo o quadro.');
         }
@@ -99,9 +106,11 @@ final class Plano
             'linha' => [$this->comVaga($para->id), null, []],
             'padrao' => [$this->doPadrao((string) $para->dia), null, []],
             'atividade' => $this->daAtividade($candidaturaId, $para),
+            'mesmas_horas' => $this->nasMesmasHoras($candidaturaId, (int) $para->id),
             'nenhum' => throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha para onde a pessoa vai.'),
         };
         $id = $linha['demanda_id'];
+        $this->alcada?->conferirEntrada($this->deixou($candidaturaId), $linha);
         if (in_array([$candidaturaId, $id], array_map(static fn(array $s) => [$s[0], $s[1]], $this->saem), true)) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha outro lugar: é o mesmo em que a pessoa já está.');
         }
@@ -110,13 +119,14 @@ final class Plano
         }
         $retrato = $nova === null ? $this->retrato : $this->retrato->com($linha);
         $impede = $retrato->impede($candidaturaId, $id);
+        $avisos = [...$retrato->avisosPorCodigo($candidaturaId, $id), ...$confirmar];
+        [$confirmar, $soRh] = $this->alcada?->separar($avisos, $impede) ?? [array_values($avisos), []];
         if ($impede !== null) {
             throw new Recusado(Recusado::VALOR_INVALIDO, $impede);
         }
         if ($linha['fim'] !== null && $retrato->inicio($candidaturaId, $id) >= $linha['fim']) {
             throw new Recusado(Recusado::VALOR_INVALIDO, 'O novo lugar termina antes da hora em que a pessoa saiu do outro. Se ela não trabalhou no outro, diga isso.');
         }
-        $confirmar = [...$retrato->avisos($candidaturaId, $id), ...$confirmar];
         if ($soSeCouber && $confirmar !== []) {
             throw new Recusado(Recusado::CONFIRMAR, sprintf(self::CONFIRMAR, implode(' ', $confirmar)));
         }
@@ -126,6 +136,7 @@ final class Plano
         }
         $this->retrato->por($candidaturaId, $id);
         $this->entram[] = [$candidaturaId, $id];
+        $this->soRh[$candidaturaId] = $soRh;
         $this->vagou[$id] = max(0, ($this->vagou[$id] ?? 0) - 1);
         $this->pessoas[$candidaturaId] = ['confirmar' => [...($this->pessoas[$candidaturaId]['confirmar'] ?? []), ...$confirmar], 'ate_sugerido' => $this->pessoas[$candidaturaId]['ate_sugerido'] ?? null];
     }
@@ -144,6 +155,12 @@ final class Plano
     /** @throws Recusado CONFIRMAR: HR has to say yes. VALOR_INVALIDO: the reason for it is missing. An extra place alone needs none */
     public function conferir(): void
     {
+        if ($this->alcada !== null) { // Who leads an activity says yes, and gives no reason.
+            if ($this->confirmar() !== [] && !$this->como->mesmoAssim) {
+                throw new Recusado(Recusado::CONFIRMAR, 'Leia e confirme antes de salvar: ' . implode(' ', $this->confirmar()));
+            }
+            return;
+        }
         Confirmacao::motivo($this->confirmar(), $this->como->motivo, $this->como->mesmoAssim, self::CONFIRMAR);
     }
 
@@ -166,9 +183,29 @@ final class Plano
             $banco->inserir('voluntario_demanda_atividade', ['demanda_id' => $ids[$provisorio], 'ordem' => 1, 'atividade_id' => $n['atividade_id']]);
         }
         foreach ($this->entram as [$c, $id]) {
-            $motivo = Confirmacao::motivo($this->pessoas[$c]['confirmar'], $this->como->motivo, true, '');
-            $banco->inserir('voluntario_alocacao', ['candidatura_id' => $c, 'demanda_id' => $ids[$id] ?? $id, 'origem' => 'rh', 'autor_id' => $autor, 'criado_em' => $this->agora, 'motivo' => $motivo]);
+            $motivo = $this->alcada === null ? Confirmacao::motivo($this->pessoas[$c]['confirmar'], $this->como->motivo, true, '') : AlcadaLider::registro($this->pessoas[$c]['confirmar'], $this->soRh[$c]);
+            $banco->inserir('voluntario_alocacao', ['candidatura_id' => $c, 'demanda_id' => $ids[$id] ?? $id, 'origem' => $this->alcada === null ? 'rh' : 'lider', 'autor_id' => $autor, 'criado_em' => $this->agora, 'motivo' => $motivo]);
         }
+    }
+
+    /** The line this person leaves in this change; null: none so far. */
+    private function deixou(int $candidaturaId): ?array
+    {
+        $suas = array_filter($this->saem, static fn(array $s) => $s[0] === $candidaturaId);
+        return $suas === [] ? null : $this->retrato->linhas()[end($suas)[1]];
+    }
+
+    /** The day of a leader's change: it is always one. In a round of reports, null. */
+    public function dia(): ?string
+    {
+        return $this->saem === [] ? null : $this->retrato->linhas()[$this->saem[0][1]]['dia'];
+    }
+
+    /** @return int[] every activity of the places that somebody leaves or takes */
+    public function atividades(): array
+    {
+        $linhas = array_map(fn(array $x) => $this->retrato->linhas()[$x[1]], [...$this->saem, ...$this->entram]);
+        return array_values(array_unique(array_merge(...array_map(static fn(array $l) => array_column($l['atividades'], 'atividade_id'), $linhas))));
     }
 
     /** @return array{0: ?string, 1: array{0: string, 1: string}|null} the hour to suggest ("HH:MM", null when the place has not started), and from when until when they worked there */
@@ -221,7 +258,24 @@ final class Plano
         throw new Recusado(Recusado::ESTADO, 'Este dia não tem atividade padrão.');
     }
 
-    /** @return array{0: array<string, mixed>, 1: array{atividade_id: int, dia: ?string, inicio: ?string, fim: ?string}|null, 2: string[]} the line, what to save when it is an extra place, and what the demand asks for that the person is not */
+    /** Another activity, on the day and at the hours of the place this person leaves. @return array{0: array<string, mixed>, 1: ?array<string, mixed>, 2: array<string, string>} as daAtividade() */
+    private function nasMesmasHoras(int $candidaturaId, int $atividadeId): array
+    {
+        $deixou = $this->deixou($candidaturaId) ?? throw new Recusado(Recusado::ESTADO, 'Esta pessoa não está mais neste lugar. Veja de novo o quadro.');
+        if (array_column($deixou['atividades'], 'atividade_id') === [$atividadeId]) {
+            throw new Recusado(Recusado::VALOR_INVALIDO, 'Escolha outra atividade: a pessoa já está nesta.');
+        }
+        $hora = static fn(string $campo): ?string => $deixou['horas_proprias'] ? substr($deixou[$campo], 11, 5) : null;
+        $achou = $this->daAtividade($candidaturaId, Lugar::atividade($atividadeId, $deixou['dia'], $hora('inicio'), $hora('fim')));
+        foreach ($achou[1] === null ? [] : $this->retrato->linhas() as $l) { // Before making an extra place: is it the default activity of the day?
+            if ($l['tipo'] === LinhasDemanda::PADRAO && array_column($l['atividades'], 'atividade_id') === [$atividadeId] && [$l['dia'], $l['inicio'], $l['fim']] === [$deixou['dia'], $deixou['inicio'], $deixou['fim']] && LinhasDemanda::temVaga($l)) {
+                return [$l, null, []];
+            }
+        }
+        return $achou;
+    }
+
+    /** @return array{0: array<string, mixed>, 1: array{atividade_id: int, dia: ?string, inicio: ?string, fim: ?string}|null, 2: array<string, string>} the line, what to save when it is an extra place, and what the demand asks for that the person is not */
     private function daAtividade(int $candidaturaId, Lugar $para): array
     {
         $atividade = $this->retrato->atividades()[$para->id] ?? throw new Recusado(Recusado::NAO_EXISTE, 'Esta atividade não é desta rodada.');

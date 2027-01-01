@@ -26,10 +26,24 @@ use Closure;
  *                credential), answer about teams not evaluated, registration
  *                not approved
  *
+ * Each of these has a code, because somebody who leads an activity may not
+ * read all of them (AlcadaLider).
+ *
  * The words never have personal data: they end up in messages and records.
  */
 final class Retrato
 {
+    /** The codes of avisosPorCodigo(). */
+    public const NAO_CONTA = 'nao_conta';
+    public const NAO_PODE = 'nao_pode';
+    public const SEM_DIAS = 'sem_dias';
+    public const FORA_DO_HORARIO = 'fora_do_horario';
+    public const CARGO = 'cargo';
+    public const CREDENCIAL = 'credencial';
+    public const EQUIPES = 'equipes';
+    public const CADASTRO = 'cadastro';
+    public const SOBREPOE = 'sobrepoe';
+
     /** @var array<int, array<string, mixed>>|null */
     private ?array $pessoas = null;
     /** @var array<int, string[]>|null */
@@ -180,38 +194,45 @@ final class Retrato
      */
     public function avisos(int $candidaturaId, int $demandaId): array
     {
+        return array_values($this->avisosPorCodigo($candidaturaId, $demandaId));
+    }
+
+    /** @return array<string, string> the same, by its code */
+    public function avisosPorCodigo(int $candidaturaId, int $demandaId): array
+    {
         $p = $this->pessoa($candidaturaId);
         if ($p === null) {
-            return ['Esta inscrição não conta: veja se a pessoa tem outra.'];
+            return [self::NAO_CONTA => 'Esta inscrição não conta: veja se a pessoa tem outra.'];
         }
         $l = ['inicio' => $this->inicio($candidaturaId, $demandaId)] + $this->linhas[$demandaId];
         $this->naoPodem ??= ($this->lerNaoPodem)();
+        $podeTudo = static fn(): bool => Disponibilidade::de(array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1]], $p['periodos']))->cobre($l['inicio'], $l['fim']);
         $avisos = [
-            'A pessoa respondeu que não pode neste dia.' => in_array($l['dia'], $this->naoPodem[$candidaturaId] ?? [], true),
-            'A pessoa não disse em que dias pode ir.' => $l['dia'] !== null && $p['periodos'] === [],
-            'Fora dos dias ou horários que a pessoa informou.' => $l['dia'] !== null && $p['periodos'] !== []
-                && !Disponibilidade::de(array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1]], $p['periodos']))->cobre($l['inicio'], $l['fim']),
-            ...array_fill_keys($this->naoServe($candidaturaId, $demandaId), true),
-            'Falta avaliar o que a pessoa respondeu sobre vínculo com equipes.' => ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA,
-            'O cadastro de voluntário não está aprovado.' => $p['cadastro'] !== EstadoCadastro::APROVADO->value,
+            self::NAO_PODE => in_array($l['dia'], $this->naoPodem[$candidaturaId] ?? [], true) ? 'A pessoa respondeu que não pode neste dia.' : null,
+            self::SEM_DIAS => $l['dia'] !== null && $p['periodos'] === [] ? 'A pessoa não disse em que dias pode ir.' : null,
+            self::FORA_DO_HORARIO => $l['dia'] !== null && $p['periodos'] !== [] && !$podeTudo() ? 'Fora dos dias ou horários que a pessoa informou.' : null,
+            ...$this->naoServe($candidaturaId, $demandaId),
+            self::EQUIPES => ($p['relacao']['resultado'] ?? null) === RelacoesEquipe::AGUARDA ? 'Falta avaliar o que a pessoa respondeu sobre vínculo com equipes.' : null,
+            self::CADASTRO => $p['cadastro'] !== EstadoCadastro::APROVADO->value ? 'O cadastro de voluntário não está aprovado.' : null,
         ];
+        $junto = [];
         foreach ($this->lugares[$candidaturaId] ?? [] as $id) {
             $o = $this->linhas[$id];
             if ($id !== $demandaId && $l['inicio'] !== null && $o['inicio'] !== null && $l['inicio'] < $o['fim'] && $o['inicio'] < $l['fim']) {
-                $avisos['O horário se sobrepõe ao do dia ' . date('d/m', (int) strtotime($o['dia'])) . '.'] = true;
+                $junto[] = 'ao do dia ' . date('d/m', (int) strtotime($o['dia']));
             }
         }
-        return array_keys(array_filter($avisos));
+        return array_filter($avisos) + ($junto === [] ? [] : [self::SOBREPOE => 'O horário se sobrepõe ' . implode(' e ', $junto) . '.']);
     }
 
-    /** @return string[] in words, what the line asks for that they are not, or do not have: Comitê, a rank, a credential */
+    /** @return array<string, string> by its code, in words, what the line asks for that they are not, or do not have: Comitê, a rank, a credential */
     public function naoServe(int $candidaturaId, int $demandaId): array
     {
         [$l, $p] = [$this->linhas[$demandaId], $this->pessoa($candidaturaId)];
-        return $p === null ? [] : array_keys(array_filter([
-            self::porqueNaoServe($l, $p) => !Motor::aceita(['credencial' => null] + $l, $p),
-            'Não tem a credencial que o lugar pede.' => !Motor::aceita(['comite' => false, 'cargo' => null] + $l, $p),
-        ]));
+        return $p === null ? [] : array_filter([
+            self::CARGO => Motor::aceita(['credencial' => null] + $l, $p) ? null : self::porqueNaoServe($l, $p),
+            self::CREDENCIAL => Motor::aceita(['comite' => false, 'cargo' => null] + $l, $p) ? null : 'Não tem a credencial que o lugar pede.',
+        ]);
     }
 
     /** In words, for somebody who is not what the line asks for: Comitê, or a rank. */
