@@ -16,7 +16,8 @@ declare(strict_types=1);
  * This program does what the real services and the browser do, together: it
  * checks the signature, undoes the encryption, and keeps the message, for the
  * test to look at. It is written from the standards (RFC 8291, 8188, 8292),
- * and shares no code with what it tests.
+ * and shares no code with what it tests. What a browser would throw away is
+ * refused here too (BrowserDecryption.php), and the test sees no message.
  *
  *     PHP_CLI_SERVER_WORKERS=8 php -S 127.0.0.1:8099 fake-push-service.php
  *
@@ -41,6 +42,11 @@ declare(strict_types=1);
  *   redirect  sends the caller to another address
  */
 
+use Baja\Tests\Push\Support\BrowserDecryption;
+
+// Without Composer: this program runs alone.
+require_once __DIR__ . '/BrowserDecryption.php';
+
 $dir = sys_get_temp_dir() . '/push-teste-' . $_SERVER['SERVER_PORT'];
 @mkdir($dir);
 
@@ -52,13 +58,6 @@ $answer = static function (int $status, mixed $body = null): never {
     exit($body === null ? '' : json_encode($body, JSON_UNESCAPED_UNICODE));
 };
 $bytes = static fn(string $base64url): string => (string) base64_decode(strtr($base64url, '-_', '+/'));
-
-/** A P-256 public key of 65 bytes, for OpenSSL. */
-$publicKey = static fn(string $point): \OpenSSLAsymmetricKey => openssl_pkey_get_public(
-    "-----BEGIN PUBLIC KEY-----\n"
-    . chunk_split(base64_encode(hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200') . $point), 64, "\n")
-    . '-----END PUBLIC KEY-----'
-) ?: throw new RuntimeException('not a P-256 key');
 
 if ($path === '/reset') {
     array_map(unlink(...), glob("$dir/*") ?: []);
@@ -122,7 +121,7 @@ try {
     };
     $raw = $bytes($signature);
     $der = $integer(substr($raw, 0, 32)) . $integer(substr($raw, 32));
-    if (openssl_verify("$head.$claims", "\x30" . chr(strlen($der)) . $der, $publicKey($bytes($key)), OPENSSL_ALGO_SHA256) !== 1) {
+    if (openssl_verify("$head.$claims", "\x30" . chr(strlen($der)) . $der, BrowserDecryption::publicKey($bytes($key)), OPENSSL_ALGO_SHA256) !== 1) {
         throw new RuntimeException('the VAPID signature is wrong');
     }
     $claims = json_decode($bytes($claims), true);
@@ -132,26 +131,11 @@ try {
 
     // ---- What does it say? ----
     $device = json_decode((string) @file_get_contents("$dir/$id.device"), true) ?? throw new RuntimeException('no such device');
-    $body = (string) file_get_contents('php://input');
-    if (($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') !== 'aes128gcm' || strlen($body) > 4096) {
-        throw new RuntimeException('not encrypted as it should, or too long');
+    if (($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') !== 'aes128gcm') {
+        throw new RuntimeException('not encrypted as it should');
     }
-    $salt = substr($body, 0, 16);
-    $theirPoint = substr($body, 21, ord($body[20]));
-    $sealed = substr($body, 21 + ord($body[20]));
-
-    $own = openssl_pkey_new(['ec' => ['curve_name' => 'prime256v1', 'd' => $bytes($device['private'])]]);
-    $ec = openssl_pkey_get_details($own)['ec'];
-    $ownPoint = "\x04" . str_pad($ec['x'], 32, "\0", STR_PAD_LEFT) . str_pad($ec['y'], 32, "\0", STR_PAD_LEFT);
-    $shared = str_pad((string) openssl_pkey_derive($publicKey($theirPoint), $own), 32, "\0", STR_PAD_LEFT);
-    $secret = hash_hkdf('sha256', $shared, 32, "WebPush: info\0" . $ownPoint . $theirPoint, $bytes($device['auth']));
-    $aes = hash_hkdf('sha256', $secret, 16, "Content-Encoding: aes128gcm\0", $salt);
-    $nonce = hash_hkdf('sha256', $secret, 12, "Content-Encoding: nonce\0", $salt);
-    $text = openssl_decrypt(substr($sealed, 0, -16), 'aes-128-gcm', $aes, OPENSSL_RAW_DATA, $nonce, substr($sealed, -16));
-    if ($text === false) {
-        throw new RuntimeException('this device cannot read it');
-    }
-    $message = json_decode(rtrim(rtrim($text, "\0"), "\x02"), true, 8, JSON_THROW_ON_ERROR);
+    $text = BrowserDecryption::open((string) file_get_contents('php://input'), $bytes($device['private']), $bytes($device['auth']));
+    $message = json_decode($text, true, 8, JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {
     file_put_contents("$dir/$id.messages", json_encode(['refused' => $error->getMessage()]) . "\n", FILE_APPEND | LOCK_EX);
     $answer(400, ['broken' => $error->getMessage()]);

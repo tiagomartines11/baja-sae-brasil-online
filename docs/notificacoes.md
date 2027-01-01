@@ -438,6 +438,7 @@ notificações mudaram".
 | What | Where |
 |---|---|
 | Who receives; the queue: order, late, crash, two workers, a push service slow, refusing or down; staging's protections; cleaning; replaced addresses; the API; the migration there and back | `baja-php/tests/Push/Db/`, `--testsuite push-db` |
+| Every message can be opened by a browser: random devices, the longest message, the example of the standard | `baja-php/tests/Unit/Push/EncryptorTest.php` |
 | Known and strange addresses, and none in the log | `baja-php/tests/Unit/Push/AddressTest.php` |
 | The tests' own push service starts with its port taken, or says why it can't | `baja-php/tests/Unit/Push/PushWorldTest.php` |
 | Queue calls and scores are no slower with the push service in trouble | `NoticesTest` in `tests/Fila/Db`, `RecalculationNoticesTest` in `tests/Prova/Db` |
@@ -448,9 +449,10 @@ notificações mudaram".
 
 They use a push service of their own
 (`baja-php/tests/Push/Support/fake-push-service.php`), which checks the
-signature and decrypts each message like a browser. It is accepted only with
-`ENV=dev`. The part no test covers is a real push service with a real phone:
-that is the list above.
+signature and decrypts each message as strictly as a browser. (A browser throws
+away, in silence, a message it cannot open, and the push service has answered 201
+all the same.) It is accepted only with `ENV=dev`. The part no test covers
+is a real push service with a real phone: that is the list above.
 
 ```
 S=baja-infra/tests/app-stack/stack.sh
