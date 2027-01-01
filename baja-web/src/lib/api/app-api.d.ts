@@ -5767,8 +5767,10 @@ export interface components {
                 day: string;
                 /** @description Who can come for some part of the day, without who is not eligible */
                 could_come: number;
-                /** @description Who got a place that day, also on its default activity */
+                /** @description Who got a place the demand asks for */
                 placed: number;
+                /** @description Who got the default activity of the day. Apart: nobody asked for a number of them */
+                default: number;
                 asked: number;
                 missing: number;
             }[];

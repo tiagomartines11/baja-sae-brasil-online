@@ -37,13 +37,13 @@ final class Panorama
      * @return array{
      *     selecao_id: int, criado_em: string, por: ?string, aprovada: bool, limite: int,
      *     contagem: array{selecionado: int, lista_de_espera: int, nao_elegivel: int, decidir: int}, pedidas: int, faltam: int,
-     *     dias: list<array{dia: string, podem: int, colocados: int, pedidas: int, faltam: int}>,
+     *     dias: list<array{dia: string, podem: int, colocados: int, no_padrao: int, pedidas: int, faltam: int}>,
      *     areas: list<array{atividade_id: int, nome: string, ordem: int, pediram: int, primeira: int, precisa: int, dia: ?string}>,
      *     motivos: list<array{resultado: string, codigo: ?string, quantas: int}>,
      *     antes: array{selecao_id: int, criado_em: string, por: ?string, faltavam: int, entraram: list<array{candidatura_id: int, nome: string}>, sairam: list<array{candidatura_id: int, nome: string}>}|null
      * }|null null: the selection never ran.
      *     pedidas, faltam: places the demand asks for, and how many of them nobody got; the default activity of a day is not one.
-     *     dias: empty for reports. podem: who could come for some part of the day, without who is not eligible. colocados: who got a place that day, also on its default activity.
+     *     dias: empty for reports. podem: who could come for some part of the day, without who is not eligible. colocados: who got a place the demand asks for. no_padrao: who got the default activity of the day, apart: they are never too many.
      *     areas: the activities with nothing above them, in the order of the round. pediram: who asked for it or for anything under it, without who is not eligible; primeira: for how many of them it is the first choice.
      *     ordem: its place among all the areas of the round, from 0, also those left out here: a page gives each area a colour by it.
      *     precisa: how many people it needs on its fullest day, which is "dia" (null for reports).
@@ -117,16 +117,22 @@ final class Panorama
         if ($configuracao['rodada']['conclusao'] === 'entrega') {
             return [];
         }
-        $diaDaLinha = array_column($configuracao['demanda'], 'dia', 'demanda_id');
-        $podem = $colocados = [];
+        $linhas = array_column($configuracao['demanda'], null, 'demanda_id');
+        $podem = $colocados = $noPadrao = [];
         foreach ($pessoas as $p) {
             $periodos = array_map(static fn(array $q) => ['inicio' => $q[0], 'fim' => $q[1], 'nota' => null], $p['dados']['periodos']);
             array_push($podem, ...array_column(Alocacoes::livre($configuracao['rodada'], $periodos, []), 'dia'));
-            array_push($colocados, ...array_unique(array_map(static fn(int $d) => $diaDaLinha[$d], $p['lugares'])));
+            foreach ($p['lugares'] as $d) { // One a day at most.
+                if (self::padrao($linhas[$d])) {
+                    $noPadrao[] = $linhas[$d]['dia'];
+                } else {
+                    $colocados[] = $linhas[$d]['dia'];
+                }
+            }
         }
-        [$podem, $colocados] = [array_count_values($podem), array_count_values($colocados)];
+        [$podem, $colocados, $noPadrao] = array_map(array_count_values(...), [$podem, $colocados, $noPadrao]);
         return array_map(
-            static fn(string $dia) => ['dia' => $dia, 'podem' => $podem[$dia] ?? 0, 'colocados' => $colocados[$dia] ?? 0] + ($vagas[$dia] ?? ['pedidas' => 0, 'faltam' => 0]),
+            static fn(string $dia) => ['dia' => $dia, 'podem' => $podem[$dia] ?? 0, 'colocados' => $colocados[$dia] ?? 0, 'no_padrao' => $noPadrao[$dia] ?? 0] + ($vagas[$dia] ?? ['pedidas' => 0, 'faltam' => 0]),
             LinhasDemanda::dias($configuracao['rodada'])
         );
     }

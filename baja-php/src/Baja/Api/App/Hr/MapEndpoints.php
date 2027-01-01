@@ -73,7 +73,7 @@ final class MapEndpoints
         return RoundArea::head($round) + ['run' => $run === null ? null : [
             'id' => $run['selecao_id'], 'at' => VolunteerArea::moment($run['criado_em']), 'by' => $run['por'], 'is_approved' => $run['aprovada'],
             'limit' => $run['limite'], 'counts' => $run['contagem'], 'asked' => $run['pedidas'], 'missing' => $run['faltam'],
-            'days' => array_map(static fn(array $d): array => ['day' => $d['dia'], 'could_come' => $d['podem'], 'placed' => $d['colocados'], 'asked' => $d['pedidas'], 'missing' => $d['faltam']], $run['dias']),
+            'days' => array_map(static fn(array $d): array => ['day' => $d['dia'], 'could_come' => $d['podem'], 'placed' => $d['colocados'], 'default' => $d['no_padrao'], 'asked' => $d['pedidas'], 'missing' => $d['faltam']], $run['dias']),
             'areas' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'order' => $a['ordem'], 'asked_for_it' => $a['pediram'], 'first_choice' => $a['primeira'], 'needs' => $a['precisa'], 'day' => $a['dia']], $run['areas']),
             'reasons' => array_map(static fn(array $m): array => ['result' => $m['resultado'], 'reason' => $m['codigo'], 'people' => $m['quantas']], $run['motivos']),
             'before' => $run['antes'] === null ? null : [

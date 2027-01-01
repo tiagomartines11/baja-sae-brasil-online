@@ -78,8 +78,9 @@ final class PanoramaTest extends SelecaoDbTestCase
 
     /**
      * Saturday has a default activity, where whoever has nothing specific goes.
-     * Ana is there, so she has a place that day. But nobody asked for a number
-     * of people there, so it adds nothing to the places asked for.
+     * Ana is there on Saturday. Nobody asked for a number of people there, so she
+     * is counted apart: with her among "Colocados", a day could have more people
+     * than places, and look as if there were too many.
      */
     public function testTheDefaultActivityIsNotAPlaceAskedFor(): void
     {
@@ -87,8 +88,10 @@ final class PanoramaTest extends SelecaoDbTestCase
         $this->preparar();
         $this->linha('projeto', self::SEX, 1);
         $this->s->lugaresPadrao->definir($this->rodada, self::SAB, $this->local('seguranca'), null, $this->rh);
-        $dias = self::dias($this->rodar());
-        $this->assertSame([[1, 1, 1, 0], [1, 1, 0, 0]], [$dias[self::SEX], $dias[self::SAB]]);
+        $panorama = $this->rodar();
+        $dias = self::dias($panorama);
+        $this->assertSame([[1, 1, 1, 0], [1, 0, 0, 0]], [$dias[self::SEX], $dias[self::SAB]]);
+        $this->assertSame([self::SEX => 0, self::SAB => 1], array_slice(array_column($panorama['dias'], 'no_padrao', 'dia'), -2));
     }
 
     /**

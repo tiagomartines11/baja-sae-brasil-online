@@ -160,7 +160,7 @@ final class MapTest extends AllocationApiTestCase
         $run = $this->page('selection/overview')['run'];
         $this->assertSame([$id, $this->rh->user->getUsername(), false, 20, 1, 0, null], [$run['id'], $run['by'], $run['is_approved'], $run['limit'], $run['asked'], $run['missing'], $run['before']]);
         $this->assertSame([1, 1], [$run['counts']['selecionado'], $run['counts']['lista_de_espera']]);
-        $this->assertSame(['day' => self::FRI, 'could_come' => 2, 'placed' => 1, 'asked' => 1, 'missing' => 0], array_column($run['days'], null, 'day')[self::FRI]);
+        $this->assertSame(['day' => self::FRI, 'could_come' => 2, 'placed' => 1, 'default' => 0, 'asked' => 1, 'missing' => 0], array_column($run['days'], null, 'day')[self::FRI]);
         $this->assertSame(['id' => $this->activity('projeto'), 'name' => 'Projeto', 'order' => 1, 'asked_for_it' => 2, 'first_choice' => 2, 'needs' => 1, 'day' => self::FRI], $run['areas'][0]);
         $this->assertSame([['result' => 'lista_de_espera', 'reason' => 'ocupados', 'people' => 1]], $run['reasons']);
     }

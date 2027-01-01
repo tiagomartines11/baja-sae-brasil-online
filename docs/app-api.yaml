@@ -8559,7 +8559,7 @@ components:
         missing: { type: integer, description: 'How many of them nobody got' }
         days:
           type: array
-          items: { type: object, additionalProperties: false, required: [day, could_come, placed, asked, missing], properties: { day: { type: string }, could_come: { type: integer, description: 'Who can come for some part of the day, without who is not eligible' }, placed: { type: integer, description: 'Who got a place that day, also on its default activity' }, asked: { type: integer }, missing: { type: integer } } }
+          items: { type: object, additionalProperties: false, required: [day, could_come, placed, default, asked, missing], properties: { day: { type: string }, could_come: { type: integer, description: 'Who can come for some part of the day, without who is not eligible' }, placed: { type: integer, description: 'Who got a place the demand asks for' }, default: { type: integer, description: 'Who got the default activity of the day. Apart: nobody asked for a number of them' }, asked: { type: integer }, missing: { type: integer } } }
           description: 'Empty for reports'
         areas:
           type: array
