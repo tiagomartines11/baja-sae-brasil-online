@@ -9,7 +9,7 @@ use Baja\Model\User;
 final class Mudanca
 {
     /**
-     * @param string $motivo      why. Required for an extra place, and when something has to be confirmed. The page may offer a few ready ones
+     * @param string $motivo      why. Required when something has to be confirmed, and welcome for an extra place. The page may offer a few ready ones
      * @param bool $mesmoAssim    HR read what "confirmar" says, and does it all the same
      * @param bool $avisar        sends the new version to the people it touched, in the same step. Needs voluntario.approve
      * @param int[] $semAvisar    candidatura_ids to change without telling them, with $avisar

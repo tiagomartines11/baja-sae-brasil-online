@@ -51,7 +51,7 @@ use DateTimeImmutable;
  * @phpstan-type Feito array{salvou: bool, impressao: string, agora: string, confirmar: string[], a_mao: bool, pessoas: list<array{candidatura_id: int, pessoa_id: int, nome: string, apelido: ?string, telefone: ?string, foto: ?string,
  *         antes: list<array>, agora: list<array>, mudancas: list<array>, outras_mudancas: list<array>, confirmar: string[], ate_sugerido: ?string, a_avisar: bool, avisada: bool, nao_avisa: ?string}>}
  *         salvou: false in an ensaio, and also when $avisar was asked and somebody cannot be told: then nothing was saved, and nao_avisa says who and why. Send again with them in $semAvisar.
- *         impressao: to send back. agora: the hour on our clock, "HH:MM". confirmar: what HR has to confirm; empty: nothing. a_mao: it makes an extra place, so a reason is required.
+ *         impressao: to send back. agora: the hour on our clock, "HH:MM". confirmar: what HR has to confirm; empty: nothing. a_mao: it makes an extra place. HR may say why, and does not have to.
  *         pessoas: everybody it touches. antes and agora: all of their days, before and after, as they would read them (see MinhaAlocacao::ler()). mudancas: the days this step changes, and outras_mudancas, the ones that changed before and they were
  *         never told: a new version tells them both. confirmar: what is about this person. ate_sugerido: the place they leave has started, so ask until when they worked there, with this hour filled in; null: do not ask.
  *         a_avisar: telling them would send a new version. Only then may they have a message (Mudanca::$mensagens). avisada: they were sent a new version. nao_avisa: why they cannot be; null also when what they read did not change

@@ -1057,7 +1057,8 @@ is too slow. Without `avisar`, `por_avisar` lists who still has to be told.
 ### An extra place
 
 HR can put somebody in any activity of the round, also when the demand asked for
-nobody there, or for fewer, and with other hours. It needs a reason. **It is not
+nobody there, or for fewer, and with other hours. HR may say why, and does not
+have to. What is not right about the person still needs a reason. **It is not
 demand**, so the plan can still be read: "10 pedidas, mais 1 à mão" (`totais` in
 `quadro`). It is for that person, and is gone when they leave it. If the demand
 has a free place there that fits them, they get that one instead.
@@ -3114,7 +3115,7 @@ $feito = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, $mot
    | In the answer | Ask |
    |---|---|
    | `confirmar` is not empty (of each person, also in `pessoas`) | if HR does it all the same: `mesmoAssim`, and a reason |
-   | `a_mao` is true | a reason. The page may offer a few ready ones, and free text |
+   | `a_mao` is true | nothing. The page may offer a few ready reasons, and free text |
    | `ate_sugerido` of a person is not null | until when they worked there, with this hour filled in: `trabalhouAte: [$id => 'HH:MM']`, or `false` when they did not |
 
 4. **Send it again**, with `impressao`. `Recusado::DESATUALIZADO`: something

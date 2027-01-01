@@ -79,15 +79,14 @@ test('two people swap places and are told, and later one is moved without being 
 	await expect(place(page, 'Final')).toContainText('Alda Alocada');
 	await expect(place(page, 'Projeto')).toContainText('Bruno Bancada');
 
-	// Moved to an extra place, which needs a reason. She is not told.
+	// Moved to an extra place. HR may say why, and does not have to. She is not told.
 	await button(page, /^Alda Alocada/).click();
 	await button(dialog, 'Mudar de lugar').click();
 	await dialog.getByRole('combobox', { name: 'Atividade' }).selectOption({ label: 'Tenda 1' });
 	await button(dialog, 'Escolher esta atividade').click();
 	const secret = dialog.getByRole('group', { name: 'Só o RH lê' });
-	await button(dialog, 'Salvar sem avisar').click();
-	await expect(dialog.getByText(/motivo/i).last()).toBeVisible();
-	await expect(dialog.getByRole('heading', { name: 'Confira antes de salvar' })).toBeVisible();
+	await expect(secret).toContainText('Você não precisa dizer.');
+	await expect(secret.getByRole('radio', { name: 'Sem motivo' })).toBeChecked();
 	await secret.getByRole('radio', { name: 'Outro' }).check();
 	await secret.getByLabel(/^Qual\?/).fill('Segredo do RH');
 	await button(dialog, 'Salvar sem avisar').click();

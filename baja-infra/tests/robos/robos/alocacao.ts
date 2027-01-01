@@ -471,7 +471,7 @@ export class Alocacao {
   /** With the reason only when it is asked for, as the page does. */
   #salvar(ensaio: Feito): Record<string, unknown> {
     const confirmed = ensaio.confirm.length > 0 || ensaio.people.some((p) => p.confirm.length > 0)
-    return { rehearsal: false, mark: ensaio.mark, reason: confirmed || ensaio.is_extra ? MOTIVO : '', confirmed, tell: false, worked_until: horas(ensaio), messages: {} }
+    return { rehearsal: false, mark: ensaio.mark, reason: confirmed ? MOTIVO : '', confirmed, tell: false, worked_until: horas(ensaio), messages: {} }
   }
 
   /** The activities with none above them: a person reads the name of that one, whatever is under it. */

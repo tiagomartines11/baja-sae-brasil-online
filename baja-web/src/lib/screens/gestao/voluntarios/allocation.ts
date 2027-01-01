@@ -133,8 +133,10 @@ export function placeTarget(place: AllocationLine, normal: Allocation['hours']):
 /** "Ana e Bia", or "40 pessoas": a sentence with more than four names is not read by anybody. */
 export const fewNames = (people: readonly { name: string }[]) => (people.length > 4 ? `${people.length} pessoas` : namesOf(people.map(({ name }) => firstName(name))));
 
-/** An extra place, and going on despite a warning, always have a reason. */
-export const needsReason = ({ is_extra, confirm }: Pick<AllocationChanged, 'is_extra' | 'confirm'>) => is_extra || confirm.length > 0;
+/** Going on despite a warning always has a reason. */
+export const needsReason = ({ confirm }: Pick<AllocationChanged, 'confirm'>) => confirm.length > 0;
+/** For an extra place HR may say why, and does not have to. */
+export const offersReason = (change: Pick<AllocationChanged, 'is_extra' | 'confirm'>) => change.is_extra || needsReason(change);
 
 /** One day as the person reads it: "Motor, das 10:42 às 12:00". Null: nothing to do. */
 export function dayLine(day: AllocationDay | null): string {

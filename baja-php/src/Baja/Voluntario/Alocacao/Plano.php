@@ -141,13 +141,10 @@ final class Plano
         return $destinos;
     }
 
-    /** @throws Recusado CONFIRMAR: HR has to say yes. VALOR_INVALIDO: the reason is missing */
+    /** @throws Recusado CONFIRMAR: HR has to say yes. VALOR_INVALIDO: the reason for it is missing. An extra place alone needs none */
     public function conferir(): void
     {
         Confirmacao::motivo($this->confirmar(), $this->como->motivo, $this->como->mesmoAssim, self::CONFIRMAR);
-        if ($this->aMao() && trim($this->como->motivo) === '') {
-            throw new Recusado(Recusado::VALOR_INVALIDO, 'É um lugar a mais, que a demanda não pede. Diga o motivo.');
-        }
     }
 
     /** Saves it. Inside the transaction that read $retrato. */

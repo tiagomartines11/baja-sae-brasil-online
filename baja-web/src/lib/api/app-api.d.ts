@@ -5784,7 +5784,7 @@ export interface components {
             time: string;
             /** @description What HR has to read and confirm */
             confirm: string[];
-            /** @description It makes an extra place: a reason is required */
+            /** @description It makes an extra place. A reason is welcome, and not required */
             is_extra: boolean;
             people: {
                 person: number;
@@ -5815,7 +5815,7 @@ export interface components {
             time: string;
             /** @description What HR has to read and confirm */
             confirm: string[];
-            /** @description It makes an extra place: a reason is required */
+            /** @description It makes an extra place. A reason is welcome, and not required */
             is_extra: boolean;
             people: {
                 person: number;
@@ -14585,7 +14585,7 @@ export interface operations {
                     change: components["schemas"]["AllocationChange"];
                     /** @description Only says what would happen */
                     rehearsal: boolean;
-                    /** @description Only HR reads it. Required for an extra place, and with "confirmed" */
+                    /** @description Only HR reads it. Required with "confirmed" */
                     reason?: string;
                     /** @description HR read what is in "confirm", and goes on */
                     confirmed?: boolean;
