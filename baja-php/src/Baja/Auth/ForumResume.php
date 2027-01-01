@@ -151,6 +151,28 @@ final class ForumResume
     }
 
     /**
+     * The address a page of the app that is already open requests in the
+     * background to get its ended session back, or null when that cannot work.
+     *
+     * Every address of the forum runs phpBB's session_begin(), which turns the
+     * "remember me" key into a new session. The keep-alive's is the one that
+     * shows nothing and that Cloudflare does not challenge.
+     *
+     * It neither sets nor looks at MARKER: that stops a page that would go to
+     * the forum and back for ever, and here no page goes anywhere. The app
+     * tries once each time a session ends (session.svelte.ts).
+     */
+    public static function backgroundResumeUrl(): ?string
+    {
+        $shim = $GLOBALS['user'] ?? null;
+        // "true": not a navigation, but nothing is redirected either.
+        if (!$shim instanceof PhpbbSessionShim || $shim->resumeDecision(false, true) !== PhpbbSessionShim::RESUME) {
+            return null;
+        }
+        return Url::forum('/app.php/baja/keepalive');
+    }
+
+    /**
      * Clears the loop guard once there is a session again. Every page with a
      * session runs it (src/phpbb_login.php), so the next expiry gets its
      * bounce. Before any output.

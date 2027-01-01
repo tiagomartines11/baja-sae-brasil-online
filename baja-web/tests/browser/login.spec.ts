@@ -9,8 +9,7 @@
  * The names used here (juiz1, orientador1...) exist only in the development
  * database.
  */
-import type { BrowserContext } from '@playwright/test';
-import { expect, expectLoggedInAs, fillLogin, logIn, test } from './fixtures';
+import { endSession, expect, expectLoggedInAs, fillLogin, logIn, test } from './fixtures';
 
 const RESULTS = '/resultados?evt=26BR&r=26BR_GER';
 
@@ -148,14 +147,3 @@ test('with the server down, the login page says so and recovers', async ({ page 
 	await fillLogin(page, 'juiz1');
 	await expectLoggedInAs(page, 'juiz1');
 });
-
-/**
- * Ends the session the way time does: the browser still has its cookie, but
- * the forum has thrown the session away. A made-up session number does the
- * same. (Deleting the cookie would not: phpBB then ignores "Lembrar-me" too.)
- */
-async function endSession(context: BrowserContext) {
-	const cookies = (await context.cookies()).filter((cookie) => cookie.name.endsWith('_sid'));
-	expect(cookies.length, 'the forum has a session cookie').toBeGreaterThan(0);
-	await context.addCookies(cookies.map((cookie) => ({ ...cookie, value: '0'.repeat(32) })));
-}

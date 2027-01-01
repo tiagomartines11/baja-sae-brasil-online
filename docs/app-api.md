@@ -122,11 +122,16 @@ an older app is accepted and not looked at.
 
 **`GET /api/app/session`** answers everybody: who is logged in, hints for the
 menus and the token for saving, or what the login form needs. The fields are in
-the contract. Three things it does not say:
+the contract. Four things it does not say:
 
 - `?resume=1` means "this page is just opening and may leave". Only then is
   `login.resume_url` offered, once every two minutes at most. A page with
   something typed in it must not send it.
+- `login.background_resume_url` is for that page, and needs no `?resume=1`. The
+  page requests it in the background, as it does `keep_alive_url`, and asks for
+  the session again. **One tab at a time, and never cancelled half way:** the
+  forum changes the "Lembrar-me" key each time it is used. A second request with
+  the old key, or an answer that never arrives, logs the person out for good.
 - `keep_alive_url`, when not null, is to be requested in the background
   (`mode: 'no-cors', credentials: 'include'`), or the forum ends the session
   after an hour without a visit to the forum itself.

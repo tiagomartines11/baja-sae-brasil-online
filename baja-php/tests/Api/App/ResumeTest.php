@@ -74,6 +74,57 @@ final class ResumeTest extends AppHttpTestCase
     {
         $this->logInToTheApp($this->browser, 'juiz1');
         $this->expireSession();
-        $this->assertNull($this->session($this->browser, '?resume=1')['login']['resume_url']);
+        $login = $this->session($this->browser, '?resume=1')['login'];
+        $this->assertNull($login['resume_url']);
+        $this->assertNull($login['background_resume_url']);
+    }
+
+    /**
+     * SITUATION: somebody is filling in a form, with "Lembrar-me", when the
+     * session ends. The page cannot make the trip.
+     * EXPECTED: it gets an address to request in the background. After that
+     * the same person is logged in, and the forum has given the browser a new
+     * key, for the next time.
+     */
+    public function testAnOpenPageGetsTheSessionBackWithoutLeaving(): void
+    {
+        $this->logInToTheApp($this->browser, 'juiz1', rememberMe: true);
+        $this->assertNull($this->session($this->browser)['login']['background_resume_url'], 'nothing to bring back yet');
+        $key = (string) $this->cookie('_k');
+        $this->expireSession();
+
+        $address = $this->session($this->browser)['login']['background_resume_url'];
+        $this->assertSame(self::FORUM . '/app.php/baja/keepalive', $address);
+        $answer = $this->browser->request('GET', $address);
+        $this->assertSame([204, ''], [$answer['status'], $answer['location']], 'an answer that shows nothing and leads nowhere');
+
+        $this->assertSame('juiz1', $this->session($this->browser)['user']['username']);
+        $this->assertNotContains((string) $this->cookie('_k'), ['', $key], 'phpBB changes the key when it uses it');
+        $this->assertFalse($this->keyExists($key));
+    }
+
+    /**
+     * The two ways do not get in each other's way: asking for the address in
+     * the background does not use up the one trip of a page that is opening,
+     * and it is still given after that trip was offered.
+     */
+    public function testTheBackgroundWayDoesNotUseUpTheTrip(): void
+    {
+        $this->logInToTheApp($this->browser, 'juiz1', rememberMe: true);
+        $this->expireSession();
+        $this->assertNotNull($this->session($this->browser)['login']['background_resume_url']);
+        $this->assertNull($this->browser->cookie(ForumResume::MARKER, 'app.baja.local'));
+        $this->assertNotNull($this->session($this->browser, '?resume=1')['login']['resume_url']);
+        $this->assertNotNull($this->session($this->browser)['login']['background_resume_url']);
+    }
+
+    /** Whoever logged out is not brought back: the forum deletes the key. */
+    public function testWhoLoggedOutIsNotBroughtBack(): void
+    {
+        $this->logInToTheApp($this->browser, 'juiz1', rememberMe: true);
+        $this->browser->request('GET', $this->session($this->browser)['logout_url']);
+        $session = $this->session($this->browser);
+        $this->assertFalse($session['logged_in']);
+        $this->assertNull($session['login']['background_resume_url']);
     }
 }

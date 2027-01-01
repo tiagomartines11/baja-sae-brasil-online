@@ -19,7 +19,8 @@ const LOGIN = {
 	register_url: '',
 	forgot_password_url: '',
 	forum_login_url: '',
-	resume_url: null
+	resume_url: null,
+	background_resume_url: null
 };
 
 /** The answer of /session for a person, with a token that belongs to one login only. */
