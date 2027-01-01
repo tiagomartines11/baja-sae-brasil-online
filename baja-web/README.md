@@ -218,7 +218,10 @@ await session.send('PUT', '/some/address', { score: 10 }); // save
 - Both add the token of the login the page was opened with, and get a new one
   when the same person logged in again. By it the server notices a change of
   person that the page cannot see, such as a login on the forum.
-- **"Lembrar-me"** needs one trip to the forum and back. Only a page that has
+- **"Lembrar-me"** brings the session back without a password. Under an open page
+  it happens in the background: `get()` and `send()` wait, and the message opens
+  only when the forum did not answer in a few seconds, or said no. A page that is
+  just opening makes one trip to the forum and back instead. Only one that has
   nothing typed in it yet may leave for that: it says so in its `+page.ts`, with
   `mayLeaveToResume: true` (see `src/routes/+page.ts`).
 
