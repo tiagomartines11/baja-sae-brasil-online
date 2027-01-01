@@ -12,6 +12,7 @@ use Baja\Rbac\Permission\Permission;
 use Baja\Voluntario\Alocacao\Conteudo;
 use Baja\Voluntario\Alocacao\Lugar;
 use Baja\Voluntario\Alocacao\Mudanca;
+use Baja\Voluntario\Alocacao\Painel;
 use Baja\Voluntario\Alocacao\Plano;
 use Baja\Voluntario\Alocacao\Retrato;
 use Baja\Voluntario\Alocacao\Retratos;
@@ -58,6 +59,8 @@ use DateTimeImmutable;
  */
 final class Alocacoes
 {
+    public const ANTES_DO_RESULTADO = 'A alocação começa depois que o resultado da rodada é publicado.';
+
     public function __construct(private Banco $banco, private Clock $relogio, private Retratos $retratos, private EnviosAlocacao $envios)
     {
     }
@@ -78,43 +81,7 @@ final class Alocacoes
     public function quadro(int $rodadaId, User $leitor): array
     {
         $r = $this->publicada(AcessoRodada::exigir($this->banco, $rodadaId, $leitor, Permission::VOLUNTARIO_READ));
-        $retrato = $this->retratos->de($r);
-        $gente = $this->retratos->gente($r);
-        $naLinha = [];
-        foreach (array_keys($gente) as $id) {
-            foreach ($retrato->lugares()[$id] ?? [] as $demandaId) {
-                $impede = $retrato->impede($id, $demandaId);
-                $naLinha[$demandaId][] = [
-                    'candidatura_id' => $id, 'nome' => $gente[$id]['nome'], 'apelido' => $gente[$id]['apelido'], 'incluida' => $gente[$id]['incluida'],
-                    'avisos' => [...array_filter([$impede]), ...$retrato->avisos($id, $demandaId)], 'impede' => $impede !== null,
-                ];
-            }
-        }
-        $linhas = $faltam = $totais = [];
-        $agora = $this->agora();
-        foreach ($retrato->linhas() as $id => $l) {
-            if ($l['estado'] !== 'aberta' && $l['ocupadas'] === 0) {
-                continue;
-            }
-            $pedida = $l['tipo'] === LinhasDemanda::PEDIDA;
-            foreach ($l['atividades'] as $a) {
-                $t = &$totais["{$l['dia']} {$a['atividade_id']}"];
-                $t ??= ['dia' => $l['dia'], 'atividade_id' => $a['atividade_id'], 'atividade' => $a['nome'], 'pedidas' => 0, 'ocupadas' => 0, 'a_mao' => 0, 'no_padrao' => 0];
-                $t['pedidas'] += $pedida ? $l['quantidade'] : 0;
-                $t[[LinhasDemanda::PEDIDA => 'ocupadas', LinhasDemanda::MAO => 'a_mao', LinhasDemanda::PADRAO => 'no_padrao'][$l['tipo']]] += $l['ocupadas'];
-                unset($t);
-            }
-            $vagas = $pedida ? max(0, $l['quantidade'] - $l['ocupadas']) : 0;
-            $linhas[] = array_intersect_key($l, array_flip(['demanda_id', 'tipo', 'dia', 'inicio', 'fim', 'quantidade'])) + [
-                'atividades' => self::atividades($l), 'faltam' => $vagas, 'pessoas' => $naLinha[$id] ?? [],
-            ];
-            foreach ($vagas === 0 || ($l['fim'] !== null && $l['fim'] <= $agora) ? [] : $l['atividades'] as $a) {
-                $faltam["{$l['dia']} {$a['atividade_id']}"] ??= ['dia' => $l['dia'], 'atividade_id' => $a['atividade_id'], 'atividade' => $a['nome'], 'faltam' => 0];
-                $faltam["{$l['dia']} {$a['atividade_id']}"]['faltam'] += $vagas;
-            }
-        }
-        $semLugar = array_filter(array_keys($gente), static fn(int $id) => ($retrato->lugares()[$id] ?? []) === []);
-        return ['linhas' => $linhas, 'faltam' => array_values($faltam), 'totais' => array_values($totais), 'pessoas' => count($gente), 'sem_lugar' => count($semLugar)];
+        return Painel::quadro($this->retratos->de($r), $this->retratos->gente($r), $this->agora());
     }
 
     /**
@@ -132,27 +99,14 @@ final class Alocacoes
             throw new Recusado(Recusado::VALOR_INVALIDO, 'Filtro desconhecido, ou um dia que não é da rodada.');
         }
         $retrato = $this->retratos->de($r);
-        $gente = $this->retratos->gente($r);
-        $quando = [];
-        foreach ($this->banco->linhas('SELECT d.candidatura_id, d.inicio, d.fim, d.nota FROM voluntario_disponibilidade d JOIN voluntario_candidatura c USING (candidatura_id) WHERE c.rodada_id = ? ORDER BY d.inicio', [$rodadaId]) as $q) {
-            $quando[$q['candidatura_id']][] = array_diff_key($q, ['candidatura_id' => 0]);
-        }
         $texto = Nome::fold(trim((string) $filtros['texto']));
-        $lista = [];
-        foreach ($gente as $id => $p) {
-            $lugares = $retrato->lugares()[$id] ?? [];
-            $livre = self::livre($r, $quando[$id] ?? [], array_map(static fn(int $d) => $retrato->linhas()[$d]['dia'], $lugares));
-            if (($texto === '' || str_contains(Nome::fold("{$p['nome']} {$p['apelido']}"), $texto)) && (!$filtros['sem_lugar'] || $lugares === [])
-                && ($filtros['livre_em'] === null || in_array($filtros['livre_em'], array_column($livre, 'dia'), true))) {
-                $lista[$id] = $p + ['livre' => $livre];
-            }
-        }
+        $lista = array_values(array_filter(
+            Painel::comOsDiasLivres($retrato, $this->retratos->gente($r), Painel::quando($this->banco, $rodadaId)),
+            static fn(array $p) => ($texto === '' || str_contains(Nome::fold("{$p['nome']} {$p['apelido']}"), $texto)) && (!$filtros['sem_lugar'] || ($retrato->lugares()[$p['candidatura_id']] ?? []) === [])
+                && ($filtros['livre_em'] === null || in_array($filtros['livre_em'], array_column($p['livre'], 'dia'), true))
+        ));
         $pagina = max(1, $pagina);
-        return new Pagina(array_map(static fn(array $p) => $p + ['lugares' => array_map(static function (int $d) use ($retrato, $p): array {
-            $l = $retrato->linhas()[$d];
-            return ['demanda_id' => $d, 'tipo' => $l['tipo'], 'dia' => $l['dia'], 'inicio' => $retrato->inicio($p['candidatura_id'], $d), 'fim' => $l['fim'], 'atividades' => array_column($l['atividades'], 'nome'),
-                'avisos' => [...array_filter([$retrato->impede($p['candidatura_id'], $d)]), ...$retrato->avisos($p['candidatura_id'], $d)]];
-        }, $retrato->lugares()[$p['candidatura_id']] ?? [])], array_values(array_slice($lista, ($pagina - 1) * Pagina::POR_PAGINA, Pagina::POR_PAGINA))), count($lista), $pagina);
+        return new Pagina(array_map(static fn(array $p) => Painel::comOsLugares($retrato, $p), array_slice($lista, ($pagina - 1) * Pagina::POR_PAGINA, Pagina::POR_PAGINA)), count($lista), $pagina);
     }
 
     /**
@@ -534,7 +488,7 @@ final class Alocacoes
     /** @throws Recusado ESTADO before the result is out: until then the selection may still change everything */
     private function publicada(array $rodada): array
     {
-        return $rodada['resultado_publicado_em'] !== null ? $rodada : throw new Recusado(Recusado::ESTADO, 'A alocação começa depois que o resultado da rodada é publicado.');
+        return $rodada['resultado_publicado_em'] !== null ? $rodada : throw new Recusado(Recusado::ESTADO, self::ANTES_DO_RESULTADO);
     }
 
     private function rodadaDaPessoa(int $candidaturaId): int
@@ -552,18 +506,14 @@ final class Alocacoes
         return in_array(EstadoCandidatura::tryFrom((string) $pessoa['estado']), EstadoCandidatura::COM_LUGAR, true);
     }
 
-    /** @return list<array{atividade_id: int, codigo: string, nome: string}> */
-    private static function atividades(array $linha): array
-    {
-        return array_map(static fn(array $a) => array_diff_key($a, ['atividade_catalogo_id' => 0]), $linha['atividades']);
-    }
-
     /**
+     * The days on which somebody can come and has nothing to do.
+     *
      * @param list<array{inicio: string, fim: string, nota: ?string}> $periodos when they can come
      * @param array<?string> $ocupados the days on which they have a line
      * @return list<array{dia: string, periodos: list<array{inicio: string, fim: string, nota: ?string}>}> periodos: only the part of that day
      */
-    private static function livre(array $rodada, array $periodos, array $ocupados): array
+    public static function livre(array $rodada, array $periodos, array $ocupados): array
     {
         $livre = [];
         foreach ($rodada['conclusao'] === 'entrega' ? [] : array_diff(LinhasDemanda::dias($rodada), $ocupados) as $dia) {

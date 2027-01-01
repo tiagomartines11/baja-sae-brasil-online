@@ -32,6 +32,7 @@ use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Clock;
 use Baja\Rbac\SystemClock;
 use Baja\Registro\Registro;
+use Baja\Voluntario\Alocacao\Painel;
 use Baja\Voluntario\Alocacao\Retratos;
 use Baja\Voluntario\Alocacao\Versoes;
 use Baja\Voluntario\Email\CotaDiaria;
@@ -109,6 +110,7 @@ final class Servicos
     public readonly Selecoes $selecoes;
     public readonly Candidatos $candidatos;
     public readonly Alocacoes $alocacoes;
+    public readonly Painel $painel;
     public readonly EnviosAlocacao $enviosAlocacao;
     public readonly Inclusoes $inclusoes;
     public readonly MinhaAlocacao $minhaAlocacao;
@@ -196,6 +198,7 @@ final class Servicos
         $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras, $marcas);
         $this->enviosAlocacao = new EnviosAlocacao($banco, $relogio, $this->candidaturas, $this->itens, $this->fila, $retratos, $versoes);
         $this->alocacoes = new Alocacoes($banco, $relogio, $retratos, $this->enviosAlocacao);
+        $this->painel = new Painel($banco, $relogio, $retratos);
         $this->inclusoes = new Inclusoes(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->cpfInformado, $this->ficha, $this->registroCadastro, $this->relacoes, $this->candidaturas, $this->alocacoes, $this->itens, $publicos, $this->links, $this->fila, $marcas, $this->correcaoEmail, $this->registro
         );

@@ -23,25 +23,48 @@ final class AllocationView
     /** Everything about a round's allocation. Whoever calls it has checked that this user may see the round. */
     public static function board(HrArea $area, Request $request, array $round): array
     {
-        [$s, $user, $id] = [$area->services, HrArea::user($request), (int) $round['rodada_id']];
-        $now = $s->relogio->now();
-        $isHr = Shown::to($request)->toHr;
-        $answer = RoundArea::head($round) + [
+        // The allocation begins with the result. Before it there is nothing to show, and nobody to tell.
+        return $round['resultado_publicado_em'] === null
+            ? self::head($area, $request, $round) + ['untold' => 0, 'told' => 0, 'activities' => [], 'lines' => [], 'people' => []]
+            : self::head($area, $request, $round) + self::told($area, $request, $round)
+                + self::timetable($area, $request, $round, $area->services->painel->daAlocacao((int) $round['rodada_id'], HrArea::user($request)));
+    }
+
+    /**
+     * What the selection proposes, in the same shape as the allocation: the map
+     * draws both. Nobody has any of these places yet, so nobody was told and
+     * nobody confirmed.
+     *
+     * @param array<string, mixed> $read see Painel::daProposta()
+     */
+    public static function proposed(HrArea $area, Request $request, array $round, array $read): array
+    {
+        return self::head($area, $request, $round) + ['untold' => 0, 'told' => 0] + self::timetable($area, $request, $round, $read);
+    }
+
+    /** The round, its days and hours, and what this user may do in its allocation. */
+    private static function head(HrArea $area, Request $request, array $round): array
+    {
+        $user = HrArea::user($request);
+        $now = $area->services->relogio->now();
+        return RoundArea::head($round) + [
             'may_tell' => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_APPROVE),
             'including' => match (true) { // Somebody who never signed up.
-                $round['resultado_publicado_em'] === null, $round['fim'] < $now->format('Y-m-d'), !$isHr => 'not_now',
+                $round['resultado_publicado_em'] === null, $round['fim'] < $now->format('Y-m-d'), !Shown::to($request)->toHr => 'not_now',
                 default => AcessoRodada::pode($round, $user, Permission::VOLUNTARIO_INCLUDE_LATE) ? 'may' : 'may_not',
             },
             'now' => ['day' => $now->format('Y-m-d'), 'time' => $now->format('H:i')],
             'days' => $round['conclusao'] === 'entrega' ? [] : LinhasDemanda::dias($round),
             'hours' => $round['dia_comeca'] === null ? null : ['from' => substr($round['dia_comeca'], 0, 5), 'to' => substr($round['dia_termina'], 0, 5)],
         ];
-        if ($round['resultado_publicado_em'] === null) { // The allocation begins with the result.
-            return $answer + ['untold' => 0, 'told' => 0, 'activities' => [], 'lines' => [], 'people' => []];
-        }
+    }
+
+    /** Every line and everybody. @param array<string, mixed> $read see Painel */
+    private static function timetable(HrArea $area, Request $request, array $round, array $read): array
+    {
+        $isHr = Shown::to($request)->toHr;
         // What each place asks for: "só Juiz", "com CNH". The timetable of the service does not say it.
-        $asks = (new LinhasDemanda($s->banco))->daRodada($round);
-        $people = self::everyPage(static fn(int $page): Pagina => $s->alocacoes->pessoas($id, [], $user, $page));
+        ['linhas' => $asks, 'quadro' => $board, 'pessoas' => $people] = $read;
         // Somebody who changed places in the middle of a day is on the new one only from then on.
         $from = [];
         foreach ($people as $p) {
@@ -49,8 +72,11 @@ final class AllocationView
                 $from[$p['candidatura_id']][$place['demanda_id']] = $place['inicio'];
             }
         }
-        return $answer + self::told($area, $request, $round) + [
-            'activities' => array_map(static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'level' => $a['nivel']], $s->demandas->opcoes($id, $user)['atividades']),
+        return [
+            'activities' => array_map(
+                static fn(array $a): array => ['id' => $a['atividade_id'], 'name' => $a['nome'], 'level' => $a['nivel']],
+                $area->services->demandas->opcoes((int) $round['rodada_id'], HrArea::user($request))['atividades']
+            ),
             'lines' => array_map(static function (array $l) use ($asks, $from, $isHr): array {
                 $asked = $asks[$l['demanda_id']];
                 return [
@@ -64,7 +90,7 @@ final class AllocationView
                         return ['person' => $p['candidatura_id'], 'since' => $since === $l['inicio'] ? null : self::hour($since), 'warnings' => $p['avisos'], 'must_move' => $p['impede']];
                     }, $l['pessoas']),
                 ];
-            }, $s->alocacoes->quadro($id, $user)['linhas']),
+            }, $board['linhas']),
             'people' => array_map(static fn(array $p): array => [
                 'id' => $p['candidatura_id'], 'name' => $p['nome'], 'nickname' => $p['apelido'], 'role' => $p['papel']['nome'] ?? null, 'photo' => $p['foto'],
                 'phone' => $p['telefone'] === null ? null : Telefone::mostrar($p['telefone']), 'has_confirmed' => $p['estado'] !== 'selecionado', 'included' => self::included($p['incluida'], $isHr),
