@@ -31,6 +31,7 @@
 	import RelationEvaluation from './components/RelationEvaluation.svelte';
 	import RevealDialog from './components/RevealDialog.svelte';
 	import RemovePhotoDialog from './components/RemovePhotoDialog.svelte';
+	import ChangePhotoDialog from './components/ChangePhotoDialog.svelte';
 	import Unpublished from './components/Unpublished.svelte';
 	import { photoAddress, teamsAnswer } from '#lib/screens/perfil/cards.ts';
 	import { API, CPF, educationLine, MEANS, pairAddress, PART_STATE, signsLine, standingLine, STATE, teamLine, toCheckLine, type ManagedProgram, type Registration, problemOf, profileProblems, relationState, seatLine } from './words.ts';
@@ -42,7 +43,7 @@
 	const above = $derived(program.registrations_of);
 
 	type Reveal = { title: string; read: (purpose: string) => Promise<string[]> };
-	let open = $state.raw<Decision | 'identity' | 'email' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | 'photo' | null>(null);
+	let open = $state.raw<Decision | 'identity' | 'email' | 'relation' | 'name' | 'mistake' | 'correction' | 'exception' | 'photo' | 'new-photo' | null>(null);
 	/** The line of the history that a dialog is about. */
 	let line = $state.raw<Registration['history'][number] | null>(null);
 	/** The event somebody was just let into. */
@@ -224,12 +225,23 @@
 					{#if data.photo !== null}
 						<section aria-labelledby="photo">
 							<h2 id="photo">Foto</h2>
-							<div class="photo">
+							<div class="photo" class:may-change={program.may_approve}>
 								<div class="frame">{#if data.photo.photo !== null}<img src={photoAddress(data.photo.photo, 'large')} alt="Foto de {data.name}" width="160" height="160" />{/if}</div>
 								<div>
+									<!-- Before the text, which changes with what is done: the buttons stay where they are. -->
+									{#if program.may_approve}
+										<div class="buttons">
+											<button type="button" class="button" onclick={() => (open = 'new-photo')}>{data.photo.photo === null ? 'Colocar uma foto' : 'Trocar a foto'}</button>
+											{#if data.photo.photo !== null}<button type="button" class="button" onclick={() => (open = 'photo')}>Retirar a foto</button>{/if}
+										</div>
+									{/if}
 									{#if data.photo.photo !== null}
-										<p class="muted">{#if data.photo.sent_at !== null}Enviada em {momentLabel(data.photo.sent_at)}{/if}</p>
-										{#if program.may_approve}<div class="buttons"><button type="button" class="button" onclick={() => (open = 'photo')}>Retirar a foto</button></div>{/if}
+										{#if data.photo.changed !== null}
+											<p class="muted">Escolhida pelo RH em {momentLabel(data.photo.changed.at)}</p>
+											<details><summary>Ver o motivo</summary><p>{data.photo.changed.reason}</p></details>
+										{:else}
+											<p class="muted">{#if data.photo.sent_at !== null}Enviada em {momentLabel(data.photo.sent_at)}{/if}</p>
+										{/if}
 									{:else if data.photo.removed !== null}
 										<p>Retirada pelo RH em {momentLabel(data.photo.removed.at)}. A pessoa ainda não enviou outra.</p>
 										<!-- Closed: a long one would push what is below when the photo goes. -->
@@ -326,6 +338,8 @@
 				{#if line !== null}<HistoryDialog {program} record={data} fact={line} ondone={() => screen.reload()} onclose={closed} />{/if}
 			{:else if open === 'photo'}
 				<RemovePhotoDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
+			{:else if open === 'new-photo'}
+				<ChangePhotoDialog {program} record={data} ondone={() => screen.reload()} onclose={closed} />
 			{:else if open === 'exception'}
 				<ExceptionDialog {program} record={data} ondone={(event) => (news = `Agora esta pessoa pode se inscrever em: ${event}.`)} onclose={closed} />
 			{:else if open !== null}
@@ -451,6 +465,15 @@
 		grid-template-columns: 160px minmax(0, 1fr);
 		gap: var(--space-4);
 		overflow-wrap: anywhere;
+	}
+	.photo .buttons {
+		margin: 0 0 var(--space-2);
+	}
+	/* On a phone, the room of two buttons and of the longest text beside them: changing the photo moves nothing below. */
+	@media (max-width: 599px) {
+		.photo.may-change {
+			min-height: 232px;
+		}
 	}
 	.frame {
 		width: 160px;

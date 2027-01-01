@@ -14,6 +14,7 @@ type State = NonNullable<Me['registration']>['state'];
 const me = (state: State | null, sentAt: string | null = SENT_AT, signups: Me['signups'] = []): Me => ({
 	first_name: 'Ana',
 	photo_removed: null,
+	photo_changed: null,
 	cpf_asked_again: false,
 	education: null,
 	registration: state === null ? null : { state, label: '', sent_at: sentAt, message: null },

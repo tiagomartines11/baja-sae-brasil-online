@@ -49,6 +49,7 @@ final class OverviewEndpoint
         // Also after sign-up closed, until the event is over: that is when the
         // result comes. Only this site's events: another one's page is there.
         $signups = $personId === null ? [] : array_filter($area->services->inscricoes->minhas($personId), static fn(array $c): bool => $area->isOurs($c['programa_id']));
+        $photo = $personId !== null && $isVolunteer && $area->services->programas->foto($area->program) !== null ? $area->services->fotos->ler($personId) : null;
         return [
             'registration_open' => $isRegistrationOpen,
             'open_events' => array_map(static fn(array $c): array => [
@@ -63,7 +64,9 @@ final class OverviewEndpoint
                 'first_name' => $area->firstName($personId),
                 'registration' => $registration,
                 // Why HR removed their photo, while they have not sent another. No e-mail tells them.
-                'photo_removed' => $isVolunteer && $area->services->programas->foto($area->program) !== null ? $area->services->fotos->ler($personId)['removida']['motivo'] ?? null : null,
+                'photo_removed' => $photo['removida']['motivo'] ?? null,
+                // Or why HR chose the one they have. An e-mail sent them to this page (AvisoFoto).
+                'photo_changed' => $photo['trocada']['motivo'] ?? null,
                 // They are asked for their CPF again. An e-mail sent them to this page (AvisoCpf), and says no more than that there is news.
                 'cpf_asked_again' => $area->services->cpfInformado->pedidoDeNovo($personId),
                 'education' => !$isUnknown || !$isVolunteer ? null : [

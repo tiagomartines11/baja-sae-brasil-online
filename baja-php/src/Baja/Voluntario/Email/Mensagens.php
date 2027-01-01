@@ -12,6 +12,7 @@ use Baja\Pessoa\Links;
 use Baja\Pessoa\Pessoas;
 use Baja\Rbac\Clock;
 use Baja\Url;
+use Baja\Voluntario\AvisoFoto;
 use Baja\Voluntario\Campanhas;
 use Baja\Voluntario\EstadoCandidatura;
 use Baja\Voluntario\Itens;
@@ -117,6 +118,9 @@ final class Mensagens
             case Modelos::CADASTRO:
                 if (str_starts_with($linha['chave'], AvisoCpf::CHAVE) && !$this->cpf->pedidoDeNovo($pessoaId)) {
                     return 'nada_pendente'; // They wrote it before this message went.
+                }
+                if (AvisoFoto::passou($this->banco, $linha['chave'])) {
+                    return 'nada_pendente';
                 }
                 break;
             case Modelos::EMAIL_CORRIGIDO:

@@ -324,6 +324,28 @@ final class RegistroTest extends InscricaoDbTestCase
         }
     }
 
+    /**
+     * HR changes the photo Ana sent. The record says that her photo changed,
+     * and that it was Rosa. It never has the picture, the code that is its
+     * address, nor the reason: that one is beside the photo, for Ana to read.
+     */
+    public function testHrChangesAPhoto(): void
+    {
+        $ana = $this->pronta('Ana Teste');
+        $this->carregar(['programa' => 'ZZEXEMPLO', 'cadastro' => ['privacidade' => 'privacidade', 'foto' => 'opcional']]);
+        $antes = $this->s->fotos->salvar($ana, FotoTeste::lisa(300, 300))['codigo'];
+        $rh = $this->usuarioCom('rh-da-foto', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+        $this->lidas();
+        $this->s->fotos->trocar($ana, FotoTeste::lisa(300, 300), 'Estava escura', $antes, $rh, 'ZZEXEMPLO');
+
+        $linhas = $this->novas();
+        $this->assertSame([['foto' => 'mudou']], array_column($linhas, 'campos'));
+        $this->assertSame([$ana, 'usuario', $rh->getUserId(), null, null], [(int) $linhas[0]['pessoa_id'], $linhas[0]['quem'], (int) $linhas[0]['autor_id'], $linhas[0]['antes'], $linhas[0]['depois']]);
+        foreach ([$antes, $this->s->fotos->ler($ana)['codigo'], 'escura'] as $nunca) {
+            $this->assertStringNotContainsString($nunca, (string) json_encode($linhas));
+        }
+    }
+
     /** Ana sends her sign-up again, first as it was and then with fewer days. The second time, the record says that the days changed, and not which. */
     public function testASignUpSentAgain(): void
     {

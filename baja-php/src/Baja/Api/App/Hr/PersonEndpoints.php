@@ -7,6 +7,7 @@ use Baja\Api\App\Access;
 use Baja\Api\App\ApiError;
 use Baja\Api\App\Endpoint;
 use Baja\Api\App\Place;
+use Baja\Api\App\Profile\CardView;
 use Baja\Api\App\Request;
 use Baja\Api\App\StricterLimit;
 use Baja\Pessoa\MesmaPessoa;
@@ -25,6 +26,7 @@ use Baja\Voluntario\Formulario\RespostasInvalidas;
  *     POST check-identity         a document was compared with the record
  *     POST check-name             the name changed after that: does the check still hold?
  *     POST remove-photo           the photo is not suitable. The person reads why, and sends another
+ *     POST change-photo           HR chooses another one. The person reads why, and may send another
  *     POST mistake-is-right       they said something in their history is wrong, and it is right
  *     POST correct-email          the address on file is old: another one takes its place, and gets the link
  *
@@ -62,6 +64,8 @@ final class PersonEndpoints
             $one('check-identity', Permission::VOLUNTARIO_MANAGE, self::checkIdentity(...), new StricterLimit('hr-identity', perAccount: 200, perAddress: 1000)),
             $one('check-name', Permission::VOLUNTARIO_APPROVE, self::checkName(...)),
             $one('remove-photo', Permission::VOLUNTARIO_APPROVE, self::removePhoto(...)),
+            // As many as a person may send (PhotoEndpoints): opening a picture takes much memory, whoever sends it.
+            $one('change-photo', Permission::VOLUNTARIO_APPROVE, self::changePhoto(...), new StricterLimit('hr-photo', perAccount: 60, perAddress: 600)),
             $one('mistake-is-right', Permission::VOLUNTARIO_MANAGE, self::mistakeIsRight(...)),
             $one('correct-email', Permission::VOLUNTARIO_APPROVE, self::correctEmail(...)),
         ];
@@ -120,6 +124,25 @@ final class PersonEndpoints
         }
         $area->services->fotos->remover($person, $reason, HrArea::user($request));
         return ['photo' => RegistrationView::photo($area, $person, HrArea::program($request))];
+    }
+
+    /** As removePhoto(), with another one in its place: "photo" is the code on the screen, null for none, and "picture" the new file, in base64. */
+    private static function changePhoto(HrArea $area, Request $request): array
+    {
+        $person = $area->registration($request, Permission::VOLUNTARIO_APPROVE)['person'];
+        $program = HrArea::program($request);
+        if ($area->services->programas->foto($program) === null) {
+            throw ApiError::notFound('Este programa não pede foto.');
+        }
+        $reason = HrArea::requiredText($request, 'reason', 500, 'Escreva o motivo. A pessoa vai ler.');
+        $picture = CardView::picture($request->body['picture'] ?? null) ?? throw ApiError::invalidFields(['picture' => 'Escolha uma foto.']);
+        $seen = $request->body['photo'] ?? null;
+        try {
+            $area->services->fotos->trocar($person, $picture, $reason, is_string($seen) ? $seen : null, HrArea::user($request), $program);
+        } catch (RespostasInvalidas $invalid) {
+            throw ApiError::invalidFields(['picture' => implode(' ', $invalid->erros)]);
+        }
+        return ['photo' => RegistrationView::photo($area, $person, $program)];
     }
 
     private static function readStandingReason(HrArea $area, Request $request): array

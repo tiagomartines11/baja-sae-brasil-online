@@ -145,6 +145,46 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $this->assertSame($pessoas + 3, $this->quantas('pessoa'), 'Ana, José and Bia, each of them once');
     }
 
+    /**
+     * THE 20 WHO WERE MISSING.
+     *
+     * Last year's spreadsheet has who could not come, too: they answered
+     * "Não" when asked whether they would take part, so there was nothing to
+     * choose about them and the column "Seleção" is empty. The import creates
+     * the person and a registration that waits for HR, and nothing else: no
+     * history, because they never worked, and no sign-up.
+     *
+     * They may well want to come this year. Here there are 20 of them, and
+     * Ana and José, who were in the selection of last year: 22 to invite.
+     */
+    public function testWhoAnsweredNoLastYearIsInvitedThisYear(): void
+    {
+        $quantos = 20;
+        $linhas = [
+            ['nome' => 'Ana Clara Exemplo', 'email' => 'ana@exemplo.invalid', 'a26_5' => 'SEG', 'selecao' => 'Sim'],
+            ['nome' => 'José Antônio Teste', 'email' => 'jose@exemplo.invalid', 'selecao' => 'Não'],
+        ];
+        for ($i = 1; $i <= $quantos; $i++) {
+            $linhas[] = ['nome' => "Pessoa Inventada $i", 'email' => "inventada$i@exemplo.invalid"];
+        }
+        $this->assertSame(Comando::OK, $this->gravar($this->planilha($linhas)), $this->saida);
+
+        $dosVinte = "pessoa_id IN (SELECT pessoa_id FROM pessoa_email WHERE email LIKE 'inventada%')";
+        $this->assertSame([0, 0, $quantos], [$this->quantas('voluntario_historico', $dosVinte), $this->quantas('voluntario_inscricao', $dosVinte), $this->quantas('voluntario_cadastro', "estado = 'em_analise' AND $dosVinte")]);
+
+        // This year's event, and a day on which its sign-up is open.
+        (new CadastroBase($this->s))->carregar(json_decode((string) file_get_contents($this->exemplo('inscricao.json')), true, 32, JSON_THROW_ON_ERROR), null);
+        $this->clock->moveTo('2027-01-10 10:00:00');
+        $campanha = $this->s->campanhas->id('exemplo-2027');
+        $this->assertSame($quantos + 2, $this->s->convites->convidar($campanha, false)['convidar']);
+
+        // One of them signs up by themselves, and one asks to be left alone: they are not invited.
+        $this->s->convites->pararDe($this->quem('inventada1@exemplo.invalid'));
+        $this->banco->inserir('voluntario_inscricao', ['campanha_id' => $campanha, 'pessoa_id' => $this->quem('inventada2@exemplo.invalid'), 'estado' => 'enviada', 'origem' => 'site', 'criado_em' => '2027-01-09 10:00:00', 'enviada_em' => '2027-01-09 10:00:00']);
+        $this->assertSame($quantos, $this->s->convites->convidar($campanha, true)['convidar']);
+        $this->assertSame($quantos, $this->quantas('voluntario_email', "chave LIKE 'convite:%'"));
+    }
+
     /** A copy of the example file, for the tests' own program: a developer may have loaded the example into a program called EXEMPLO. */
     private function exemplo(string $arquivo): string
     {

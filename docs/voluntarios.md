@@ -146,7 +146,7 @@ no longer sees the person. What it decided stays in the record of changes.
 | asks the person for the education when there is none on file ("Pedir a formação", with the text ready) | decides about whoever an [old spreadsheet](#registration-and-approval) suggests a rank for |
 | evaluates an answer about [teams](#relations-with-teams) | changes a standing, and reads why it was changed |
 | corrects the history of its own events, and reads the rest | corrects any line |
-| checks an identity or a new name, takes a photo away, corrects an old e-mail | |
+| checks an identity or a new name, changes a photo or takes it away, corrects an old e-mail | |
 | sees two records that may be one person, and decides, when it reaches both | decides about the other pairs |
 
 Whoever an old spreadsheet suggests a rank for cannot be approved by a regional.
@@ -297,6 +297,7 @@ the CPFs are lost**: people have to give them again.
    | `1798775100` | two records that wait for the person to say they are one | |
    | `1798775200` | which CPFs HR checked | |
    | `1799710000` | areas of expertise in the person's own words. Only adds an empty column: the code from before it goes on working | |
+   | `1799720000` | HR may put another photo in the place of a person's. Only adds an empty column: the code from before it goes on working | |
 
 4. Turn it off again. The same command with `0`:
 
@@ -510,6 +511,18 @@ stop a sign-up, and whoever was approved before stays approved.
 
 **HR may remove one,** with a reason that the person reads. The page then asks for
 another. No e-mail is sent, and nothing else changes.
+
+**HR may change one,** or put one where there is none, on the person's page:
+"Trocar a foto". It is a file, a picture taken with the phone, or the photo that
+is there, cut again. The rules are the same as when the person sends it, and it
+needs `voluntario.approve`. HR gives a reason. The person reads it in the profile
+and on `/voluntarios`, beside the new photo, and gets the e-mail
+`cadastro_novidade`, which says only that there is news. They may send another
+one, and then the reason is not shown any more. Their registration, sign-ups and
+place stay as they are. The old picture is deleted. If the photo changed since HR
+opened the page, nothing is done, and the page shows the new one.
+
+Who changed it, when and why stays in `pessoa_foto_remocao`.
 
 ### Where the files are
 
@@ -1442,10 +1455,10 @@ There are twelve, and their texts are in the JSON file:
 
 | Text | When it goes |
 |---|---|
-| `convite` | HR invites |
+| `convite` | HR invites. The link works [until the sign-up closes](#inviting), and for 30 days at least |
 | `link_conta` | somebody asks for the link that finds their old record, or HR says that [two records are one person](#the-person-confirms) |
 | `conta_ligada` | an account was connected to a record |
-| `cadastro_novidade` | HR answered a registration, or the person [is asked for their CPF again](#cpfs). It says only that there is news |
+| `cadastro_novidade` | HR answered a registration, the person [is asked for their CPF again](#cpfs), or HR [changed their photo](#photos). It says only that there is news |
 | `inscricao_recebida` | they signed up |
 | `lembrete` | an item is due soon |
 | `confirmar_email` | they want to add another address to their profile. It may reach a stranger, so it cannot have a name. Without this text that one thing is not possible, and everything else works |
@@ -1576,7 +1589,7 @@ program:
 | `inscricao` | answers to the sign-up form, days, preferences | the end of the campaign's last round |
 | | a registration that was begun and never sent | the last save |
 | `selecao` | what each run copied and decided about each person, and the requests of head judges | the end of the campaign's last round |
-| `mensagens` | the record of e-mails sent, and old links | when they were made |
+| `mensagens` | the record of e-mails sent, and old links. The link of an invitation stays while the sign-up is open | when they were made |
 | `fotos` | the photo | the last of these: it was sent, they sent their registration, a round they signed up to ended |
 | `registro` | rows of [the record of every change](#the-record-of-every-change) that are about a person. Those about settings stay | the change |
 | `pessoa` | **the whole record** of somebody inactive, with their history | the last thing they or HR did: a sign-up, a round, an answer, a correction |
@@ -1615,7 +1628,7 @@ Every change leaves who, when and what. Where, depends on what changed.
 | registration, and its approval | `voluntario_cadastro_mudanca` |
 | the state of a candidacy | `voluntario_candidatura_mudanca` |
 | what they did at each event | `voluntario_historico` |
-| the forum account, an address HR corrected, the name, a photo HR removed | `pessoa_conta_mudanca`, `pessoa_email_correcao`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
+| the forum account, an address HR corrected, the name, a photo HR removed or changed | `pessoa_conta_mudanca`, `pessoa_email_correcao`, `pessoa_nome_mudanca`, `pessoa_foto_remocao` |
 | ties to teams, and what HR decided | `pessoa_relacao_equipe`, `pessoa_relacao_avaliacao` |
 | who read a CPF or a sensitive answer | `pessoa_acesso_restrito` |
 | texts, and who accepted them | `voluntario_texto`, `voluntario_aceite` |
@@ -1928,11 +1941,24 @@ SIMULAÇÃO: ninguém foi convidado.
      23  sem formação cadastrada
 ```
 
-It invites whoever has worked in the program, or in one above or below it, or
-signed up to an earlier campaign. If the numbers look right, add `--gravar`.
+It invites:
+
+- whoever has worked in the program, or in one above or below it;
+- whoever signed up to an earlier campaign of these;
+- whoever has a registration in the program that is not a draft and was not
+  refused. An import creates one for everybody in the spreadsheet, also for who
+  could not come that year. A regional uses the registrations of BAJA, so its
+  campaign invites those people too.
+
+If the numbers look right, add `--gravar`.
 The first line becomes `NA FILA.`, and the service sends the e-mails: at 20 a
 minute, 312 take about 16 minutes, and nothing urgent waits for them. Running it again invites
-nobody twice.
+nobody twice, only who is new since then. So run it again after an import.
+
+**The link of an invitation works until the sign-ups of that campaign close**, and
+for 30 days at least. The system looks at the closing date when somebody opens
+the link. So when you move the date, the links already sent follow it. If you
+close the campaign by hand, only the 30 days count.
 
 `de outro público` are the people this campaign is not for.
 `sem formação cadastrada` are those whose education we don't know: when the
@@ -2451,7 +2477,7 @@ field is required.
 |---|---|---|
 | contato | `telefone` (+5519999999999), `telefone_mostrado`, `emails`: list of `email`, `principal`, `confirmado`, `esperando` (its link was not opened yet) | `telefone`. E-mails: `emailsPessoa` |
 | identificacao | `nome`, `apelido`, `cpf` (masked, or null), `sem_cpf`, `identidade_conferida` | `nome`, `apelido`, and `cpf` or `sem_cpf: true`. Leave `cpf` out to keep the one on file |
-| foto | `codigo` (null: no photo), `enviada_em`, `removida` | never with `salvar()`: see [The photo](#the-photo) |
+| foto | `codigo` (null: no photo), `enviada_em`, `removida`, `trocada` | never with `salvar()`: see [The photo](#the-photo) |
 | formacao | `formacoes`: list of `nivel`, `curso`, `escola`, `concluida`, `ano`; `confirmada`; `niveis`: the options; `niveis_antigos`: names of levels nobody can choose any more | `formacoes`, whole. The same list again means "Continua igual" |
 | trabalho | `empresa`, `cidade`, `areas`, `opcoes_areas`, `outras_areas` (what is not in the list, in their own words) | `empresa`, `cidade`, `areas`, `outras_areas` |
 | historico | what `historicoProprio->ler()` gives | never with `salvar()` |
@@ -2665,8 +2691,8 @@ they are skipped, unless you copy it:
 
 `PropelMigration_1798650000` only adds. `PropelMigration_1798650100` removes
 what is [no longer used](#what-went-away). `PropelMigration_1798650200` adds one
-column, for the rank an import suggests, and `PropelMigration_1799710000` the
-other areas.
+column, for the rank an import suggests, `PropelMigration_1799710000` the
+other areas, and `PropelMigration_1799720000` the photo that HR chose.
 
 | Table | Change |
 |---|---|
@@ -2866,6 +2892,7 @@ the field `foto`, and `pedir()` refuses with the key `foto.foto`.
 fotos->salvar($pessoaId, $bytes): array                       // the person sends one. Returns the card's dados
 fotos->apagar($pessoaId): void                                // the person deletes theirs
 fotos->remover($pessoaId, $motivo, $user): void               // HR, with voluntario.approve
+fotos->trocar($pessoaId, $bytes, $motivo, $vista, $user, $programaId): void   // the same: HR chooses another
 fotos->ler($pessoaId): array                                  // the card's dados
 fotos->codigos($pessoaIds): array                             // for a list: person => code. Without a photo, not there
 fotos->abrir($codigo, $tamanho, $leitorPessoaId, $user): array   // { tipo, conteudo }
@@ -2875,6 +2902,7 @@ fotos->abrir($codigo, $tamanho, $leitorPessoaId, $user): array   // { tipo, cont
 dados    codigo      null: no photo
          enviada_em
          removida    null, or { em, motivo }: HR removed it, and they have not sent another
+         trocada     null, or { em, motivo }: HR chose the photo they have now
 ```
 
 - `salvar()` takes the content of the file, not its name or type. JPEG, PNG or WebP,
@@ -2895,6 +2923,9 @@ dados    codigo      null: no photo
   `abrir()` still decides, so a photo of the list may answer 404: show the initials.
 - `remover()`: the key of a missing reason is `motivo`. It is what the person reads. When there is no photo
   any more: `ESTADO`.
+- `trocar()`: the same key `motivo`, and `foto` for the picture, with the rules of
+  `salvar()`. `$vista` is the `codigo` HR had on the screen, null when there was no
+  photo. When it is another one by now: `DESATUALIZADO`, and nothing is done.
 
 #### The e-mail about a sign-up
 
@@ -2913,7 +2944,7 @@ come back, they do.
 | `voluntario_rodada` | + `evento_vinculado_em` and `evento_vinculado_por` |
 | `voluntario_programa` | + `regras_texto_id` and `foto` |
 | `pessoa_foto` | new: which photo a person has, and in which store. The picture itself is not in the database |
-| `pessoa_foto_remocao` | new: the photos HR removed: who, when and the reason |
+| `pessoa_foto_remocao` | new: the photos HR removed or changed: who, when and the reason. `codigo_novo` is the photo HR put in its place, and empty when it only removed one. `trocada_em` is when another photo came after that |
 | `voluntario_texto` | may have `corpo` and `endereco` at the same time |
 | `voluntario_registro` | new: [the record of every change](#the-record-of-every-change). Has a trigger that refuses to change a row |
 

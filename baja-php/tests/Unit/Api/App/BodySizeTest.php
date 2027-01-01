@@ -76,6 +76,7 @@ final class BodySizeTest extends AppApiTestCase
         yield 'a config' => ['/api/app/config/prova', ['action' => 'save', 'text' => str_repeat("\"ab\"\ncd", 37_500), 'reason' => $note]];
         // As in the page's readPhoto.ts (MOST_BYTES). Inside JSON a file is text, a third longer.
         yield 'a photo of 700 thousand bytes' => ['/api/app/profile/photo', ['photo' => base64_encode(str_repeat("\xFF\xD8\x00\x01", 175_000)), 'privacy_id' => 1_000_000]];
+        yield 'the same photo, sent by HR with a reason' => [self::HR . '/registration/change-photo', ['id' => 1_000_000, 'photo' => str_repeat('f', 32), 'picture' => base64_encode(str_repeat("\xFF\xD8\x00\x01", 175_000)), 'reason' => $note]];
         yield 'an event with 100 links' => ['/api/app/event/links', ['version' => $mark, 'links' => $each(LinkList::MOST_LINKS, static fn(): array
             => ['section' => 'documents', 'name' => str_repeat('ç', Link::LONGEST_NAME), 'address' => str_repeat('ç', Link::LONGEST_ADDRESS), 'visible' => true])]];
         yield 'a score sheet with 200 fields' => ['/api/app/scores', ['values' => array_fill_keys($each(200, static fn(int $i): string => "CAMPO_$i"), $note)]];
@@ -106,5 +107,6 @@ final class BodySizeTest extends AppApiTestCase
     public function testAPhotoMayBeAsBigAsTheWebServerLets(): void
     {
         $this->assertSame(1024 * 1024, BodySize::mostFor('/api/app/profile/photo'));
+        $this->assertSame(1024 * 1024, BodySize::mostFor(self::HR . '/registration/change-photo'), 'the same for HR, who sends it with a reason');
     }
 }

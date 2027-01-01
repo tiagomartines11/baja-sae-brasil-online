@@ -109,6 +109,12 @@
 			<p class="note">O seu cadastro e as suas inscrições continuam valendo. Falta só outra foto.</p>
 			<a class="button" href={PROFILE_PATH}>Enviar outra foto</a>
 		</div>
+	{:else if me.photo_changed !== null}
+		<div class="next">
+			<Notice title="O RH escolheu outra foto para o seu cadastro">Motivo: {me.photo_changed}</Notice>
+			<p class="note">Você não precisa fazer nada. Se preferir outra foto, troque no seu perfil.</p>
+			<a class="button" href={PROFILE_PATH}>Ver a foto</a>
+		</div>
 	{/if}
 
 	{#if me.cpf_asked_again}

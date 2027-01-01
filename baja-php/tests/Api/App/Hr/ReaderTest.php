@@ -53,7 +53,7 @@ final class ReaderTest extends HrApiTestCase
         'POST /registrations/approve', 'POST /registration/ask', 'POST /registration/approve', 'POST /registration/refuse', 'POST /registration/reopen',
         'POST /registration/read-cpf', 'POST /registration/read-answers', 'POST /registration/read-standing-reason',
         'POST /registration/check-identity', 'POST /registration/check-name', 'POST /registration/mistake-is-right', 'POST /registration/correct-history', 'POST /registration/annul-history',
-        'POST /registration/correct-email', 'POST /registration/remove-photo',
+        'POST /registration/correct-email', 'POST /registration/remove-photo', 'POST /registration/change-photo',
         'GET /relations/activities', 'POST /relations/clear', 'POST /registration/evaluate-relation', 'GET /history-options',
         'GET /duplicates', 'GET /duplicate', 'POST /duplicate/decide', 'POST /duplicate/send-again', 'POST /duplicate/correct-email', 'POST /duplicate/give-up',
         // Events: who was let in and why, everybody in one file, and "Preparar".

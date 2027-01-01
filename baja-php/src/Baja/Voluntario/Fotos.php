@@ -50,24 +50,30 @@ final class Fotos
     /** The clean-up stops when it would delete more files than this, and more than one in ten. */
     private const ESTRANHO = 20;
 
-    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Armazens $armazens, private Registro $registro, private Vagas $vagas)
+    public function __construct(private Banco $banco, private Clock $relogio, private Pessoas $pessoas, private AcessoPessoa $acesso, private Armazens $armazens, private Registro $registro, private Vagas $vagas, private AvisoFoto $aviso)
     {
     }
 
     /**
      * For the person's own page.
      *
-     * @return array{codigo: ?string, enviada_em: ?string, removida: array{em: string, motivo: string}|null}
-     *         codigo: for abrir(); null: no photo. removida: HR removed the last one, and they have not sent another
+     * @return array{codigo: ?string, enviada_em: ?string, removida: array{em: string, motivo: string}|null, trocada: array{em: string, motivo: string}|null}
+     *         codigo: for abrir(); null: no photo. removida: HR removed the last one, and they have not sent another.
+     *         trocada: the one they have now was chosen by HR
      */
     public function ler(int $pessoaId): array
     {
         $registros = $this->pessoas->registros($pessoaId);
         $em = Banco::marcas($registros);
         $foto = $this->atual($registros);
+        // The note about this very photo; without a photo, the one about its removal. "<=>" is "=" that also finds an empty one.
+        $nota = $this->banco->linha(
+            "SELECT criado_em AS em, motivo FROM pessoa_foto_remocao WHERE trocada_em IS NULL AND codigo_novo <=> ? AND pessoa_id IN ($em) ORDER BY remocao_id DESC LIMIT 1",
+            [$foto['codigo'] ?? null, ...$registros]
+        );
         return [
             'codigo' => $foto['codigo'] ?? null, 'enviada_em' => $foto['enviada_em'] ?? null,
-            'removida' => $foto !== null ? null : $this->banco->linha("SELECT criado_em AS em, motivo FROM pessoa_foto_remocao WHERE trocada_em IS NULL AND pessoa_id IN ($em) ORDER BY remocao_id DESC LIMIT 1", $registros),
+            'removida' => $foto === null ? $nota : null, 'trocada' => $foto === null ? null : $nota,
         ];
     }
 
@@ -116,10 +122,51 @@ final class Fotos
      * The person sends a photo, their first or another one. The one from
      * before is deleted.
      *
-     * @return array{codigo: ?string, enviada_em: ?string, removida: null} as in ler()
+     * @return array{codigo: ?string, enviada_em: ?string, removida: null, trocada: null} as in ler()
      * @throws \Baja\Voluntario\Formulario\RespostasInvalidas the key is "foto"
      */
     public function salvar(int $pessoaId, #[\SensitiveParameter] string $arquivo): array
+    {
+        $this->gravar($pessoaId, $arquivo, Quem::pessoa());
+        return $this->ler($pessoaId);
+    }
+
+    /**
+     * HR puts another photo in the place of the person's, or gives one to
+     * somebody who has none. They read the reason beside it until they send
+     * another, and get an e-mail that says there is news. Their approval,
+     * their sign-ups and their place stay as they are.
+     *
+     * @param string|null $vista the code of the photo HR had on the screen; null: there was none
+     * @param string $programaId whose e-mail it is
+     * @throws Recusado SEM_PERMISSAO; DESATUALIZADO when the photo is another one by now
+     * @throws \Baja\Voluntario\Formulario\RespostasInvalidas the key is "motivo" or "foto"
+     */
+    public function trocar(int $pessoaId, #[\SensitiveParameter] string $arquivo, #[\SensitiveParameter] string $motivo, ?string $vista, User $autor, string $programaId): void
+    {
+        $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
+        $motivo = self::motivo($motivo);
+        $this->gravar(
+            $pessoaId, $arquivo, Quem::usuario($autor->getUserId()),
+            antes: function (array $registros) use ($vista): void {
+                if (($this->atual($registros)['codigo'] ?? null) !== $vista) {
+                    throw new Recusado(Recusado::DESATUALIZADO, 'A foto mudou enquanto a página estava aberta. Nada foi feito. Olhe a de agora.');
+                }
+            },
+            depois: function (int $pessoaId, string $codigo, string $agora) use ($motivo, $autor, $programaId): void {
+                $mudanca = $this->banco->inserir('pessoa_foto_remocao', ['pessoa_id' => $pessoaId, 'motivo' => $motivo, 'codigo_novo' => $codigo, 'autor_id' => $autor->getUserId(), 'criado_em' => $agora]);
+                $this->aviso->avisar($mudanca, $pessoaId, $programaId);
+            }
+        );
+    }
+
+    /**
+     * Another photo in the place of the one there is, if any.
+     *
+     * @param \Closure(int[]): void|null $antes with the person locked, before anything changes: may refuse
+     * @param \Closure(int, string, string): void|null $depois the person, the code of the new photo and the time
+     */
+    private function gravar(int $pessoaId, #[\SensitiveParameter] string $arquivo, Quem $quem, ?\Closure $antes = null, ?\Closure $depois = null): void
     {
         $fotos = $this->vagas->usar(
             static fn(): array => FotoQuadrada::fazer($arquivo),
@@ -130,13 +177,14 @@ final class Fotos
             foreach ($fotos as $tamanho => $conteudo) {
                 $this->armazens->pelo($nova['armazem'])->gravar(self::chave($nova['codigo'], $tamanho), $conteudo);
             }
-            $antigas = $this->registro->pessoa($pessoaId, Quem::pessoa(), function () use ($pessoaId, $nova, $fotos): array {
-                [$pessoaId] = $this->pessoas->travar($pessoaId);
+            $antigas = $this->registro->pessoa($pessoaId, $quem, function () use ($pessoaId, $nova, $fotos, $antes, $depois): array {
+                [$pessoaId] = $registros = $this->pessoas->travar($pessoaId);
+                $antes === null || $antes($registros);
                 $antigas = $this->tirar($pessoaId);
                 $agora = $this->relogio->now()->format('Y-m-d H:i:s');
                 $this->banco->inserir('pessoa_foto', ['pessoa_id' => $pessoaId] + $nova + ['bytes' => array_sum(array_map(strlen(...), $fotos)), 'enviada_em' => $agora]);
-                $registros = $this->pessoas->registros($pessoaId);
                 $this->banco->executar('UPDATE pessoa_foto_remocao SET trocada_em = ? WHERE trocada_em IS NULL AND pessoa_id IN (' . Banco::marcas($registros) . ')', [$agora, ...$registros]);
+                $depois === null || $depois($pessoaId, $nova['codigo'], $agora);
                 return $antigas;
             });
         } catch (Throwable $e) {
@@ -144,7 +192,6 @@ final class Fotos
             throw $e;
         }
         $this->apagarArquivos($antigas);
-        return $this->ler($pessoaId);
     }
 
     /** The person takes their own photo away. */
@@ -167,10 +214,7 @@ final class Fotos
     public function remover(int $pessoaId, #[\SensitiveParameter] string $motivo, User $autor): void
     {
         $this->acesso->exigir($autor, Permission::VOLUNTARIO_APPROVE, $pessoaId);
-        $motivo = Entrada::texto($motivo, 'motivo');
-        if ($motivo === '' || mb_strlen($motivo) > self::MOTIVO) {
-            throw Entrada::erro('motivo', $motivo === '' ? 'Escreva o motivo. A pessoa vai ler.' : 'Use até ' . self::MOTIVO . ' letras.');
-        }
+        $motivo = self::motivo($motivo);
         $this->apagarArquivos($this->registro->pessoa($pessoaId, Quem::usuario($autor->getUserId()), function () use ($pessoaId, $motivo, $autor): array {
             [$pessoaId] = $this->pessoas->travar($pessoaId);
             $antigas = $this->tirar($pessoaId);
@@ -180,6 +224,15 @@ final class Fotos
             $this->banco->inserir('pessoa_foto_remocao', ['pessoa_id' => $pessoaId, 'motivo' => $motivo, 'autor_id' => $autor->getUserId(), 'criado_em' => $this->relogio->now()->format('Y-m-d H:i:s')]);
             return $antigas;
         }));
+    }
+
+    private static function motivo(#[\SensitiveParameter] string $motivo): string
+    {
+        $motivo = Entrada::texto($motivo, 'motivo');
+        if ($motivo === '' || mb_strlen($motivo) > self::MOTIVO) {
+            throw Entrada::erro('motivo', $motivo === '' ? 'Escreva o motivo. A pessoa vai ler.' : 'Use até ' . self::MOTIVO . ' letras.');
+        }
+        return $motivo;
     }
 
     /** The large photo, for the copy of the person's data. The caller has checked. Null: none. @throws Recusado ESTADO when it is on record and the file is lost */

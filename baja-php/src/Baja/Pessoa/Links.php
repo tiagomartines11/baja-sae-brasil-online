@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Pessoa;
 
 use Baja\Rbac\Clock;
+use Baja\Voluntario\Campanhas;
 use DateTimeImmutable;
 
 /**
@@ -12,6 +13,11 @@ use DateTimeImmutable;
  * The link proves that whoever opened it reads the mailbox it was sent to.
  * The random part exists only in the e-mail: here there is only its SHA-256,
  * so a stolen database opens nothing.
+ *
+ * AN INVITATION'S LINK works while its campaign receives sign-ups, and for 30
+ * days at least. expira_em has only the 30 days. The campaign is looked at
+ * when the link is opened, so a closing date that HR changes counts for the
+ * links already sent.
  *
  * Unknown, expired, cancelled and used-by-another are refused with the same
  * words, so a link says nothing about anybody.
@@ -22,7 +28,7 @@ final class Links
     public const CONTA = 'conta';
     /** HR put them in a round without a sign-up: to complete the registration (Inclusoes). */
     public const INCLUSAO = 'inclusao';
-    /** @var array<string, string> purpose => how long it lasts */
+    /** @var array<string, string> purpose => how long it lasts, at least */
     private const VALIDADE = [self::CONVITE => '+30 days', self::CONTA => '+2 days', self::INCLUSAO => '+30 days'];
 
     public function __construct(private Banco $banco, private Clock $relogio)
@@ -62,7 +68,25 @@ final class Links
     /** Can this link still connect an account? */
     public function vale(array $link): bool
     {
-        return $link['usado_em'] === null && $link['cancelado_em'] === null && $link['expira_em'] > $this->agora();
+        return $link['usado_em'] === null && $link['cancelado_em'] === null && ($link['expira_em'] > $this->agora() || $this->convidaAinda($link));
+    }
+
+    private function convidaAinda(array $link): bool
+    {
+        return $link['finalidade'] === self::CONVITE && Campanhas::recebendo($this->banco->linha('SELECT * FROM voluntario_campanha WHERE campanha_id = ?', [$link['campanha_id']]), $this->relogio->now());
+    }
+
+    /** For the daily clean-up: the ones made before that, and that open nothing any more. @return int how many */
+    public function apagarVencidos(string $antesDe): int
+    {
+        $ids = array_column(array_filter(
+            $this->banco->linhas('SELECT * FROM pessoa_link WHERE criado_em < ? AND expira_em < ?', [$antesDe, $this->agora()]),
+            fn(array $link): bool => !$this->vale($link)
+        ), 'link_id');
+        foreach (array_chunk($ids, 500) as $parte) {
+            $this->banco->executar('DELETE FROM pessoa_link WHERE link_id IN (' . Banco::marcas($parte) . ')', $parte);
+        }
+        return count($ids);
     }
 
     public function marcarUsado(int $linkId, int $forumUserId): void

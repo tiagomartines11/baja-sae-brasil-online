@@ -20,7 +20,7 @@ final class CartaoFoto implements Cartao
 
     public function campos(): array
     {
-        return ['foto' => ['codigo', 'enviada_em', 'removida']];
+        return ['foto' => ['codigo', 'enviada_em', 'removida', 'trocada']];
     }
 
     public function ler(int $pessoaId, string $programaId): array

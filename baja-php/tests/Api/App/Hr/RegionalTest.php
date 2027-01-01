@@ -6,6 +6,7 @@ namespace Baja\Tests\Api\App\Hr;
 use Baja\Api\App\Answer;
 use Baja\Api\App\Caller;
 use Baja\Pessoa\Recusado;
+use Baja\Tests\Unit\Arquivo\FotoTeste;
 use Baja\Tests\Voluntario\Db\Support\Regional;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -138,6 +139,26 @@ final class RegionalTest extends HrApiTestCase
             $this->assertSame($before, $this->written(), "$name: nothing changed, and nothing was read");
         }
         $this->assertGreaterThan(60, $count, 'the loop above found the endpoints');
+    }
+
+    /**
+     * HR of the regional changes the photo of Ana, whom the regional reaches,
+     * and not the one of Caio, whom it does not. Somebody who only reads the
+     * volunteers of the regional changes neither. Nobody has a photo yet, so
+     * in the end only Ana has one.
+     */
+    public function testChangingAPhoto(): void
+    {
+        $this->carregar(['programa' => self::PROGRAM, 'cadastro' => ['privacidade' => 'privacidade', 'foto' => 'opcional']]);
+        $reader = $this->with('volunteer_reader', 'ZZSUB', 'consulta-regional');
+        $change = fn(Caller $caller, string $name): Answer => $this->manage($caller, 'registration/change-photo', ['id' => $this->ids[$name], 'photo' => null, 'picture' => base64_encode(FotoTeste::lisa(300, 300)), 'reason' => 'Combinado por telefone.'], 'ZZSUB');
+
+        foreach ([[$reader, 'Ana'], [$reader, 'Caio'], [$this->regional, 'Caio']] as [$caller, $name]) {
+            $this->assertRefused(403, 'forbidden', $change($caller, $name));
+        }
+        $this->assertSame(0, $this->quantas('pessoa_foto'));
+        $this->assertSame(200, $change($this->regional, 'Ana')->status);
+        $this->assertSame([$this->people['Ana']], array_map(intval(...), $this->banco->coluna('SELECT pessoa_id FROM pessoa_foto')));
     }
 
     /** How much there is of whatever an action would write. @return int[] */

@@ -51,11 +51,7 @@ final class PhotoEndpoints
     {
         $personId = $area->person($request);
         self::card($area, $personId);
-        $sent = $request->body['photo'] ?? null;
-        $photo = is_string($sent) ? base64_decode($sent, true) : false;
-        if ($photo === false || $photo === '') {
-            throw ApiError::invalidFields(['photo' => 'Escolha uma foto.']);
-        }
+        $photo = CardView::picture($request->body['photo'] ?? null) ?? throw ApiError::invalidFields(['photo' => 'Escolha uma foto.']);
         $area->services->perfil->registrarCiencia($personId, $area->program, Drafts::number($request, 'privacy_id'));
         CardView::saving('photo', static fn(): array => $area->services->fotos->salvar($personId, $photo));
         return ['card' => self::card($area, $personId)];

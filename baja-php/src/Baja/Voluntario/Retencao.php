@@ -5,6 +5,7 @@ namespace Baja\Voluntario;
 
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\ExclusaoPessoa;
+use Baja\Pessoa\Links;
 use Baja\Pessoa\Pessoas;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\Clock;
@@ -28,7 +29,8 @@ use Baja\Registro\Registro;
  *                 round ends. The runs themselves stay: rules, demand, who approved
  *     pessoa      the whole record of somebody who has done nothing since. See
  *                 pessoasInativas()
- *     mensagens   the record of e-mails sent and one-time links, after they were made
+ *     mensagens   the record of e-mails sent and one-time links, after they were made.
+ *                 A link that still works stays
  *
  *     fotos       the photo, after the last thing the person did here (Fotos::tirarVencidas())
  *     registro    which fields of a person changed, and who changed them (Registro),
@@ -51,7 +53,7 @@ final class Retencao
     public const SEM_LUGAR = 'sem_lugar';
     public const TIPOS = ['sigilosas', SigilosasGuardadas::RETENCAO, 'logistica', 'inscricao', 'selecao', 'mensagens', 'fotos', 'registro', 'pessoa'];
 
-    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Fotos $fotos, private ExclusaoPessoa $exclusao, private Registro $registro)
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private Fotos $fotos, private ExclusaoPessoa $exclusao, private Registro $registro, private Links $links)
     {
     }
 
@@ -204,6 +206,6 @@ final class Retencao
     private function mensagens(string $antesDe): int
     {
         return $this->banco->executar("DELETE FROM voluntario_email WHERE estado NOT IN ('pendente', 'enviando') AND criado_em < ?", [$antesDe])
-            + $this->banco->executar('DELETE FROM pessoa_link WHERE criado_em < ? AND expira_em < ?', [$antesDe, $this->relogio->now()->format('Y-m-d H:i:s')]);
+            + $this->links->apagarVencidos($antesDe);
     }
 }
