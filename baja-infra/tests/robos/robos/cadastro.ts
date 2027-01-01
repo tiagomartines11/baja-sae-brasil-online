@@ -224,7 +224,7 @@ export class Cadastro {
     if (faz.corrige) {
       const antes = (await this.visao()).me?.registration?.state
       const { cards, privacy } = await this.#perfil()
-      await this.#salvar(cards.find((c) => c.code === 'work')!, privacy.id, { company: 'Oficina Inventada', city: 'Cidade Inventada' })
+      await this.#salvar(cards.find((c) => c.code === 'work')!, privacy.id, { company: 'Oficina Inventada', city: 'Cidade Inventada', other_areas: 'Solda inventada, <b>robótica</b>' })
       const depois = (await this.visao()).me?.registration?.state
       diario.conferir('continua_aprovado', conta, 'mudar o perfil', antes === depois, `o cadastro foi de "${antes}" para "${depois}"`)
       await trocarFoto(this.#cena, this.#pessoa, this.#sessao, privacy.id)

@@ -21,7 +21,10 @@ final class PersonRecordTest extends HrApiTestCase
         $this->s->historico->registrar($person, ['atividade_catalogo_id' => $activity, 'certeza' => 'confirmado', 'evento_texto' => 'Nacional 2098', 'ano' => 2098], null);
         // A tie from the old spreadsheets, which is only history.
         $this->s->ficha->registrarVinculo($person, $this->s->cadastros->salvar('tipo_vinculo', null, 'zz-ex', ['nome' => 'Ex-membro'], null), self::PROGRAM, ['equipe' => 'Equipe Inventada'], 'importacao');
+        $this->assertNull($this->record($this->hr(), $id)->body['other_areas']);
+        $this->s->pessoas->definir($person, ['outras_areas' => 'Solda, robótica']);
         $record = $this->record($this->hr(), $id)->body;
+        $this->assertSame([[], 'Solda, robótica'], [$record['areas'], $record['other_areas']], 'What she wrote is apart from the list.');
         $this->assertSame('Equipe Inventada', $record['teams'][0]['team']);
         $this->assertSame(['Fui da Equipe Inventada até 2080.', null], [$record['relation']['text'], $record['relation']['result']]);
         $this->assertSame([2098, 'Nacional 2098', 'Projeto de teste'], [$record['history'][0]['year'], $record['history'][0]['event'], $record['history'][0]['activity']]);

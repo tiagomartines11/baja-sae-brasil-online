@@ -69,6 +69,7 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $secoes = array_keys((new \ReflectionClassConstant(ExportacaoPessoa::class, 'SECOES'))->getValue());
         $this->assertSame([], array_diff([...$secoes, 'CPF', 'Situação', 'Formulário 1: F, Campanha', 'Formulário 2: F, Campanha', 'Guardado para o próximo evento, a seu pedido'], array_keys($copia)), 'Parts that came out empty.');
         $this->assertSame('Ana Teste', $copia['Cadastro'][0]['Nome']);
+        $this->assertSame('Solda inventada', $copia['Cadastro'][0]['Outras áreas']);
         $this->assertSame([['CPF' => self::cpf('123123123')]], $copia['CPF']);
         $this->assertSame('p123123123@exemplo.invalid', $copia['E-mails'][0]['E-mail']);
         $this->assertSame(['Situação' => 'Em observação', 'Motivo' => 'Motivo inventado'], array_intersect_key($copia['Situação'][0], ['Situação' => 0, 'Motivo' => 0]));
@@ -305,13 +306,15 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         }
     }
 
-    /** A name with HTML in it is shown as it was typed: the page runs nothing. */
+    /** A name with HTML in it is shown as it was typed, and so are the areas she wrote: the page runs nothing. */
     public function testThePageRunsNothing(): void
     {
         $ana = $this->pessoa('Ana <script>alert(1)</script>');
+        $this->s->pessoas->definir($ana, ['outras_areas' => '<script>alert(2)</script>Solda']);
         $pagina = ExportacaoPessoa::pagina($this->s->exportacao->montar($ana, $this->admin, 'LGPD-1'), '01/03/2099 10:00');
         $this->assertStringNotContainsString('<script', $pagina);
         $this->assertStringContainsString('Ana &lt;script&gt;', $pagina);
+        $this->assertStringContainsString('&lt;/script&gt;Solda', $pagina);
     }
 
     // ------------------------------------------------------------------

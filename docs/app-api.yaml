@@ -7293,12 +7293,13 @@ components:
         data:
           type: object
           additionalProperties: false
-          required: [company, city, areas, area_options]
+          required: [company, city, areas, area_options, other_areas]
           properties:
             company: { type: [string, 'null'] }
             city: { type: [string, 'null'] }
             areas: { type: array, items: { type: string } }
             area_options: { type: array, items: { type: string } }
+            other_areas: { type: [string, 'null'], description: 'Areas that are not in the list, in their own words' }
     HistoryCard:
       type: object
       additionalProperties: false
@@ -7457,7 +7458,7 @@ components:
         What changed in the card; a field that is not here stays as it is.
         contact: phone. identity: name, nickname, and cpf or has_no_cpf
         (true). education: items, always the whole list. work: company, city,
-        areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations.
+        areas, other_areas. teams: has_tie, and text with yes. preferences: shirt, receives_invitations.
         history is saved a fact at a time, in its own addresses.
       additionalProperties: false
       properties:
@@ -7470,6 +7471,7 @@ components:
         company: { type: [string, 'null'] }
         city: { type: [string, 'null'] }
         areas: { type: array, items: { type: string } }
+        other_areas: { type: [string, 'null'] }
         text: { type: [string, 'null'] }
         shirt: { type: [string, 'null'] }
         receives_invitations: { type: boolean }
@@ -9790,7 +9792,7 @@ components:
           type: object
           description: 'What is on file, in words. The CPF is masked'
           additionalProperties: false
-          required: [nickname, cpf, emails, phone, forum_username, company, education, teams, history, signups, registrations, created]
+          required: [nickname, cpf, emails, phone, forum_username, company, other_areas, education, teams, history, signups, registrations, created]
           properties:
             nickname: { type: array, items: { type: string } }
             cpf: { type: array, items: { type: string } }
@@ -9798,6 +9800,7 @@ components:
             phone: { type: array, items: { type: string } }
             forum_username: { type: array, items: { type: string } }
             company: { type: array, items: { type: string } }
+            other_areas: { type: array, items: { type: string } }
             education: { type: array, items: { type: string } }
             teams: { type: array, items: { type: string } }
             history: { type: array, items: { type: string } }
@@ -9859,7 +9862,7 @@ components:
       type: object
       unevaluatedProperties: false
       allOf: [{ $ref: '#/components/schemas/RegistrationLine' }]
-      required: [committees, missing, wrong, motivation, photo, name_change, cpf_masked, cpf_typed_by_others, phone, company, company_city, sae_member, emails, education, teams, areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
+      required: [committees, missing, wrong, motivation, photo, name_change, cpf_masked, cpf_typed_by_others, phone, company, company_city, sae_member, emails, education, teams, areas, other_areas, history, identity, account, standing, signups, relation_record, changes, duplicates]
       properties:
         photo:
           description: 'Null: the program asks for none'
@@ -9922,6 +9925,7 @@ components:
               from: { type: [string, 'null'] }
               to: { type: [string, 'null'] }
         areas: { type: array, items: { type: string } }
+        other_areas: { type: [string, 'null'], description: 'Areas that are not in the list, as the person wrote them' }
         history:
           type: array
           items:

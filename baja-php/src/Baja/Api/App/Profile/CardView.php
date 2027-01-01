@@ -26,7 +26,7 @@ final class CardView
         'identity' => ['name' => 'nome', 'nickname' => 'apelido', 'cpf' => 'cpf', 'has_no_cpf' => 'sem_cpf'],
         'photo' => ['photo' => 'foto'],
         'education' => ['items' => 'formacoes'],
-        'work' => ['company' => 'empresa', 'city' => 'cidade', 'areas' => 'areas'],
+        'work' => ['company' => 'empresa', 'city' => 'cidade', 'areas' => 'areas', 'other_areas' => 'outras_areas'],
         'history' => ['facts' => 'fatos'],
         'teams' => ['has_tie' => 'tem_vinculo', 'text' => 'texto'],
         'preferences' => ['shirt' => 'camiseta', 'receives_invitations' => 'recebe_convites', 'kept_answers' => 'guardadas'],
@@ -75,7 +75,7 @@ final class CardView
                 // Not offered any more, and somebody still has it.
                 'old_levels' => self::levels($d['niveis_antigos']),
             ],
-            'work' => ['company' => $d['empresa'] ?? null, 'city' => $d['cidade'] ?? null, 'areas' => $d['areas'] ?? [], 'area_options' => $d['opcoes_areas']],
+            'work' => ['company' => $d['empresa'] ?? null, 'city' => $d['cidade'] ?? null, 'areas' => $d['areas'] ?? [], 'area_options' => $d['opcoes_areas'], 'other_areas' => $d['outras_areas'] ?? null],
             'history' => [
                 'facts' => array_map(static fn(array $f): array => [
                     'id' => $f['historico_id'], 'event' => $f['evento'], 'event_code' => $f['evento_codigo'], 'year' => $f['ano'],

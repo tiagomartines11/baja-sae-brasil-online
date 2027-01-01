@@ -172,6 +172,7 @@
 								...(data.committees.length === 0 ? [] : [row('Comitês', data.committees.map(seatLine))]),
 								row('Situação', [standingLine(data.standing)]),
 								row('Áreas de experiência', data.areas),
+								...(data.other_areas === null ? [] : [row('Outras áreas, escritas pela pessoa', [data.other_areas])]),
 								...(data.motivation === null ? [] : [row('Por que quer participar', [data.motivation])])
 							]}
 						/>

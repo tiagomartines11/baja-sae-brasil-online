@@ -80,6 +80,17 @@ final class ProfileTest extends VolunteerApiTestCase
         }
     }
 
+    /** An area that is not in the list, in her own words. What looks like HTML comes back as she typed it: the page shows it as text. */
+    public function testAreasInHerOwnWords(): void
+    {
+        $bia = $this->registered('Bia Teste');
+        $this->assertNull($this->card($bia, 'work')['data']['other_areas']);
+        $saved = $this->saveCard($bia, 'work', ['other_areas' => '<b>Solda</b>, robótica']);
+        $this->assertSame(200, $saved->status, (string) json_encode($saved->body));
+        $this->assertSame(['<b>Solda</b>, robótica', false], [$saved->body['card']['data']['other_areas'], $saved->body['card']['is_empty']]);
+        $this->assertSame(['other_areas'], array_keys((array) $this->saveCard($bia, 'work', ['other_areas' => str_repeat('a', 201)])->body['fields']));
+    }
+
     /**
      * She saves her phone. Every other card is exactly as it was, down to
      * its version, so another card open for editing at the same time can

@@ -281,6 +281,22 @@ final class RegistroTest extends InscricaoDbTestCase
         $this->assertSame([['telefone' => 'mudou'], null, null], [$linhas[0]['campos'], $linhas[0]['antes'], $linhas[0]['depois']]);
     }
 
+    /** The areas in her own words are kept like the company: that they came, changed and went, and never which. */
+    public function testTheAreasInHerOwnWords(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $this->pedirParaSer($ana);
+        $this->salvarCartao($ana, 'trabalho', ['empresa' => null, 'outras_areas' => null]);
+        $this->lidas();
+        foreach (['Solda', 'Solda, pintura', null] as $areas) {
+            $this->salvarCartao($ana, 'trabalho', ['empresa' => $areas === null ? null : "Oficina $areas", 'outras_areas' => $areas]);
+        }
+        $linhas = $this->novas();
+        $this->assertSame(array_map(static fn(string $o) => ['empresa' => $o, 'outras_areas' => $o], ['entrou', 'mudou', 'saiu']), array_column($linhas, 'campos'));
+        $this->assertSame([null, null, null], array_column($linhas, 'depois'));
+        $this->assertSame([null, null, null], array_column($linhas, 'antes'));
+    }
+
     /**
      * Ana does everything a person can: asks to volunteer with a CPF, signs
      * up, sends a photo, answers about food. HR checks who she is. Nothing

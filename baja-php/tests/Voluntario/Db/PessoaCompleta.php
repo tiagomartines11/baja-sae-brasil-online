@@ -43,6 +43,7 @@ trait PessoaCompleta
             $this->banco->inserir('area_atuacao', ['nome' => 'ZZ Area']);
         }
         $s->ficha->adicionarArea($id, 'ZZ Area');
+        $s->pessoas->definir($id, ['outras_areas' => 'Solda inventada']);
         $s->acesso->registrarLeitura($id, 'cpf', 'teste', null);
         $relacao = $this->banco->inserir('pessoa_relacao_equipe', ['pessoa_id' => $id, 'programa_id' => 'BAJA', 'texto' => 'Fui da Equipe Inventada', 'criado_em' => '2099-03-01 10:00:00']);
         $avaliacao = $this->banco->inserir('pessoa_relacao_avaliacao', ['relacao_id' => $relacao, 'resultado' => 'restrito', 'motivo' => 'teste', 'criado_em' => '2099-03-01 10:00:00']);

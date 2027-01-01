@@ -147,6 +147,7 @@ final class Duplicatas
             'usuario do forum' => $dados['usuario_forum'],
             'conta ligada' => $this->pessoas->contaForum($pessoaId) === null ? 'não' : 'sim',
             'empresa' => implode(', ', array_filter([$dados['empresa'], $dados['empresa_cidade']])),
+            'outras areas' => $dados['outras_areas'],
             'formacao' => $lista("SELECT CONCAT_WS(', ', nivel, curso, escola, ano_conclusao) FROM pessoa_formacao WHERE pessoa_id IN ($em) ORDER BY formacao_id"),
             'equipes' => $lista("SELECT DISTINCT CONCAT_WS(', ', equipe, escola) FROM pessoa_vinculo WHERE pessoa_id IN ($em)"),
             'historico' => $lista("SELECT DISTINCT CONCAT_WS(' ', ano, COALESCE(evento_id, evento_texto)) AS evento FROM voluntario_historico WHERE pessoa_id IN ($em) ORDER BY evento"),
