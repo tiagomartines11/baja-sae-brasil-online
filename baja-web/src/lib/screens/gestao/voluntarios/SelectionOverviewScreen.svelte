@@ -275,17 +275,38 @@
 	td small {
 		display: block;
 	}
-	/* On a phone a long name breaks: the table is never wider than its box. */
 	tbody th {
 		overflow-wrap: anywhere;
 	}
+	/* On a phone the name of an area has a line of its own, above its numbers. Beside them a long word, like "Cronometragem", had to break. */
 	@media (max-width: 599px) {
-		th,
-		td {
-			padding-inline: var(--space-1);
+		table,
+		thead,
+		tbody {
+			display: block;
 		}
-		thead :global(button) {
-			padding-inline: var(--space-1);
+		tr {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			border-bottom: 1px solid var(--line);
+		}
+		tr > :global(th) {
+			grid-column: 1 / -1;
+		}
+		thead :global(th.numeric) {
+			grid-column: auto;
+		}
+		tr > :global(th),
+		td {
+			border: 0;
+		}
+		tbody th {
+			padding-bottom: 0;
+		}
+		td small {
+			display: inline;
+			margin-left: var(--space-1);
+			white-space: nowrap;
 		}
 	}
 	.reasons > div {

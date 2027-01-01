@@ -16,8 +16,8 @@
  * something moves by itself: see fixtures.ts.
  */
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { accountOf, allocationLink, openAs, openDay, placeOn, slowAnswers } from './volunteers';
+import { expect, resizeWindow, test } from './fixtures';
+import { accountOf, allocationLink, openAs, openDay, placeOn, roundPicker, slowAnswers } from './volunteers';
 
 const button = (where: Page | Locator, name: string | RegExp): Locator => where.getByRole('button', { name });
 /** One cell of "Mapa". Its name begins with the activity and the day. */
@@ -118,6 +118,42 @@ test('touch somebody, then a place', async ({ page }, info) => {
 	await expect(final).toContainText('lugar extra');
 	await expect(project).toContainText('1/2');
 	await fits(page);
+});
+
+/*
+ * "Dia" is used standing, on a phone. So on a small one (390 by 664, what is left
+ * of the screen under the browser's own bars) the day and the first place with
+ * its first person are there when the page opens, above the bar at the bottom.
+ *
+ * What used to be above them is in two places that open, and nothing was lost:
+ *
+ *   - "Rodada e menu": the other pages of the area, the rounds, and all the steps
+ *   - "Mais": the other pages of the allocation. "Mapa" and the ones beside it stay where they were
+ */
+test('on a phone, the day and the first place are on the first screen', async ({ page }, info) => {
+	await resizeWindow(page, 390, 664);
+	await openDay(page, 'rh', info, 'Quadro');
+	const bottom = (what: Locator) => what.evaluate((element) => element.getBoundingClientRect().bottom + window.scrollY);
+	const bar = await page.getByText('Escolha uma pessoa e depois um lugar.').evaluate((text) => text.parentElement!.clientHeight);
+	const seen = 664 - bar;
+	expect(await bottom(button(page.getByRole('group', { name: 'Dia' }), /falta|completo/).first()), 'the day').toBeLessThan(seen);
+	expect(await bottom(button(page.getByRole('main').locator('section').first(), /^Ada Quadro/)), 'the first person of the first place').toBeLessThan(seen);
+	await fits(page);
+
+	const map = allocationLink(page, 'Mapa');
+	const before = await map.boundingBox();
+	await expect(allocationLink(page, 'Presença')).toHaveCount(0);
+	await button(page, 'Mais').click();
+	for (const name of ['Avisos', 'Preencher lugares', 'Grupos de WhatsApp', 'Acesso à área dos juízes', 'Presença', 'Depois do evento']) await expect(allocationLink(page, name)).toBeVisible();
+	expect(await map.boundingBox()).toEqual(before);
+
+	await expect(roundPicker(page)).toBeHidden();
+	await page.getByText('Rodada e menu').click();
+	await expect(roundPicker(page).locator('option:checked')).toHaveText(`Quadro de ${info.project.name}: Etapa presencial`);
+	await expect(page.getByRole('navigation', { name: 'Gestão de voluntários' }).getByRole('link', { name: 'Cadastros' })).toBeVisible();
+	await fits(page);
+	await page.getByRole('link', { name: 'Todos os passos' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Seleção', exact: true })).toBeVisible();
 });
 
 /*
@@ -238,6 +274,27 @@ test('before the result is published there is only a proposal, to read', async (
 	await fits(page);
 	await page.getByRole('link', { name: 'Conferir e decidir' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Seleção', exact: true })).toBeVisible();
+});
+
+/*
+ * On a phone the name of an area is above its numbers, and a long one is never
+ * broken in the middle. No invented event has a name this long, so the server's
+ * answer gets one on its way to the page.
+ */
+test('on a phone, the long name of an area stays in one piece', async ({ page }, info) => {
+	await resizeWindow(page, 360);
+	await page.route('**/round/selection/overview*', async (route) => {
+		const response = await route.fetch();
+		const answer = (await response.json()) as { run: { areas: { name: string }[] } };
+		answer.run.areas[0].name = 'Credenciamento';
+		await route.fulfill({ response, json: answer });
+	});
+	await openDay(page, 'rh', info, 'Quadro');
+	await allocationLink(page, 'Seleção').click();
+	const name = page.getByRole('table').getByText('Credenciamento');
+	await expect(name).toBeVisible();
+	expect(await name.evaluate((text) => text.getBoundingClientRect().height), 'one line of text').toBeLessThan(30);
+	await fits(page);
 });
 
 /*

@@ -13,7 +13,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, logIn, test } from './fixtures';
-import { accountOf, linksOf, openAs, openStep, roundPicker, slowAnswers, STEPS } from './volunteers';
+import { accountOf, linksOf, openAs, openMenus, openStep, roundPicker, slowAnswers, STEPS } from './volunteers';
 
 const EVENT_NAME = 'Nacional das Atividades';
 /** How a button that changes something begins. */
@@ -163,7 +163,10 @@ test('who does what, and who came', async ({ page }, info) => {
 
 	// Pressing a name opens the summary at once: there is nothing to pick up, and no place to put somebody.
 	await pages.getByRole('link', { name: 'Dia' }).click();
+	await expect(page.getByRole('main')).toContainText('Wanda de Teste');
+	await openMenus(page);
 	await onlyReads(page, 'Wanda de Teste');
+	await expect(pages.getByRole('link')).toHaveText(['Mapa', 'Dia', 'Pessoas', 'Seleção', 'Presença']);
 	await expect(page.getByRole('button', { name: /Colocar alguém|Ver resumo/ })).toHaveCount(0);
 	await page.getByRole('main').getByRole('button', { name: /^Wanda de Teste/ }).first().click();
 	const dialog = page.getByRole('dialog');

@@ -40,7 +40,7 @@
 	import IncludeDialog from './IncludeDialog.svelte';
 	import PersonSummary from './PersonSummary.svelte';
 
-	let { program, round, here, opens = 0, dayOf = openingDay, tools, onchanged, children }: {
+	let { program, round, here, opens = 0, dayOf = openingDay, isShort = false, tools, onchanged, children }: {
 		program: ManagedProgram;
 		round: number;
 		here: AllocationPage;
@@ -48,6 +48,8 @@
 		opens?: number;
 		/** The day on the screen: where the window of a person begins. */
 		dayOf?: (board: Allocation) => string | null;
+		/** On a phone: less above the page, and "Atualizar" in the line that says what just happened. The page draws none. */
+		isShort?: boolean;
 		/** Above the line that says what just happened. */
 		tools?: Snippet<[AllocationMap, Actions]>;
 		/** Somebody's place is another now. */
@@ -113,7 +115,7 @@
 	<a href={roundAddress(program.id, round, 'resultado')}>Seleção</a>
 {/snippet}
 
-<AllocationFrame program={program.id} mayPrepare={program.may_prepare} {round} {here} counts={screen.data?.source === 'allocation' ? screen.data.board : null} note={screen.data === null || screen.data.source === 'allocation' ? undefined : screen.data.source === 'proposal' ? proposal : never}>
+<AllocationFrame program={program.id} mayPrepare={program.may_prepare} {round} {here} {isShort} counts={screen.data?.source === 'allocation' ? screen.data.board : null} note={screen.data === null || screen.data.source === 'allocation' ? undefined : screen.data.source === 'proposal' ? proposal : never}>
 	<LoadedPage {screen} visitorText="Entre com a sua conta do fórum para cuidar dos voluntários.">
 		{#snippet children(map: AllocationMap)}
 			{#if map.source === 'none'}
@@ -123,7 +125,10 @@
 					<p class="proposal">Rodou{map.proposal.at === null ? '' : ` em ${momentLabel(map.proposal.at)}`}{map.proposal.by === null ? '' : `, por ${map.proposal.by}`}{map.proposal.is_approved ? ', e está aprovada' : ''}. Ninguém tem estes lugares ainda, e ninguém foi avisado. As decisões mudam na página da seleção.</p>
 				{/if}
 				{@render tools?.(map, actions)}
-				<p class="outcome" role="status" tabindex="-1" bind:this={status}>{outcome}</p>
+				<div class="after">
+					<p class="outcome" role="status" tabindex="-1" bind:this={status}>{outcome}</p>
+					{#if isShort}<button type="button" class="button" onclick={refresh}>Atualizar</button>{/if}
+				</div>
 				{#key readings}{@render inside(map)}{/key}
 			{/if}
 		{/snippet}
@@ -151,6 +156,12 @@
 		max-width: var(--size-prose);
 		margin-bottom: var(--space-4);
 		color: var(--ink-muted);
+	}
+	.after {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
 	}
 	.outcome {
 		display: flex;

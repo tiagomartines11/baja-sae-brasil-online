@@ -79,6 +79,15 @@ export async function openDay(page: Page, who: string, info: TestInfo, event: st
 }
 /** One of the links between the pages of the allocation. */
 export const allocationLink = (page: Page, name: string): Locator => page.getByRole('navigation', { name: 'Alocação' }).getByRole('link', { name, exact: true });
+/**
+ * On a phone "Dia" begins with the day, and the way to most other pages is in two
+ * menus: "Rodada e menu" and "Mais". Opens them. Where there is none, all the links
+ * are on the page already.
+ */
+export async function openMenus(page: Page) {
+	await expect(allocationLink(page, 'Mapa')).toBeVisible();
+	for (const menu of [page.getByText('Rodada e menu'), page.getByRole('button', { name: 'Mais', exact: true })]) if (await menu.isVisible()) await menu.click();
+}
 /** One activity of the day on the screen, with its people. */
 export const placeOn = (page: Page, name: string): Locator => page.getByRole('main').locator('section').filter({ has: page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) }) });
 /** Everything HR can do with somebody on "Dia": touch the name, and "Mais opções" at the bottom of the page. */
