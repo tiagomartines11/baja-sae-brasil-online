@@ -821,7 +821,7 @@ final class ImportacaoTest extends VoluntarioDbTestCase
         $r = $this->s->rodadas;
         $de2027 = $r->idDaRodada('exemplo-2027', 'presencial');
         $this->assertNull($r->rodada($de2027)['evento_id']);
-        $this->assertCount(5, $r->atividades($de2027));
+        $this->assertCount(6, $r->atividades($de2027));
 
         $arquivo = $this->pasta . '/novo.json';
         file_put_contents($arquivo, '{"programa": "ZZEXEMPLO", "atividades": [{"codigo": "nova", "nome": "Nova"}]}');

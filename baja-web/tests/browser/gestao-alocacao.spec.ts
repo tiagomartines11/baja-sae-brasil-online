@@ -85,6 +85,8 @@ test('two people swap places and are told, and later one is moved without being 
 	await dialog.getByRole('combobox', { name: 'Atividade' }).selectOption({ label: 'Tenda 1' });
 	await button(dialog, 'Escolher esta atividade').click();
 	const secret = dialog.getByRole('group', { name: 'Só o RH lê' });
+	// The sign-up form does not offer Tenda 1. She reads its name all the same, with the activity it is part of.
+	await expect(reads(dialog, 'O que Alda vai ler')).toContainText('Tenda 1 (Segurança), das');
 	await button(dialog, 'Salvar sem avisar').click();
 	await expect(dialog.getByText(/motivo/i).last()).toBeVisible();
 	await expect(dialog.getByRole('heading', { name: 'Confira antes de salvar' })).toBeVisible();

@@ -221,7 +221,7 @@ final class Servicos
         $this->voluntariado = new Voluntariado($banco, $relogio, $this->pessoas, $this->perfil, $voluntarios, $this->registroCadastro, $this->historicoProprio, $this->cpfInformado, $this->modelos, $aceite, $this->registro);
         $this->inscricoes = new Inscricoes($banco, $relogio, $this->pessoas, $this->campanhas, $this->candidaturas, $this->formularios, $this->envios, $this->textos, $this->fila, $conhecidos, $this->modelos, $rascunhos, $publicos, $this->perfil, $voluntarios, $equipes, $this->relacoes, $this->registroCadastro, $aceite, $porLugar, $this->registro);
         $this->orientacoes = new OrientacoesAtividade($banco, $this->demandas, $this->registro);
-        $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio, $this->inscricoes, $this->candidaturas, $versoes, $retratos, $this->orientacoes);
+        $this->minhaAlocacao = new MinhaAlocacao($banco, $relogio, $this->inscricoes, $this->candidaturas, $versoes, $this->orientacoes);
         $this->grupos = new Grupos($banco, $this->cadastros);
         $this->copiaEvento = new CopiaEvento($banco, $this->grupos, $this->campanhas, $this->rodadas, $this->formularios, $this->textos, $this->itens, $this->modelos, $this->regras, $this->ajustes, $this->lugaresPadrao, $this->demandas);
         $this->situacao = new Situacao($banco, $relogio, $this->grupos, $this->campanhas, $this->modelos);

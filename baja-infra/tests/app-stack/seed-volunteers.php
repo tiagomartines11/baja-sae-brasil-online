@@ -405,7 +405,7 @@ foreach (['celular', 'computador'] as $device) {
     }
 
     // They have a place in the event whose activities are ready. What they do is written at the end, once its result is out.
-    foreach (['atividades1' => 'Wanda de Teste', 'atividades2' => 'Wilson de Teste', 'atividades3' => 'Wesley de Teste', 'atividades4' => 'Walter de Teste', 'atividades5' => 'Wilma de Teste'] as $who => $name) {
+    foreach (['atividades1' => 'Wanda de Teste', 'atividades2' => 'Wilson de Teste', 'atividades3' => 'Wesley de Teste', 'atividades4' => 'Walter de Teste', 'atividades5' => 'Wilma de Teste', 'atividades6' => 'Wanessa de Teste'] as $who => $name) {
         $register($worker = $newcomer($u($who), $name));
         $s->analiseCadastros->aprovar($registration($worker), $s->cadastros->idDoCodigo('cargo', PROGRAM, 'assessor'), $hr, semCpf: true);
         $workers[$u($who)] = (int) $signUpFor($working, $worker, ['rodadas' => ['presencial'], 'quando' => ['periodos' => array_map(static fn(string $date): array => ['inicio' => "$date 08:00", 'fim' => "$date 20:00"], [$firstDay, $lastDay])]])['presencial'];
@@ -630,19 +630,22 @@ foreach (['celular', 'computador'] as $device) {
 $s->publicacao->publicar($closedRounds['relatorios'], $hr);
 $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $closedEvent]);
 // Everybody works on the first and on the last day, and HR told them. Then HR moved Wilson on the last day, and told him again.
+// Wanessa works on two activities that the sign-up form does not offer: one under Segurança, and one with nothing above it.
 $s->publicacao->publicar($workRound, $hr);
 $db->executar('UPDATE voluntario_campanha SET fecha_em = ? WHERE campanha_id = ?', [date('Y-m-d H:i:s', time() - 3600), $working]);
 $activity = static fn(string $code): int => (int) $db->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$workRound, $code]);
 $place = static fn(string $code, string $date): int => $s->demandas->salvar($workRound, null, ['atividades' => [$activity($code)], 'dia' => $date, 'quantidade' => count($workers)], $hr);
 [$first, $last, $other] = [$place('projeto', $firstDay), $place('final', $lastDay), $place('projeto', $lastDay)];
+$notOffered = [$place('seguranca-1', $firstDay), $place('transmissao', $lastDay)];
 $s->orientacoes->salvar($activity('projeto'), 'https://chat.whatsapp.com/GrupoInventadoDosTestes', 'Encontro na porta 3, às 07:45.', $hr);
 $tell = static function (array $who, string $message) use ($s, $hr, $workRound): void {
     $now = array_column($s->enviosAlocacao->previa($workRound, null, $hr)->itens, 'impressao', 'candidatura_id');
     $s->enviosAlocacao->enviar($workRound, array_intersect_key($now, array_flip($who)), $hr, $message);
 };
-foreach ($workers as $candidacy) {
-    $s->alocacoes->colocar($candidacy, Lugar::linha($first), new Mudanca($hr));
-    $s->alocacoes->colocar($candidacy, Lugar::linha($last), new Mudanca($hr));
+foreach ($workers as $who => $candidacy) {
+    foreach (str_contains($who, 'atividades6') ? $notOffered : [$first, $last] as $line) {
+        $s->alocacoes->colocar($candidacy, Lugar::linha($line), new Mudanca($hr));
+    }
 }
 $tell(array_values($workers), 'Leve sapato fechado e garrafa de água.');
 $moved = [$workers['vol-atividades2-celular'], $workers['vol-atividades2-computador']];

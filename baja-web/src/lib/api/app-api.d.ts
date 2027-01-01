@@ -4403,6 +4403,8 @@ export interface components {
                 to: string | null;
                 /** @description Empty: only what is in "done", and nothing more on that day */
                 activities: string[];
+                /** @description In the order of activities: the name of the one at the top above each. Null: it is at the top itself */
+                tops: (string | null)[];
                 /** @description Where they already were that day, before HR moved them */
                 done: components["schemas"]["VolunteerDoneActivity"][];
                 /** @description As it is now, for who works there that day */
@@ -4443,12 +4445,15 @@ export interface components {
             from: string | null;
             to: string | null;
             activities: string[];
+            /** @description In the order of activities: the name of the one at the top above each. Null: it is at the top itself */
+            tops: (string | null)[];
             done: components["schemas"]["VolunteerDoneActivity"][];
         };
         VolunteerDoneActivity: {
             from: string;
             to: string;
             activities: string[];
+            tops: (string | null)[];
         };
         VolunteerRegistration: {
             status: components["schemas"]["VolunteerRegistrationStatus"];
@@ -5652,11 +5657,14 @@ export interface components {
             from: string | null;
             to: string | null;
             activities: string[];
+            /** @description In the order of activities: the name of the one at the top above each. Null: it is at the top itself */
+            tops: (string | null)[];
             /** @description What they already did that day, before a change */
             done: {
                 from: string;
                 to: string;
                 activities: string[];
+                tops: (string | null)[];
             }[];
         };
         AllocationDayChange: {

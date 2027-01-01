@@ -281,7 +281,7 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
         $leo = $this->usuarioCom('leo', 'activity_leader', ScopeNode::atividade($this->local('projeto')));
         $o = $this->s->demandas->opcoes($this->rodada, $leo);
         $this->assertSame(['Competição', 'Nacional 2099', 'Teste', 'presenca', [self::QUA, self::QUI, self::SEX, self::SAB], null, false], [$o['nome'], $o['campanha'], $o['evento'], $o['conclusao'], $o['dias'], $o['horas'], $o['publicada']]);
-        $this->assertSame([['Segurança', 0, false], ['Tenda 1', 1, false], ['Projeto', 0, true], ['Suspensão', 1, true], ['Final', 0, false]], array_map(static fn(array $a) => [$a['nome'], $a['nivel'], $a['pode_usar']], $o['atividades']));
+        $this->assertSame([['Segurança', 0, false], ['Tenda 1', 1, false], ['Projeto', 0, true], ['Suspensão', 1, true], ['Final', 0, false], ['Transmissão ao vivo', 0, false]], array_map(static fn(array $a) => [$a['nome'], $a['nivel'], $a['pode_usar']], $o['atividades']));
         $this->assertSame([null, $this->local('projeto')], [$o['atividades'][2]['parent_id'], $o['atividades'][3]['parent_id']]);
         $this->assertSame([['comissario', 'assessor', 'juiz'], ['local']], [array_column($o['cargos'], 'codigo'), array_column($o['credenciais'], 'codigo')]);
 
@@ -309,7 +309,7 @@ final class AjustesDemandaTest extends SelecaoDbTestCase
 
         $doRh = array_values(array_filter($this->s->demandas->minhas($this->rh), static fn(array $m) => $m['programa_id'] === 'ZZEXEMPLO'));
         $this->assertSame([['2099-03-18', true], ['2098-03-05', true], ['2097-10-01', true]], array_map(static fn(array $m) => [$m['inicio'], $m['tudo']], $doRh));
-        $this->assertSame(['Segurança', 'Projeto', 'Final'], array_column($doRh[0]['atividades'], 'nome'));
+        $this->assertSame(['Segurança', 'Projeto', 'Final', 'Transmissão ao vivo'], array_column($doRh[0]['atividades'], 'nome'));
         $this->assertSame([], $this->s->demandas->minhas($this->usuarioCom('juiz-comum', 'judge', ScopeNode::evento('96ZX'))));
     }
 

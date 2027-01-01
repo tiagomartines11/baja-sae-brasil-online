@@ -90,7 +90,7 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         $this->assertSame(['De' => '10/03/2099 00:00', 'Até' => '11/03/2099 00:00'], array_intersect_key($copia['Disponibilidade'][0], ['De' => 0, 'Até' => 0]));
         $this->assertSame('Graduação', $copia['Formação'][0]['Nível']);
         // What she was told she would do, as she read it, and her two answers: on her page, and by telephone. It ended when HR refused her.
-        $this->assertSame(['Envio número' => '1', 'Enviado em' => '01/03/2099 10:00', 'Dia' => '10/03/2099', 'De' => '10/03/2099 08:00', 'Até' => '10/03/2099 18:00', 'Atividades' => 'Projeto, Final', 'Deixou de valer em' => '01/03/2099 10:00'], array_slice($copia['Suas atividades no evento'][0], 2));
+        $this->assertSame(['Envio número' => '1', 'Enviado em' => '01/03/2099 10:00', 'Dia' => '10/03/2099', 'De' => '10/03/2099 08:00', 'Até' => '10/03/2099 18:00', 'Atividades' => 'Projeto, Tenda 1 (Segurança)', 'Deixou de valer em' => '01/03/2099 10:00'], array_slice($copia['Suas atividades no evento'][0], 2));
         $this->assertSame([
             ['Resposta' => 'Disse que não pode', 'Dias em que não pode' => '10/03/2099', 'Comentário' => 'Tenho consulta', 'Por' => 'Você'],
             ['Resposta' => 'Confirmou', 'Por' => 'Equipe de RH', 'O que a equipe anotou' => 'Nota do telefonema'],

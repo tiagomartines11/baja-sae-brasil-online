@@ -16,6 +16,8 @@ export interface Dia {
   from: string | null
   to: string | null
   activities: string[]
+  /** In the order of activities: the name of the one at the top above each; null when it is at the top itself. */
+  tops: (string | null)[]
   done: { from: string; to: string; activities: string[] }[]
 }
 export interface Pagina {
@@ -75,11 +77,11 @@ export class Atividades {
     return dias
   }
 
-  /** The page was open since before the last change. Nobody can agree with what they did not read. */
+  /** The page was open since before the last change. Nobody can agree with what they did not read: what they had answered, if anything, is still there as it was. */
   async responderComPaginaVelha(velha: Pagina): Promise<void> {
     const { status } = await this.apertar('confirm', velha.number)
     const agora = await this.ler()
-    const certo = status === 409 && agora !== null && agora.answer === null && agora.changes.length > 0
+    const certo = status === 409 && agora !== null && (agora.answer === null || JSON.stringify(agora.answer) === JSON.stringify(velha.answer)) && agora.changes.length > 0
     this.#cena.diario.conferir('pagina_velha', this.#conta, 'confirmar com a página antiga', certo, `resposta ${status}, e a página mostra "${agora?.answer?.kind ?? 'nada'}" e ${agora?.changes.length ?? 0} mudança(s)`)
   }
 
@@ -104,6 +106,6 @@ export class Atividades {
 
 /** What the person reads and what HR's list says about them, only in what both have. */
 export function mesmosDias(a: readonly Dia[], b: readonly Dia[]): boolean {
-  const so = (dias: readonly Dia[]): string => JSON.stringify(dias.map(({ day, from, to, activities, done }) => [day, from, to, activities, done.map((d) => [d.from, d.to, d.activities])]))
+  const so = (dias: readonly Dia[]): string => JSON.stringify(dias.map(({ day, from, to, activities, tops, done }) => [day, from, to, activities, tops, done.map((d) => [d.from, d.to, d.activities])]))
   return so(a) === so(b)
 }

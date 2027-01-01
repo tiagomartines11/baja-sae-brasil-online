@@ -60,7 +60,7 @@ export class Alocacao {
   readonly #fora: Fora
   /** Who was sent a message of their own: their e-mail must have it. */
   readonly comRecado = new Set<string>()
-  /** Activity, by the name people read => the link of its group. */
+  /** Activity, by what people read (see chave()) => the link of its group. */
   readonly #links = new Map<string, string>()
 
   constructor(rodada: Rodada, fora: Fora) {
@@ -108,7 +108,7 @@ export class Alocacao {
     for (const { id, name } of (await this.#principais()).slice(1)) {
       const whatsapp = `${GRUPO}${id}`
       await this.#r.mandar('escrever o grupo de uma atividade', 'round/guidance/save', { activity: id, whatsapp, note: 'Encontro no portão inventado.', seen: { whatsapp: null, note: null } })
-      for (const nome of [name, ...dentro(id).map((a) => a.name)]) this.#links.set(nome, whatsapp)
+      for (const chaveDela of [chave(name, null), ...dentro(id).map((a) => chave(a.name, name))]) this.#links.set(chaveDela, whatsapp)
     }
   }
 
@@ -181,7 +181,7 @@ export class Alocacao {
   /** One of the two has their page open meanwhile, and presses "Confirmar" on what it said before. */
   async #trocar(): Promise<void> {
     const q = await this.#quadro()
-    // Two who read different names, and were told. From "Tenda 1" to "Tenda 2" nothing changes on their pages, and nobody is told.
+    // Two who read different names, and were told.
     const avisos = new Map((await this.#avisos()).map((a) => [a.id, a]))
     const le = (id: number, dia: string): string => String(avisos.get(id)?.days.find((d) => d.day === dia)?.activities ?? '')
     const par = dupla(q, this.#presas(q), ({ dia, um, outro }) => le(um, dia) !== le(outro, dia) && [um, outro].every((id) => avisos.get(id)?.told_at != null))
@@ -204,9 +204,7 @@ export class Alocacao {
     const avisos = await this.#avisos()
     const quem = alguemComLugar(q, this.#presas(q), new Set(avisos.filter((a) => a.told_at !== null).map((a) => a.id)))
     if (quem === null) return
-    // One that they read by another name: from "Tenda 1" to "Segurança", which it is part of, nothing changes for them.
-    const hoje = avisos.find((a) => a.id === quem.pessoa)?.days.find((d) => d.day === quem.lugar.day)?.activities ?? []
-    const outra = (await this.#principais()).find((a) => !hoje.includes(a.name) && !quem.lugar.activities.some((x) => x.id === a.id))
+    const outra = (await this.#principais()).find((a) => !quem.lugar.activities.some((x) => x.id === a.id))
     if (outra === undefined) return
     await this.#semNinguemVer([quem.pessoa], () => this.#mudar('mover para um lugar a mais', { kind: 'move', person: quem.pessoa, line: quem.lugar.id, to: { kind: 'activity', activity: outra.id, day: quem.lugar.day, hours: null } }))
     r.feito('lugares a mais, feitos à mão')
@@ -409,14 +407,20 @@ export class Alocacao {
     await this.#leram('avisar das atividades', quem.slice(0, ALGUNS).map((a) => a.id), () => (message === '' ? null : message))
   }
 
-  /** Who was told reads, on their own page, what HR's list says that they do, and HR's message. */
+  /**
+   * Who was told reads, on their own page, what HR's list says that they do, and HR's message. And each activity
+   * by its own name, as it is on the board, whether or not the sign-up form offers it.
+   */
   async #leram(passo: string, ids: number[], recado?: (conta: string) => string | null): Promise<void> {
     const lista = (await this.#avisos()).filter((a) => ids.includes(a.id))
-    await emFila(lista, JUNTOS, async ({ name, days }) => {
+    const quadro = await this.#quadro()
+    await emFila(lista, JUNTOS, async ({ id, name, days }) => {
       const conta = this.#conta(name)
       const pagina = await this.#fora.atividades(this.#r.robo(name)!, (a) => a.ler())
       this.#r.conferir('atividades_certas', passo, pagina !== null && mesmosDias(pagina.days, days), pagina === null ? 'foi avisada, e a página não mostra nada' : 'a página mostra outra coisa', conta)
-      const [leu, certos] = [linksDe(pagina?.days ?? []), days.flatMap((d) => d.activities.map((a) => this.#links.get(a) ?? ''))]
+      const errados = (pagina?.days ?? []).filter((d) => String(d.activities) !== String(lugarDe(quadro, id, d.day!)?.activities.map((a) => a.name) ?? ''))
+      this.#r.conferir('nome_certo', passo, errados.length === 0, `lê "${errados[0]?.activities.join(', ')}", e não é o nome do lugar em que está`, conta)
+      const [leu, certos] = [linksDe(pagina?.days ?? []), days.flatMap((d) => d.activities.map((a, i) => this.#links.get(chave(a, d.tops[i] ?? null)) ?? ''))]
       this.#r.conferir('grupo_certo', passo, soOs(leu) === soOs(certos), 'falta o link de um grupo, ou está lá o de outra atividade', conta)
       if (recado !== undefined) this.#r.conferir('recado_certo', passo, pagina?.message === recado(conta), 'o recado não está na página', conta)
     })
@@ -474,7 +478,7 @@ export class Alocacao {
     return { rehearsal: false, mark: ensaio.mark, reason: confirmed || ensaio.is_extra ? MOTIVO : '', confirmed, tell: false, worked_until: horas(ensaio), messages: {} }
   }
 
-  /** The activities with none above them: a person reads the name of that one, whatever is under it. */
+  /** The activities with none above them. */
   async #principais(): Promise<{ id: number; name: string }[]> {
     return (await this.#r.ler<Opcoes>('abrir a demanda', 'round/demand')).activities.filter((a) => a.parent === null && a.may_use)
   }
@@ -501,6 +505,8 @@ export class Alocacao {
   }
 }
 
+/** The same name may be in two places of the tree. */
+const chave = (nome: string, topo: string | null): string => `${topo ?? nome} > ${nome}`
 const linksDe = (dias: Pagina['days']): string[] => dias.flatMap((d) => d.guidance.map((g) => g.whatsapp ?? ''))
 /** The same links, whatever their order. */
 const soOs = (links: string[]): string => [...new Set(links.filter((l) => l !== ''))].sort().join(' ')

@@ -50,6 +50,16 @@ final class ActivitiesTest extends AllocationApiTestCase
         }
     }
 
+    /** An activity that is part of another one: both names. It is the same whether or not the sign-up form offers it, and Tenda 1 is not there. */
+    public function testTheActivityAtTheTop(): void
+    {
+        $this->withPlace(['Ana' => null]);
+        $this->put('Ana', $this->line('seguranca-1', self::WED));
+        $this->tell(['Ana']);
+        [$day] = $this->page('Ana')['days'];
+        $this->assertSame([['Tenda 1'], ['Segurança']], [$day['activities'], $day['tops']]);
+    }
+
     /**
      * HR sends. Ana reads the day, the hours, the name of the activity and HR's
      * message. Her list of sign-ups says that there is something to answer.
@@ -62,7 +72,7 @@ final class ActivitiesTest extends AllocationApiTestCase
         $this->tell(['Ana'], 'Leve sapato fechado.');
 
         $page = $this->page('Ana');
-        $this->assertSame([[self::WED, '08:00', '18:00', ['Projeto'], []], [self::FRI, '13:00', '18:00', ['Final']]], [array_slice(array_values($page['days'][0]), 0, 5), array_slice(array_values($page['days'][1]), 0, 4)]);
+        $this->assertSame([[self::WED, '08:00', '18:00', ['Projeto'], [null], []], [self::FRI, '13:00', '18:00', ['Final']]], [array_slice(array_values($page['days'][0]), 0, 6), array_slice(array_values($page['days'][1]), 0, 4)]);
         $this->assertSame(['Leve sapato fechado.', [], [], null, true], [$page['message'], $page['earlier_messages'], $page['changes'], $page['answer'], $page['may_answer']]);
         $this->assertSame([null, true, false], [$this->part('Ana')['activities']['answer'], $this->part('Ana')['activities']['may_answer'], $this->part('Ana')['activities']['has_changed']]);
     }

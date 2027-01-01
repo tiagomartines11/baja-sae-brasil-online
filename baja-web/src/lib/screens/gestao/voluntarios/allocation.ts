@@ -7,6 +7,7 @@
  */
 import type { components } from '#lib/api/app-api.d.ts';
 import type { FlagKind } from '#lib/screens/resultados/labels.ts';
+import { withTops } from '#lib/screens/voluntarios/activities.ts';
 import { dayLabel, momentLabel } from '#lib/screens/voluntarios/dates.ts';
 import { counted, roundAddress } from './rounds.ts';
 
@@ -136,13 +137,13 @@ export const fewNames = (people: readonly { name: string }[]) => (people.length 
 /** An extra place, and going on despite a warning, always have a reason. */
 export const needsReason = ({ is_extra, confirm }: Pick<AllocationChanged, 'is_extra' | 'confirm'>) => is_extra || confirm.length > 0;
 
-/** One day as the person reads it: "Motor, das 10:42 às 12:00". Null: nothing to do. */
+/** One day as the person reads it: "Motor (Segurança), das 10:42 às 12:00". Null: nothing to do. */
 export function dayLine(day: AllocationDay | null): string {
 	if (day === null || day.activities.length === 0) return 'Nenhuma atividade';
-	return [day.activities.join(' ou '), day.from === null || day.to === null ? '' : `das ${day.from} às ${day.to}`].filter((part) => part !== '').join(', ');
+	return [withTops(day).join(' ou '), day.from === null || day.to === null ? '' : `das ${day.from} às ${day.to}`].filter((part) => part !== '').join(', ');
 }
 /** What they did before the change, on the same day: "Você fez: Suspensão, das 08:00 às 10:42" */
-export const doneLines = (day: AllocationDay | null) => (day?.done ?? []).map((part) => `Já feito: ${part.activities.join(' ou ')}, das ${part.from} às ${part.to}`);
+export const doneLines = (day: AllocationDay | null) => (day?.done ?? []).map((part) => `Já feito: ${withTops(part).join(' ou ')}, das ${part.from} às ${part.to}`);
 /**
  * The days on which this person will read something new, as they will read them.
  * A day may have changed twice: earlier, without telling them, and now. They
