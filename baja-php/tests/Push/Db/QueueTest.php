@@ -68,6 +68,23 @@ final class QueueTest extends PushDbTestCase
         $this->assertSame('terminada', $this->message($general)['estado']);
     }
 
+    /**
+     * SITUATION: a title and a text pasted with characters that show nothing,
+     * as long as they may be. In JSON each would take six bytes, and the
+     * message would be too long for a push service.
+     * EXPECTED: it arrives, without them. The line break stays.
+     */
+    public function testCharactersThatShowNothingAreLeftOut(): void
+    {
+        $phone = $this->phones->phone($this->con, follows: [['96BR', 0]]);
+        $this->notifications->send(Audience::event('96BR'), "Bo\x01xes" . str_repeat("\x02", 115), "um\ndois" . str_repeat("\x1f", 393), '/evento?evt=96BR');
+        $this->work();
+        $this->assertSame([['Boxes', "um\ndois"]], array_map(fn(array $message): array => [$message['title'], $message['text']], $this->phones->received($phone)));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->notifications->send(Audience::event('96BR'), "\x01", 'Texto', '/evento?evt=96BR');
+    }
+
     /** Each kind is worth sending for its own time, and dropped after it. */
     public function testWhatIsLateIsDropped(): void
     {

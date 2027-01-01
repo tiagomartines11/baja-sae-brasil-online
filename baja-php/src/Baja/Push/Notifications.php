@@ -62,6 +62,9 @@ final class Notifications
         ?int $nowMs = null,
     ): int {
         $address = Link::ours($link) ?? throw new \InvalidArgumentException('A notification only opens our own sites');
+        // Characters that show nothing (not the line break). In JSON each takes
+        // six bytes, and a text full of them would be too long to send.
+        [$title, $text] = preg_replace('/[\x00-\x07\x0b\x0e-\x1f]/', '', [$title, $text]);
         if (trim($title) === '' || trim($text) === '') {
             throw new \InvalidArgumentException('A notification needs a title and a text');
         }
