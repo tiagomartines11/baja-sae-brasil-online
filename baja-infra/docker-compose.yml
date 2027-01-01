@@ -199,6 +199,9 @@ services:
       # Which engine works out prova and resultado formulas: safe (blank, the
       # default), eval or shadow. See .env.example and docs/formula-engine.md.
       FORMULA_ENGINE: ${FORMULA_ENGINE:-}
+      # What the public reads of an ended event: calculado (blank) or oficial.
+      # See .env.example and docs/resultado-oficial.md.
+      RESULTADO_OFICIAL: ${RESULTADO_OFICIAL:-}
       # Text-to-speech for timer sounds. Unset hides the feature.
       TTS_URL: http://tts:5000
       # Where people's photos are kept. See .env.example.

@@ -1,6 +1,7 @@
 <?php
 
 use Baja\Contagem\Service\PublicFeed;
+use Baja\ResultadoOficial\SavedResult;
 
 // Public, read-only picture of a lap-counted race:
 //   contagem_feed.php?evt={evento}&p={prova}
@@ -10,7 +11,8 @@ use Baja\Contagem\Service\PublicFeed;
 // origin, because overlays are pages on other hosts.
 //
 // This script never recalculates anything: PublicFeed assembles the answer
-// from the snapshot the last recalculation left behind. nginx serves it
+// from the snapshot the last recalculation left behind, or, once the event has
+// ended, it is the saved race (SavedResult). nginx serves it
 // with SKIP_AUTH (no forum session is involved), and the cache headers let
 // Cloudflare absorb the audience.
 
@@ -25,9 +27,7 @@ $provaId = (string) ($_GET['p'] ?? '');
 // refused before it gets there.
 $json = null;
 if (preg_match('/^[0-9A-Za-z]{4}$/', $eventoId) === 1 && preg_match('/^[0-9A-Za-z]{1,3}$/', $provaId) === 1) {
-    $json = ($_GET['ritmo'] ?? null) === 'historico'
-        ? PublicFeed::paceHistoryJsonFor($eventoId, $provaId)
-        : PublicFeed::jsonFor($eventoId, $provaId);
+    $json = SavedResult::raceFeedJson($eventoId, $provaId, ($_GET['ritmo'] ?? null) === 'historico');
 }
 
 if ($json === null) {

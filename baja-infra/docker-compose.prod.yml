@@ -85,6 +85,13 @@ services:
       # Replaces the named baja_arquivos volume: people's photos, which must
       # survive "down -v". Never give this folder to nginx.
       - /srv/baja/arquivos:/var/lib/baja-arquivos
+      # Git's log of this checkout, whose last line says which commit is
+      # running: it is saved with each official result (docs/resultado-oficial.md).
+      # Read-only, outside the web root, and never in nginx: it has the names
+      # and e-mails of who committed.
+      - ../.git/logs:/run/baja-code:ro
+    environment:
+      CODE_LOG_DIR: /run/baja-code
 
   # The same forum uploads the forum containers bind above, read-only and
   # nested at the paths the backup reads in dev (see the backup service in

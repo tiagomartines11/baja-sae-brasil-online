@@ -126,6 +126,18 @@
             <directory>tests/Evento/Db</directory>
         </testsuite>
         <!--
+          The official results of ended events (BAJAAPP-160,
+          docs/resultado-oficial.md): what is saved is what the public API
+          answers, and the check finds what changed and writes nothing. Saves
+          and deletes versions of the dev seed's events, so it needs
+          BAJA_TEST_DB set to 1 and the app's database variables; skipped
+          without them. MySQL and Redis. Its unit tests are in
+          tests/Unit/ResultadoOficial, part of the unit suite.
+        -->
+        <testsuite name="resultado-oficial-db">
+            <directory>tests/ResultadoOficial/Db</directory>
+        </testsuite>
+        <!--
           The permanent teams (BAJAAPP-13, docs/equipes.md): the rules of the
           registry, who may change what, the import run twice, the migrations
           there and back, and every result of the dev seed the same with every

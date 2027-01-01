@@ -170,6 +170,14 @@ export interface ProvaState {
 	updated_at_ms: number | null;
 }
 
+/** The saved result an answer was read from. */
+export interface Official {
+	version: number;
+	saved_at_ms: number;
+	/** When this table, bracket or race was last corrected. Null when it never was. */
+	corrected_at_ms: number | null;
+}
+
 export interface ResultTableAnswer {
 	event_id: string;
 	resultado_id: string;
@@ -177,6 +185,8 @@ export interface ResultTableAnswer {
 	spoilers_active: boolean;
 	/** Null for a table of several provas. Missing in answers from before BAJAAPP-147. */
 	prova_state?: ProvaState | null;
+	/** Null when it was calculated. Missing in answers from before BAJAAPP-160; also in the other two. */
+	official?: Official | null;
 	ranking: { by: string; order: 'asc' | 'desc' } | null;
 	columns: TableColumn[];
 	rows: TableRow[];
@@ -206,6 +216,7 @@ export interface RaceAnswer {
 		server_time_ms: number;
 	};
 	cars: RaceCar[];
+	official?: Official | null;
 }
 
 export interface TournamentSlot {
@@ -231,6 +242,7 @@ export interface TournamentAnswer {
 	resultado_id: string;
 	name: string;
 	rounds: { round: number; name: string; matches: TournamentMatch[] }[];
+	official?: Official | null;
 }
 
 /** A queue (Fila), without its numbers. */

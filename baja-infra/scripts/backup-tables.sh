@@ -47,7 +47,8 @@ backup_every_tier_tables() {
         input instituicao log nota_apagada nota_envio \
         participantes premiacao programa propel_migration prova \
         push_mensagem push_processo \
-        recalculo resultado \
+        recalculo resultado resultado_oficial resultado_oficial_item \
+        resultado_oficial_linha \
         role role_audit role_permission \
         senha timer tipo_credencial tipo_vinculo tournament \
         user user_role

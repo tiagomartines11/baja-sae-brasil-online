@@ -4,7 +4,7 @@ namespace Baja\Juiz;
 use Baja\Model\EventoQuery;
 use Baja\Model\PremiacaoQuery;
 use Baja\Premiacao\Renderer as PremiacaoRenderer;
-use Baja\Premiacao\Resolver as PremiacaoResolver;
+use Baja\ResultadoOficial\SavedResult;
 use Baja\Session;
 use Dompdf\Dompdf;
 use Baja\Rbac\Authorization;
@@ -35,7 +35,7 @@ if (!$premiacao) {
     header('Location: premiacoes.php'); exit;
 }
 
-$categorias = PremiacaoResolver::resolve($premiacao);
+$categorias = SavedResult::awards($premiacao);
 $html = PremiacaoRenderer::renderPdfDocument($currentEvent->getNome(), $premiacao, $categorias);
 
 $dompdf = new Dompdf();

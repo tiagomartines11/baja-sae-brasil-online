@@ -3,9 +3,13 @@ declare(strict_types=1);
 
 namespace Baja\Api\Resultados;
 
+use Baja\Contagem\Service\Clock;
 use Baja\Contagem\Service\PublicFeed;
 use Baja\Model\Evento;
 use Baja\Model\Prova;
+use Baja\ResultadoOficial\ItemKind;
+use Baja\ResultadoOficial\Reader;
+use Baja\ResultadoOficial\SavedResult;
 
 /**
  * GET resultados/corrida.php?evt=26BR&p=END
@@ -60,10 +64,27 @@ final class CorridaEndpoint
         'abastecimento_entrada' => 'enter', 'abastecimento_saida' => 'exit',
     ];
 
-    /** @param array<string, string> $params */
-    public static function handle(array $params): Response
+    /**
+     * @param array<string, string> $params
+     * @param ?bool $saved whether to look for the saved result, instead of the switch (PublicCheck)
+     */
+    public static function handle(array $params, ?bool $saved = null): Response
     {
         $evento = Lookup::evento($params['evt']);
+        $official = SavedResult::of($evento, ItemKind::Race, $params['p'], $saved);
+        $response = $official === null
+            ? self::forEvento($evento, $params)
+            : new Response(Reader::race($official->item, Clock::nowMs()), CachePolicy::forRace($evento));
+        return $response->with('official', SavedResult::official($official));
+    }
+
+    /**
+     * The race as the lap counting has it now, for an event already loaded.
+     *
+     * @param array<string, string> $params
+     */
+    public static function forEvento(Evento $evento, array $params): Response
+    {
         $prova = Lookup::prova($evento, $params['p']);
         $json = $prova->getType() === 'laps' ? PublicFeed::jsonFor($evento->getEventoId(), $prova->getProvaId()) : null;
         if ($json === null) {
@@ -80,13 +101,38 @@ final class CorridaEndpoint
      */
     public static function shape(Evento $evento, Prova $prova, array $feed): array
     {
-        $race = $feed['corrida'] ?? [];
-        $tempo = $prova->getTempo();
+        return self::ofFeed(['event_id' => $evento->getEventoId()] + self::about($prova), $feed);
+    }
 
+    /**
+     * What the body says of the prova itself, which the feed does not have.
+     *
+     * @return array{prova_id: ?string, name: ?string, scoring_start_ms: ?int, prova_status: ?string}
+     */
+    public static function about(Prova $prova): array
+    {
+        $tempo = $prova->getTempo();
         return [
-            'event_id' => $evento->getEventoId(),
             'prova_id' => $prova->getProvaId(),
             'name' => $prova->getNome(),
+            'scoring_start_ms' => $tempo === null ? null : (int)$tempo * 1000,
+            'prova_status' => EventoEndpoint::provaStatus($prova),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $about event_id, and about()
+     * @param array<string, mixed> $feed
+     * @return array<string, mixed>
+     */
+    public static function ofFeed(array $about, array $feed): array
+    {
+        $race = $feed['corrida'] ?? [];
+
+        return [
+            'event_id' => $about['event_id'],
+            'prova_id' => $about['prova_id'],
+            'name' => $about['name'],
             // A race made of simulated passes, for testing: not to be shown
             // as a real one.
             'simulation' => (bool)($feed['simulacao'] ?? false),
@@ -108,8 +154,8 @@ final class CorridaEndpoint
                 // start the scoring has, in seconds, written by the lap
                 // counting when it publishes, or by the spreadsheet when it
                 // does not. The race clock above is the lap counting's own.
-                'scoring_start_ms' => $tempo === null ? null : (int)$tempo * 1000,
-                'prova_status' => EventoEndpoint::provaStatus($prova),
+                'scoring_start_ms' => $about['scoring_start_ms'],
+                'prova_status' => $about['prova_status'],
             ],
             'pace' => self::pace($feed['ritmo'] ?? null),
             'cars' => array_map([self::class, 'car'], $feed['carros'] ?? []),

@@ -4,7 +4,7 @@ namespace Baja\Juiz;
 use Baja\Model\EventoQuery;
 use Baja\Model\PremiacaoQuery;
 use Baja\Premiacao\Renderer as PremiacaoRenderer;
-use Baja\Premiacao\Resolver as PremiacaoResolver;
+use Baja\ResultadoOficial\SavedResult;
 use Baja\Session;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
@@ -34,7 +34,7 @@ if (!$premiacao) {
     header('Location: premiacoes.php'); exit;
 }
 
-$categorias = PremiacaoResolver::resolve($premiacao);
+$categorias = SavedResult::awards($premiacao);
 $modificado = $premiacao->getModificado();
 $modStr = $modificado ? $modificado->format('d/m/Y H:i') : '';
 

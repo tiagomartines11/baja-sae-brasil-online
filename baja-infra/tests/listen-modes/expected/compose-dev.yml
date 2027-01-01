@@ -106,6 +106,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REMOTE_KEY: ""
+      RESULTADO_OFICIAL: ""
       SESSION_CACHE_TTL_SECONDS: "60"
       SMTP_FROM_EMAIL: certificados@baja.local
       SMTP_FROM_NAME: SAE BRASIL - Certificados

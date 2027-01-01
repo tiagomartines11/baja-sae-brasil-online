@@ -252,11 +252,11 @@
     <column name="tipo" phpName="Tipo" type="VARCHAR" size="10" required="true"/>
     <column name="config_id" phpName="ConfigId" type="VARCHAR" size="8" required="true" defaultValue=""/>
     <!-- criar, copiar, salvar or restaurar. Of the links also importar and conferir. Of the event
-         only reabrir: it had ended and was opened again (Baja\Evento\EventEnding). -->
+         finalizar (it ended) and reabrir (it was opened again): Baja\Evento\EventEnding. -->
     <column name="acao" phpName="Acao" type="VARCHAR" size="10" required="true"/>
     <column name="user" phpName="User" type="VARCHAR" size="255" sqlType="varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci" required="true"/>
     <column name="quando" phpName="Quando" type="TIMESTAMP" sqlType="datetime" required="true" defaultExpr="CURRENT_TIMESTAMP"/>
-    <!-- Why a finished event was changed, or opened again. -->
+    <!-- Why a finished event was changed, or opened again. Of finalizar: why the published points stay. -->
     <column name="motivo" phpName="Motivo" type="VARCHAR" size="500" sqlType="varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"/>
     <!-- What it was copied from ("25BR_END"), or which backup was put back. -->
     <column name="origem" phpName="Origem" type="VARCHAR" size="60" sqlType="varchar(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"/>
@@ -1580,14 +1580,12 @@
        "Event archives".
 
        One row per request to freeze an event's published results in the
-       backups. juiz/evento.php adds a `pendente` row right after saving,
-       when an admin marks the event finalizado, and cancels it if the mark
-       is taken off before the archive is made. Saving the event never
-       depends on this table: if it is missing, the event is saved, the
-       error logged and the admin warned (Baja\ResultsArchive\Queue).
+       backups. Baja\ResultadoOficial\Finishing adds a `pendente` row in the
+       transaction that ends the event, and cancels it if the event is opened
+       again before the archive is made (Baja\ResultsArchive\Queue).
        The nightly baja-infra/scripts/backup-run.sh takes the pending rows,
        archives each one and marks it `arquivado` with the Shared Drive
-       folder it went to. Re-marking makes a new row, so every archive ever
+       folder it went to. Ending it again makes a new row, so every archive ever
        made keeps its row.
 
        Same conventions as the contagem_* tables: times are BIGINT
@@ -1621,6 +1619,101 @@
       <index-column name="evento_id"/>
       <index-column name="pedido_em_ms"/>
     </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+
+  <!-- ===================================================================
+       The official results of ended events (BAJAAPP-160). See
+       docs/resultado-oficial.md.
+
+       resultado_oficial has one row per VERSION of an event's result: the
+       one saved when it ended, then one per confirmed correction. The
+       highest is in force, and an older one never changes. The keys refuse
+       to delete an event that has one: Baja\Evento\EventDeletion deletes
+       the versions first.
+
+       Times are BIGINT milliseconds since the Unix epoch (UTC), as in the
+       contagem_* tables. Read and written with plain SQL by
+       Baja\ResultadoOficial\OfficialResults, not through generated classes.
+       =================================================================== -->
+  <table name="resultado_oficial" idMethod="native" phpName="ResultadoOficial">
+    <column name="oficial_id" phpName="OficialId" type="INTEGER" sqlType="int unsigned" primaryKey="true" autoIncrement="true" required="true"/>
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
+    <!-- 1, 2, 3... inside the event. -->
+    <column name="versao" phpName="Versao" type="SMALLINT" sqlType="smallint unsigned" required="true"/>
+    <!-- finalizacao | correcao | carga (an event of before) | importado (another system's result) -->
+    <column name="tipo" phpName="Tipo" type="VARCHAR" size="12" required="true"/>
+    <!-- Why, and who (a login, or a command's name). For staff only. -->
+    <column name="motivo" phpName="Motivo" type="VARCHAR" size="500"/>
+    <column name="usuario" phpName="Usuario" type="VARCHAR" size="255" required="true"/>
+    <column name="criado_em_ms" phpName="CriadoEmMs" type="BIGINT" required="true"/>
+    <!-- calculado, or where the texts came from. -->
+    <column name="origem" phpName="Origem" type="VARCHAR" size="60" required="true"/>
+    <!-- The version of the code and the formula engine (eval, safe) that calculated it. Null when not known. -->
+    <column name="codigo_versao" phpName="CodigoVersao" type="VARCHAR" size="60"/>
+    <column name="motor_formulas" phpName="MotorFormulas" type="VARCHAR" size="10"/>
+    <!-- The warnings the person accepted, and every value that a new calculation would change: JSON text, a list. Long, in a big event. -->
+    <column name="avisos" phpName="Avisos" type="LONGVARCHAR" sqlType="mediumtext"/>
+    <!-- SHA-256 of this row, its items' names and sha256, and the assinatura of the version before. -->
+    <column name="assinatura" phpName="Assinatura" type="CHAR" size="64" required="true"/>
+    <unique name="resultado_oficial_versao">
+      <unique-column name="evento_id"/>
+      <unique-column name="versao"/>
+    </unique>
+    <foreign-key foreignTable="evento" name="resultado_oficial_evento" onDelete="RESTRICT" onUpdate="RESTRICT">
+      <reference local="evento_id" foreign="evento_id"/>
+    </foreign-key>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <table name="resultado_oficial_item" idMethod="none" phpName="ResultadoOficialItem">
+    <column name="oficial_id" phpName="OficialId" type="INTEGER" sqlType="int unsigned" primaryKey="true" required="true"/>
+    <!-- tabela | chave | premiacao | corrida -->
+    <column name="tipo" phpName="Tipo" type="VARCHAR" size="12" primaryKey="true" required="true"/>
+    <!-- Of the resultado, premiacao or prova. -->
+    <column name="item_id" phpName="ItemId" type="VARCHAR" size="8" primaryKey="true" required="true"/>
+    <column name="nome" phpName="Nome" type="VARCHAR" size="120" required="true" defaultValue=""/>
+    <!-- Which reader opens corpo (Baja\ResultadoOficial\Reader). -->
+    <column name="formato" phpName="Formato" type="SMALLINT" sqlType="smallint unsigned" required="true"/>
+    <!-- The official result, as JSON text. Not MySQL's json type, which changes
+         the order of the fields and can change a number's digits. -->
+    <column name="corpo" phpName="Corpo" type="LONGVARCHAR" sqlType="mediumtext" required="true"/>
+    <column name="sha256" phpName="Sha256" type="CHAR" size="64" required="true"/>
+    <foreign-key foreignTable="resultado_oficial" name="resultado_oficial_item_versao" onDelete="CASCADE">
+      <reference local="oficial_id" foreign="oficial_id"/>
+    </foreign-key>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <!-- Every placing of a car, without opening the texts. Made from them; if the two disagree, the text is right. -->
+  <table name="resultado_oficial_linha" idMethod="none" phpName="ResultadoOficialLinha">
+    <column name="oficial_id" phpName="OficialId" type="INTEGER" sqlType="int unsigned" primaryKey="true" required="true"/>
+    <column name="resultado_id" phpName="ResultadoId" type="CHAR" size="8" primaryKey="true" required="true"/>
+    <!-- The row in the saved table, from 1. A car with several runs has several. -->
+    <column name="linha" phpName="Linha" type="SMALLINT" sqlType="smallint unsigned" primaryKey="true" required="true"/>
+    <column name="evento_id" phpName="EventoId" type="CHAR" size="4" required="true"/>
+    <column name="equipe_id" phpName="EquipeId" type="INTEGER" required="true"/>
+    <!-- Null: no position. Equal numbers are a tie. -->
+    <column name="posicao" phpName="Posicao" type="SMALLINT" sqlType="smallint unsigned"/>
+    <!-- What the table is ranked by, when it is one of its columns. -->
+    <column name="valor" phpName="Valor" type="DOUBLE"/>
+    <index name="resultado_oficial_linha_carro">
+      <index-column name="evento_id"/>
+      <index-column name="equipe_id"/>
+    </index>
+    <foreign-key foreignTable="resultado_oficial" name="resultado_oficial_linha_versao" onDelete="CASCADE">
+      <reference local="oficial_id" foreign="oficial_id"/>
+    </foreign-key>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>
       <parameter name="Charset" value="utf8mb4"/>

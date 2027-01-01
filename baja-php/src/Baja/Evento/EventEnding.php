@@ -7,12 +7,11 @@ use Baja\Configuracao\ConfigHistory;
 use Baja\Contagem\Service\LockBusy;
 use Baja\Contagem\Service\ProvaLock;
 use Baja\Model\ProvaQuery;
-use Propel\Runtime\Propel;
-use Throwable;
 
 /**
  * Ending an event, and opening it again (BAJAAPP-160, docs/evento.md, "Depois
- * do fim"). What may change in between is EventLock's.
+ * do fim"): the lap countings' locks, and who did it. ResultadoOficial\Finishing
+ * does the rest. What may change in between is EventLock's.
  */
 final class EventEnding
 {
@@ -21,6 +20,10 @@ final class EventEnding
     /** The event's own lines in config_historico, beside those of its configs and links. */
     private const HISTORY_KIND = 'evento';
     private const REOPENED = 'reabrir';
+    private const ENDED = 'finalizar';
+
+    private const OPEN = '{"finalizado": false}';
+    private const CLOSED = '{"finalizado": true}';
 
     /**
      * Runs $save, which ends the event, while no operation of its lap
@@ -41,46 +44,44 @@ final class EventEnding
         return $save();
     }
 
-    /**
-     * Runs $save, which opens the event again, and records who and why. Both,
-     * or neither.
-     *
-     * @param callable(): mixed $save
-     * @return mixed what $save returned
-     */
-    public static function reopen(string $eventId, string $user, string $reason, callable $save): mixed
+    /** Records who ended the event. Call it in the transaction that ends it. */
+    public static function recordEnd(string $eventId, string $user, ?string $reason): void
     {
-        return Propel::getWriteConnection('resultados')->transaction(static function () use ($eventId, $user, $reason, $save): mixed {
-            $result = $save();
-            [$before, $after] = ['{"finalizado": true}', '{"finalizado": false}'];
-            ConfigHistory::addLine(self::HISTORY_KIND, $eventId, '', self::REOPENED, $user, $reason, null, $before, $after, self::mark($before), self::mark($after));
-            return $result;
-        });
+        self::record($eventId, self::ENDED, $user, $reason, self::OPEN, self::CLOSED);
+    }
+
+    /** Records who opened it again, and why. Call it in the transaction that does it. */
+    public static function recordReopening(string $eventId, string $user, string $reason): void
+    {
+        self::record($eventId, self::REOPENED, $user, $reason, self::CLOSED, self::OPEN);
     }
 
     /** @return ?array{username: string, at: string, reason: string} the last time it was opened again */
     public static function lastReopening(string $eventId): ?array
     {
+        return self::last($eventId, self::REOPENED);
+    }
+
+    /** @return ?array{username: string, at: string, reason: string} the last time it ended; null when that was before this was recorded */
+    public static function lastEnd(string $eventId): ?array
+    {
+        return self::last($eventId, self::ENDED);
+    }
+
+    /** @return ?array{username: string, at: string, reason: string} */
+    private static function last(string $eventId, string $action): ?array
+    {
         foreach (ConfigHistory::linesOf(self::HISTORY_KIND, $eventId, '') as $line) {
-            if ($line['action'] === self::REOPENED) {
+            if ($line['action'] === $action) {
                 return ['username' => (string) $line['username'], 'at' => (string) $line['at'], 'reason' => (string) $line['reason']];
             }
         }
         return null;
     }
 
-    /** Why the event was not saved, in words for its page; null when it is no refusal of ours. */
-    public static function refusal(Throwable $error): ?string
+    private static function record(string $eventId, string $action, string $user, ?string $reason, string $before, string $after): void
     {
-        for ($e = $error; $e !== null; $e = $e->getPrevious()) {
-            if ($e instanceof EventLocked || $e instanceof PointsPending) {
-                return $e->getMessage();
-            }
-            if ($e instanceof LockBusy) {
-                return 'O evento não foi finalizado: a contagem de voltas ainda está gravando. Espere alguns segundos e tente de novo.';
-            }
-        }
-        return null;
+        ConfigHistory::addLine(self::HISTORY_KIND, $eventId, '', $action, $user, $reason, null, $before, $after, self::mark($before), self::mark($after));
     }
 
     private static function mark(string $json): string

@@ -26,14 +26,30 @@ final class PointsPending extends RuntimeException
      */
     public static function refuse(string $eventId): void
     {
+        $provas = self::read($eventId, ' FOR SHARE');
+        if ($provas !== []) {
+            throw new self(array_values($provas));
+        }
+    }
+
+    /** @return array<string, string> the provas with points still to be worked out: id => name */
+    public static function in(string $eventId): array
+    {
+        return self::read($eventId, '');
+    }
+
+    /** @return array<string, string> */
+    private static function read(string $eventId, string $lock): array
+    {
         $statement = Propel::getWriteConnection('resultados')->prepare(
-            'SELECT p.nome FROM recalculo r JOIN prova p ON p.evento_id = r.evento_id AND p.prova_id = r.prova_id
-              WHERE r.evento_id = ? AND r.pedido > r.feito ORDER BY p.nome FOR SHARE'
+            'SELECT p.prova_id, p.nome FROM recalculo r JOIN prova p ON p.evento_id = r.evento_id AND p.prova_id = r.prova_id
+              WHERE r.evento_id = ? AND r.pedido > r.feito ORDER BY p.nome' . $lock
         );
         $statement->execute([$eventId]);
-        $provas = $statement->fetchAll(\PDO::FETCH_COLUMN);
-        if ($provas !== []) {
-            throw new self(array_map('strval', $provas));
+        $provas = [];
+        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $name]) {
+            $provas[(string) $id] = (string) $name;
         }
+        return $provas;
     }
 }

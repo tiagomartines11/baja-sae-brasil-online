@@ -27,6 +27,7 @@
 		parseSelectionValue
 	} from '#lib/screens/resultados/menu.ts';
 	import { hasRoomForProvaState, lastChangeText, provaStateFlag } from '#lib/screens/resultados/provaState.ts';
+	import { officialText } from '#lib/screens/resultados/officialText.ts';
 	import { ResultsScreen } from '#lib/screens/resultados/resultsScreen.svelte.ts';
 	import { TeamScreen } from '#lib/screens/resultados/teamScreen.svelte.ts';
 	import EventHeader from '#lib/screens/resultados/components/EventHeader.svelte';
@@ -170,7 +171,7 @@
 	const lastUpdateText = $derived.by(() => {
 		if (!screen.lastUpdatedAt) return 'Carregando';
 		if (screen.refreshError) return `Sem atualização. Dados das ${timeOfDay.format(screen.lastUpdatedAt)}.`;
-		if (!isLive) return site.demonstration ? 'Resultado de demonstração' : 'Resultado oficial';
+		if (!isLive) return site.demonstration ? 'Resultado de demonstração' : officialText(screen.view?.official);
 		return `Atualizado às ${timeOfDay.format(screen.lastUpdatedAt)}`;
 	});
 

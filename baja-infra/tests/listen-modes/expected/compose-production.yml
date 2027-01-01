@@ -109,6 +109,7 @@ services:
       BAJA_DOMAIN: baja.local
       CERT_BACKOFF_SECRET: devbackoffsecret
       CERT_REPORT_EMAILS: ""
+      CODE_LOG_DIR: /run/baja-code
       ENV: prod
       FORMULA_ENGINE: ""
       LISTEN_MODE: listen-tls
@@ -126,6 +127,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REMOTE_KEY: ""
+      RESULTADO_OFICIAL: ""
       SESSION_CACHE_TTL_SECONDS: "60"
       SMTP_FROM_EMAIL: certificados@baja.local
       SMTP_FROM_NAME: SAE BRASIL - Certificados
@@ -155,6 +157,11 @@ services:
       - type: bind
         source: /srv/baja/arquivos
         target: /var/lib/baja-arquivos
+        bind: {}
+      - type: bind
+        source: /repo/.git/logs
+        target: /run/baja-code
+        read_only: true
         bind: {}
   baja-web:
     build:

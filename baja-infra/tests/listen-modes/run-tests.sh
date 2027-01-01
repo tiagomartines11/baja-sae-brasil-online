@@ -123,6 +123,25 @@ compose_config() {
 # Compose
 # ======================================================================
 
+# The checkout's git log: in the app's container alone, read-only, and outside
+# the web root. Staging has it too; a development machine does not.
+test_only_the_app_sees_the_git_log() {
+    local json name
+    for name in production staging; do
+        if [[ "$name" == staging ]]; then
+            json="$(compose_config "$INFRA" "${TMP}/staging.env" json)"
+        else
+            json="$(compose_config "$INFRA" "${TMP}/prod.env" json -f docker-compose.yml -f docker-compose.prod.yml)"
+        fi
+        same "$(jq -c '[.services | to_entries[] | .key as $service | (.value.volumes // [])[]
+                | select((.source // "") | test("/[.]git(/|$)")) | [$service, .target, .read_only]]' <<< "$json")" \
+            '[["baja-app","/run/baja-code",true]]' "${name}: who mounts .git"
+        same "$(jq -r '.services["baja-app"].environment.CODE_LOG_DIR' <<< "$json")" "/run/baja-code" "${name}: CODE_LOG_DIR"
+    done
+    json="$(compose_config "$INFRA" "${TMP}/dev.env" json -f docker-compose.yml)"
+    same "$(jq -r '.services["baja-app"].environment.CODE_LOG_DIR // "none"' <<< "$json")" "none" "dev: CODE_LOG_DIR"
+}
+
 test_staging_nginx_has_no_host_port() {
     # No -f flags: the files come from COMPOSE_FILE in the staging .env, as
     # they do for a plain `docker compose` on the server.
@@ -400,6 +419,7 @@ echo
 run_test "staging: nginx publishes no host port, joins baja-edge, mounts no certificates" test_staging_nginx_has_no_host_port
 run_test "dev and production: compose config is the one in expected/"                  test_dev_and_prod_compose_as_expected
 run_test "people's photos: only the app and the backup have them, and never nginx"      test_only_the_app_and_the_backup_have_the_photos
+run_test "git's log: only the app has it, read-only, on production and staging"          test_only_the_app_sees_the_git_log
 run_test "nginx accepts the configuration in listen-http, listen-tls and listen-proxied" test_nginx_accepts_every_mode
 run_test "dev and production: nginx configuration is the one in expected/"             test_dev_and_prod_nginx_as_expected
 run_test "listen-proxied: trusts only baja-edge, plain HTTP on 80, no redirect"        test_proxied_trusts_only_baja_edge

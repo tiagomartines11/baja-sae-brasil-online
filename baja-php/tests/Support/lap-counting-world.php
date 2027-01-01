@@ -131,7 +131,7 @@ function forgetInRedis(string $event): void
 /** What an earlier run left: its raw records do not go away with their event, on purpose. */
 function removeRace(PDO $database, string $event): void
 {
-    foreach (['contagem_decisao', 'contagem_ocorrencia', 'contagem_fonte', 'contagem_arquivo'] as $table) {
+    foreach (['resultado_oficial', 'evento_arquivamento', 'contagem_decisao', 'contagem_ocorrencia', 'contagem_fonte', 'contagem_arquivo'] as $table) {
         $database->prepare("DELETE FROM $table WHERE evento_id = ?")->execute([$event]);
     }
     forgetInRedis($event);

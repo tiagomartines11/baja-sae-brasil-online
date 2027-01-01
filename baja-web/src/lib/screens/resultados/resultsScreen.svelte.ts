@@ -14,7 +14,7 @@ import {
 	fetchResultTable,
 	fetchTournament
 } from '#lib/api/client.ts';
-import type { ProvaState, RaceCar } from '#lib/api/types.ts';
+import type { Official, ProvaState, RaceCar } from '#lib/api/types.ts';
 import { sortRows, type ColumnSort } from '#lib/components/columnSort.ts';
 import { isOrderOutOfDate, keepShownOrder } from '#lib/components/heldOrder.ts';
 import { buildBracket, type Bracket } from './bracket';
@@ -25,8 +25,8 @@ import { raceSortValue } from './raceSorting';
 import { OFFICIAL_ORDER, sortRowKeys, type SortChoice } from './sorting';
 import { buildDisplayTable, type DisplayRow, type ValueColumn } from './tableModel';
 
-/** What is currently loaded in the main area of the page. */
-export type LoadedView =
+/** What is currently loaded in the main area of the page. "official" is null when the answer was calculated. */
+export type LoadedView = { official: Official | null } & (
 	| {
 			kind: 'table';
 			valueColumns: ValueColumn[];
@@ -36,7 +36,8 @@ export type LoadedView =
 			provaState: ProvaState | null;
 	  }
 	| { kind: 'race'; carsByKey: Map<string, RaceCar>; clockReading: ClockReading; isSimulation: boolean }
-	| { kind: 'tournament'; bracket: Bracket };
+	| { kind: 'tournament'; bracket: Bracket }
+);
 
 export class ResultsScreen extends EventScreen {
 	view = $state<LoadedView | null>(null);
@@ -161,7 +162,8 @@ export class ResultsScreen extends EventScreen {
 			valueColumns: table.valueColumns,
 			rowsByKey: table.rowsByKey,
 			spoilersActive: answer.spoilers_active,
-			provaState: answer.prova_state ?? null
+			provaState: answer.prova_state ?? null,
+			official: answer.official ?? null
 		};
 		this.acceptOrder(table.rankingOrder, isRefresh);
 	}
@@ -178,14 +180,15 @@ export class ResultsScreen extends EventScreen {
 				elapsedMsAtAnswer: answer.clock.elapsed_ms,
 				answerArrivedAtMs: Date.now()
 			},
-			isSimulation: answer.simulation
+			isSimulation: answer.simulation,
+			official: answer.official ?? null
 		};
 		this.acceptOrder(answer.cars.map((car) => String(car.number)), isRefresh);
 	}
 
 	private async loadTournament(eventId: string, resultadoId: string, abortSignal: AbortSignal): Promise<void> {
 		const answer = await fetchTournament(eventId, resultadoId, abortSignal);
-		this.view = { kind: 'tournament', bracket: buildBracket(answer.rounds) };
+		this.view = { kind: 'tournament', bracket: buildBracket(answer.rounds), official: answer.official ?? null };
 	}
 
 	private acceptOrder(freshRankingOrder: string[], isRefresh: boolean): void {
