@@ -6,6 +6,7 @@ namespace Robos;
 use Baja\Arquivo\Armazens;
 use Baja\Auth\UserAccounts;
 use Baja\Model\User;
+use Baja\Model\UserQuery;
 use Baja\Pessoa\Banco;
 use Baja\Pessoa\Recusado;
 use Baja\Rbac\RbacServices;
@@ -91,6 +92,7 @@ final class Preparo
             $this->conferirCpfs(array_filter(array_column(self::todos($plano), 'cpf')));
             $temporada && $this->conferirTemporada();
             $cena = $this->criarEventos($autor?->getUserId());
+            $temporada && $this->pouparORh();
             foreach ($plano['pessoas'] as $p) {
                 if ($p['chegada'] !== 'nova') {
                     $this->jaNoCadastro($p, $this->s->campanhas->id(Robo::EVENTO), $plano['regional']['programa'] ?? null);
@@ -116,7 +118,7 @@ final class Preparo
     /** Better to know it now than after half an hour of robots signing up. */
     private function conferirTemporada(): void
     {
-        $falta = array_map(static fn(string $codigo): string => "o texto do e-mail \"$codigo\"", array_filter([...Modelos::DEPOIS_DA_INSCRICAO, Modelos::INCLUSAO, Modelos::EMAIL_CORRIGIDO], function (string $codigo): bool {
+        $falta = array_map(static fn(string $codigo): string => "o texto do e-mail \"$codigo\"", array_filter([...Modelos::DEPOIS_DA_INSCRICAO, Modelos::INCLUSAO, Modelos::EMAIL_CORRIGIDO, Modelos::MUDANCAS], function (string $codigo): bool {
             try {
                 $this->s->modelos->id(Robo::PROGRAMA, $codigo);
                 return false;
@@ -133,6 +135,26 @@ final class Preparo
         }
         if ($falta !== []) {
             throw new RuntimeException("Para a temporada inteira, o RH precisa cadastrar antes:\n- " . implode("\n- ", $falta));
+        }
+    }
+
+    /**
+     * A robot that leads an activity moves people, and HR is told of that by e-mail. The real HR has nothing to do with our
+     * event: for them this e-mail is off from the start, as if they had pressed the button on the page, and only in this event.
+     */
+    private function pouparORh(): void
+    {
+        $programas = $this->s->cadastros->programaEAcima(Robo::PROGRAMA);
+        $rodada = (int) $this->s->banco->valor("SELECT rodada_id FROM voluntario_rodada WHERE campanha_id = ? AND conclusao = 'presenca' LIMIT 1", [$this->s->campanhas->id(Robo::EVENTO)]);
+        foreach ($this->s->banco->coluna(
+            "SELECT DISTINCT g.user_id FROM user_role g JOIN role p USING (role_id) WHERE p.code = ? AND g.revoked_at IS NULL AND (g.valid_until IS NULL OR g.valid_until > NOW())
+             AND g.scope_type = 'programa' AND g.scope_id IN (" . Banco::marcas($programas) . ')',
+            [self::PAPEL, ...$programas]
+        ) as $id) {
+            $usuario = UserQuery::create()->findPk($id);
+            if ($this->s->avisosMudanca->situacao($rodada, $usuario)['motivo'] !== 'sem_cadastro') { // Without a record they get no e-mail.
+                $this->s->avisosMudanca->ligar($rodada, $usuario, false);
+            }
         }
     }
 

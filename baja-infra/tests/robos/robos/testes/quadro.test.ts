@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alguemComLugar, dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, mudaram, souberam, type Aviso, type Lugar, type Quadro } from '../quadro.ts'
+import { alguemComLugar, alguemDoLider, dupla, emDoisDias, emDoisLugares, emVoltaDeAgora, lugarDe, mudaram, parDoLider, souberam, type Aviso, type DoLider, type Lugar, type Quadro } from '../quadro.ts'
 
 const linha = (id: number, day: string, ...pessoas: number[]): Lugar => ({ id, kind: 'asked', day, from: null, to: null, activities: [], is_closed: false, missing: 0, placed: pessoas.map((person) => ({ person, must_move: false })) })
 const quadro = (...lines: Lugar[]): Quadro => ({ now: { day: '2027-01-02', time: '10:00' }, days: ['2027-01-02', '2027-01-03'], activities: [], lines, people: [1, 2, 3].map((id) => ({ id, name: `Robô ${id}`, has_confirmed: false, free: [], included: null })) })
@@ -75,4 +75,28 @@ test('an hour before and after now, always on the same day', () => {
   assert.deepEqual(emVoltaDeAgora('00:20'), { from: '00:00', to: '01:20' })
   assert.deepEqual(emVoltaDeAgora('23:15'), { from: '22:15', to: '23:59' })
   assert.equal(emVoltaDeAgora('23:45'), null, 'too close to midnight to be sure')
+})
+
+// Somebody leads activities 1 and 2. Their page has two days, and the first one comes last, because its work may have begun.
+const em = (linha: Lugar, atividade: number, horas: string | null = null): Lugar => ({ ...linha, from: horas, activities: [{ id: atividade, name: `Atividade ${atividade}` }] })
+const doLider = (...pessoas: [string, number, number, number, string?][]): DoLider => ({
+  why_not: null,
+  activities: [1, 2].map((id) => ({ id, name: `Atividade ${id}`, is_led: true })),
+  days: ['2027-01-02', '2027-01-03'].map((day) => ({ day, activities: pessoas.filter((p) => p[0] === day).map(([, id, person, line, why_not]) => ({ id, people: [{ person, line, why_not: why_not ?? null }] })) })),
+})
+
+test('who leads moves somebody to the other activity they lead', () => {
+  const q = quadro(em(linha(10, '2027-01-02', 1), 1), em(linha(12, '2027-01-03', 3), 2))
+  const pagina = doLider(['2027-01-02', 1, 1, 10], ['2027-01-03', 2, 3, 12])
+  assert.deepEqual(alguemDoLider(pagina, q, new Set()), { kind: 'move', person: 3, line: 12, to: { kind: 'same_hours', activity: 1 } })
+  assert.equal(alguemDoLider(pagina, q, new Set([3]))?.person, 1, 'never one of those who must stay')
+  assert.equal(alguemDoLider(doLider(['2027-01-02', 1, 1, 10, 'Quem muda é o RH.']), q, new Set()), null, 'nor one the page says they may not move')
+})
+
+test('who leads swaps two people on the same day, at the same hours, in two activities', () => {
+  const pagina = doLider(['2027-01-02', 1, 1, 10], ['2027-01-02', 2, 2, 11], ['2027-01-03', 2, 3, 12])
+  const board = (horas: string | null, outra = 2): Quadro => quadro(em(linha(10, '2027-01-02', 1), 1), em(linha(11, '2027-01-02', 2), outra, horas), em(linha(12, '2027-01-03', 3), 2))
+  assert.deepEqual(parDoLider(pagina, board(null), new Set()), { kind: 'swap', person: 1, line: 10, other: 2, other_line: 11 })
+  assert.equal(parDoLider(pagina, board('14:00'), new Set()), null, 'one of them begins later')
+  assert.equal(parDoLider(pagina, board(null, 1), new Set()), null, 'both are in the same activity already')
 })

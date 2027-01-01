@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Robos\Testes;
 
+use Baja\Auth\UserAccounts;
 use Baja\Rbac\Authorization;
 use Baja\Rbac\Permission\Permission;
 use Baja\Rbac\RbacServices;
@@ -140,6 +141,25 @@ final class PreparoTest extends ComBanco
         self::assertSame(['robo-901'], $quem());
         $this->preparo()->tirarPapeis($this->quemRoda);
         self::assertSame([], $quem(), 'and it is taken back with the others');
+    }
+
+    /** A robot that leads moves people, and HR gets an e-mail about that. Not the real HR: this event is not theirs. And what says so goes away with the event. */
+    public function testTheRealHrIsNotWrittenToAboutTheRobotsEvent(): void
+    {
+        $ana = $this->voluntario('ana-real', 'ana@exemplo.invalid', 'Ana Real');
+        $conta = UserAccounts::forRequest()->rowNamed('ana-real');
+        $this->banco->executar('UPDATE pessoa SET user_id = ? WHERE pessoa_id = ?', [$conta->getUserId(), $ana]);
+        RbacServices::create($this->banco->con, new SystemClock())->granting->grant($this->quemRoda->getUserId(), $conta->getUserId(), 'volunteer_hr', ScopeNode::programa(Robo::PROGRAMA));
+        $desligados = fn(): array => $this->banco->linhas('SELECT c.codigo, d.pessoa_id FROM voluntario_aviso_desligado d JOIN voluntario_campanha c USING (campanha_id)');
+        try {
+            $this->preparo()->fazer(self::plano(), $this->quemRoda, temporada: true);
+            self::assertEquals([['codigo' => Robo::EVENTO, 'pessoa_id' => $ana]], $desligados(), 'in the robots\' event only');
+            (new Limpeza($this->banco, $this->armazens))->apagar();
+            self::assertSame([], $desligados());
+            self::assertSame(1, (int) $this->banco->valor('SELECT COUNT(*) FROM pessoa WHERE pessoa_id = ?', [$ana]), 'and she is still there');
+        } finally {
+            $this->banco->executar('DELETE FROM user_role WHERE user_id = ?', [$conta->getUserId()]);
+        }
     }
 
     /** The caterer reads how many people cannot eat what, and nothing else: of no other event, and nobody's name. */

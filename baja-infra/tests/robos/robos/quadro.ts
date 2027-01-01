@@ -108,6 +108,42 @@ export function alguemComLugar(q: Quadro, fora: ReadonlySet<number>, melhor: Rea
   return todos.find((p) => melhor.has(p.pessoa)) ?? todos[0] ?? null
 }
 
+/** The page of somebody who leads activities: who works in them, on each day. why_not: nobody but HR may move them. */
+export interface DoLider {
+  why_not: string | null
+  activities: { id: number; name: string; is_led: boolean }[]
+  days: { day: string; activities: { id: number; people: { person: number; line: number; why_not: string | null }[] }[] }[]
+}
+type Movel = { dia: string; person: number; line: number; nela: number[] }
+
+/** Who a leader may move. The first day comes last, as in dupla(): on it the work may have begun. */
+function moveis(seu: DoLider, q: Quadro, fora: ReadonlySet<number>): Movel[] {
+  const nela = new Map(q.lines.map((l) => [l.id, l.activities.map((a) => a.id)]))
+  return [...seu.days.slice(1), ...seu.days.slice(0, 1)].flatMap(({ day, activities }) => activities.flatMap((a) => a.people)
+    .filter((p) => p.why_not === null && !fora.has(p.person))
+    .map(({ person, line }) => ({ dia: day, person, line, nela: nela.get(line) ?? [] })))
+}
+
+/** A move a leader may make: of somebody in their activities, to another of them. */
+export function alguemDoLider(seu: DoLider, q: Quadro, fora: ReadonlySet<number>): { kind: 'move'; person: number; line: number; to: { kind: 'same_hours'; activity: number } } | null {
+  for (const { person, line, nela } of moveis(seu, q, fora)) {
+    const para = seu.activities.find((a) => !nela.includes(a.id))
+    if (para !== undefined) return { kind: 'move', person, line, to: { kind: 'same_hours', activity: para.id } }
+  }
+  return null
+}
+
+/** Two people of their activities who may change places: on the same day, at the same hours, in different activities. */
+export function parDoLider(seu: DoLider, q: Quadro, fora: ReadonlySet<number>): { kind: 'swap'; person: number; line: number; other: number; other_line: number } | null {
+  const horas = new Map(q.lines.map((l) => [l.id, `${l.from} ${l.to}`]))
+  const todos = moveis(seu, q, fora)
+  for (const [i, um] of todos.entries()) {
+    const outro = todos.slice(i + 1).find((o) => o.dia === um.dia && o.person !== um.person && horas.get(o.line) === horas.get(um.line) && !o.nela.some((a) => um.nela.includes(a)))
+    if (outro !== undefined) return { kind: 'swap', person: um.person, line: um.line, other: outro.person, other_line: outro.line }
+  }
+  return null
+}
+
 /** Somebody with something to do on two days, and the two lines. */
 export function emDoisDias(q: Quadro): { pessoa: number; linhas: [number, number] } | null {
   for (const { id } of q.people) {

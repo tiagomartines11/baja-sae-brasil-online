@@ -219,7 +219,7 @@ and this, about what `popular` does not do on staging:
 - Quem teve a foto retirada pelo RH leu o motivo e conseguiu mandar outra
 - Duas fichas só viraram uma depois de a pessoa abrir o link mandado à ficha antiga
 - Cada e-mail que o RH corrigiu tem autor e motivo, e um aviso só para o endereço antigo
-- As 59 sobre a seleção e a alocação, a que o modo "popular" não chega
+- As 67 sobre a seleção e a alocação, a que o modo "popular" não chega
 ```
 
 With 20 robots there are three more, about two people with the same CPF. **If a rule about the photo, the
@@ -305,8 +305,8 @@ change something in the meantime: the robots would report it as a mistake.
 **What HR must have loaded before,** for the newest event with a sign-up form:
 
 - the texts of the e-mails `resultado_selecionado`, `resultado_publicado`,
-  `inclusao`, `email_corrigido` and `alocacao`, the last one with `{mensagem}` on a
-  line of its own;
+  `inclusao`, `email_corrigido`, `mudancas_alocacao` and `alocacao`, the last one
+  with `{mensagem}` on a line of its own;
 - in the part of the event that people come to, something to do of the kind
   `confirmacao`.
 
@@ -325,6 +325,11 @@ What else to know:
   give. Like the other one, it is taken back at the end, and ends by itself after
   12 hours. With it HR can look anybody up by CPF. The robots only type the CPFs
   they invented, and stop if the answer is not a robot.
+- **The real HR gets no e-mail about it.** A robot leads two of the event's activities and
+  moves people, and the system tells HR of that by e-mail. For everybody who has the HR
+  role when the robots begin, this e-mail is turned off, in the robots' event only. It
+  goes away with the event. If somebody gets the role while the robots run, they get the
+  e-mail, and the robots stop: they don't send messages to people. Give no roles meanwhile.
 - One more robot, `robo-904`, plays the caterer. It gets the role "Lista da
   cozinha" (`volunteer_kitchen_reader`) **only on the competition "Teste com
   robôs"**, so it cannot read a number about anybody else's event. This one, too,
