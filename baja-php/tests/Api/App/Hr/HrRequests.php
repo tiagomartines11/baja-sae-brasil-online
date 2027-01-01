@@ -98,6 +98,7 @@ trait HrRequests
             '/round/demand/copy' => ['round' => $round, 'lines' => [1], 'days' => ['2099-03-20']],
             '/round/default-activity' => ['round' => $round, 'day' => '2099-03-20', 'seen' => null, 'activity' => null, 'limit' => null],
             '/round/selection' => "&round=$round",
+            '/round/selection/overview' => "&round=$round",
             '/round/selection/run' => ['round' => $round, 'seen' => null],
             '/round/selection/people' => ['round' => $round, 'selection' => 1, 'filters' => (object) [], 'page' => 1],
             '/round/selection/decide' => ['round' => $round, 'selection' => 1, 'people' => [['id' => 1, 'mark' => 'x']], 'decision' => 'espera', 'reason' => 'Texto'],
@@ -110,6 +111,8 @@ trait HrRequests
             '/round/waitlist/call' => ['round' => $round, 'person' => 1, 'lines' => [1], 'reason' => 'Texto', 'warnings' => null],
             // The allocation (part 5)
             '/round/allocation' => "&round=$round",
+            '/round/allocation/map' => "&round=$round",
+            '/round/person' => "&round=$round&person=1",
             '/round/allocation/person' => "&round=$round&person=1",
             '/round/allocation/who' => ['round' => $round, 'line' => 1],
             '/round/allocation/change' => ['round' => $round, 'change' => ['kind' => 'place', 'person' => 1, 'to' => ['kind' => 'line', 'line' => 1]], 'rehearsal' => true],

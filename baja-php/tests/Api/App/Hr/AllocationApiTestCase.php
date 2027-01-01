@@ -72,6 +72,32 @@ abstract class AllocationApiTestCase extends HrApiTestCase
         $this->esvaziarFila();
     }
 
+    /**
+     * Many approved people, put straight into the database: through the pages
+     * it would take minutes. They can come on all four days. Calling it again
+     * adds people to those of before.
+     *
+     * @param string $state of their candidacy: "selecionado" has a place, and "inscrito" waits for the selection
+     * @return int[] their candidacies
+     */
+    protected function crowd(int $how_many, string $state = 'selecionado'): array
+    {
+        $now = self::ABERTA;
+        $rank = $this->rank('assessor');
+        $first = 1 + (int) $this->banco->valor("SELECT COUNT(*) FROM pessoa_email WHERE email LIKE 'multidao%'");
+        return $this->banco->transacao(fn(): array => array_map(function (int $i) use ($now, $rank, $state): int {
+            $p = $this->pessoa("Multidao $i");
+            $this->banco->inserir('pessoa_email', ['pessoa_id' => $p, 'email' => "multidao$i@exemplo.invalid", 'principal' => 1, 'criado_em' => $now]);
+            $this->banco->inserir('pessoa_cargo', ['pessoa_id' => $p, 'cargo_id' => $rank, 'inicio' => '2099-01-01', 'motivo' => 'Teste', 'criado_em' => $now]);
+            $this->banco->inserir('pessoa_formacao', ['pessoa_id' => $p, 'nivel' => 'graduacao', 'ano_conclusao' => 2090, 'concluida' => 1]);
+            $this->banco->inserir('voluntario_cadastro', ['pessoa_id' => $p, 'programa_id' => self::PROGRAM, 'estado' => 'aprovado', 'origem' => 'pessoa', 'enviado_em' => $now, 'criado_em' => $now]);
+            $signup = $this->banco->inserir('voluntario_inscricao', ['campanha_id' => $this->campanha, 'pessoa_id' => $p, 'estado' => 'enviada', 'origem' => 'pessoa', 'enviada_em' => $now, 'criado_em' => $now]);
+            $c = $this->banco->inserir('voluntario_candidatura', ['inscricao_id' => $signup, 'rodada_id' => $this->rodada, 'estado' => $state, 'criado_em' => $now]);
+            $this->banco->inserir('voluntario_disponibilidade', ['candidatura_id' => $c, 'inicio' => self::WED . ' 00:00:00', 'fim' => '2099-03-22 00:00:00']);
+            return $c;
+        }, range($first, $first + $how_many - 1)));
+    }
+
     protected function activity(string $code): int
     {
         return (int) $this->banco->valor('SELECT a.atividade_id FROM voluntario_atividade a JOIN atividade_catalogo c USING (atividade_catalogo_id) WHERE a.rodada_id = ? AND c.codigo = ?', [$this->rodada, $code]);

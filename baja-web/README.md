@@ -281,7 +281,8 @@ volunteer: the server says which cards and which fields somebody has.
 To try them, `stack.sh volunteers` fills the test stack with made-up people. They
 are listed in `baja-infra/tests/app-stack/seed-volunteers.php`: log in as
 `vol-novo-computador`, password `123456`. `stack.sh emails` sends at once the e-mails that
-wait in the queue and shows them, with their links.
+wait in the queue and shows them, with their links. To see the allocation with 300 people:
+`stack.sh crowd`.
 
 ## HR's pages about the volunteers
 
@@ -296,7 +297,10 @@ wait in the queue and shows them, with their links.
 | `/gestao/voluntarios/selecao?prog=BAJA&rodada=…` | the selection of a round: each step in order, where it stands, and what is missing |
 | `…/selecao/ajustes`, `…/pedidos`, `…/regras` | its steps: hours and limits; the people head judges asked for; the rules, with the draft and the version that applies |
 | `…/selecao/demanda`, `…/lideres` | how many people each day and for what, written line by line; who leads each activity |
-| `…/selecao/alocacao`, `…/alocacao/pessoas` | once the result is out: who works where on each day, by place and by person; changing it, and including somebody who never signed up |
+| `…/selecao/alocacao` | "Mapa": the whole event at once, activities by days, and where people are missing. A cell opens who is there and who could go |
+| `…/alocacao/dia?…&dia=2027-03-20` | "Dia": one day, each place with its people. Touch somebody and then a place to move them. During the event the step "Alocação" opens here, on today. On a phone its top is short (`isShort`), so that the first places are on the first screen |
+| `…/alocacao/pessoas` | "Pessoas": a row for each person and a column for each day; who is free, who works outside what they asked for; including somebody who never signed up |
+| `…/selecao/panorama` | "Seleção": the last run of the selection in numbers, to read. Deciding stays in `…/selecao/resultado` |
 | `…/alocacao/avisos`, `…/preencher`, `…/grupos` | telling people, and their answers; filling several places at once; the WhatsApp group and the "recado" of each activity |
 | `…/alocacao/presenca` | who came, day by day: which activities nobody checked yet, who did not come, and marking any of them |
 | `…/selecao/alocacao/papeis`, `…/alocacao/historico` | who gets into the judge area because of where they work, and who no longer needs to; after the event, what each person did goes into their history |
@@ -307,6 +311,14 @@ wait in the queue and shows them, with their links.
   have only its permission, often on one event, and none of HR's. So it asks the server
   which lists the person may read, and has no `?prog=`. A suggested name is shown
   as a question, never as done.
+- **Mapa, Dia and Pessoas are one answer of the server** (`WithMap.svelte`), drawn in
+  three ways. What they say is decided in `map.ts`. Before the result is published they
+  show what the selection proposes, and nobody can be moved.
+- **Touching a name opens the person's card** (`PersonSummary.svelte`) over any of these
+  pages. On "Dia", for who may move people, it picks the person up, and "Ver resumo" is
+  beside it.
+- **An area has the same colour on every page**, by its order in the event (`--area-1` to
+  `--area-8` in `base.css`), and its name is always beside the colour.
 - `ManagedPage.svelte` is the frame of each: it finds out which programs the
   person manages, and links the pages to each other. `WithEvent.svelte` adds the
   choice of an event. Buttons they may not use are not shown; the API refuses anyway.

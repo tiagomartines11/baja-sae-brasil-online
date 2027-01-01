@@ -5,6 +5,9 @@
 
 	SAE's staff only read (BAJAAPP-155). The first line tells them so, and the
 	pages where everything is a change are not offered.
+
+	On a phone a page may ask for a short top: then the way to the others is not
+	drawn here. The page gets it, and puts it in the menu of WithRound.svelte.
 -->
 <script lang="ts">
 	import { site } from '#site';
@@ -16,12 +19,14 @@
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { MANAGE_VOLUNTEERS_PATH } from '#lib/site/navigation.ts';
+	import { phone } from './phone.ts';
 	import { API, type ManagedProgram } from './words.ts';
 
 	let {
 		title,
 		needsRegistrations = false,
 		isToPrepare = false,
+		isShort = false,
 		children
 	}: {
 		title: string;
@@ -29,7 +34,10 @@
 		needsRegistrations?: boolean;
 		/** Who only reads has nothing here: the server refuses it too. */
 		isToPrepare?: boolean;
-		children: Snippet<[ManagedProgram]>;
+		/** On a phone, the page itself draws the way to the others. */
+		isShort?: boolean;
+		/** The second is that way, or nothing when it is already above the page. */
+		children: Snippet<[ManagedProgram, Snippet | undefined]>;
 	} = $props();
 
 	const SECTIONS = [
@@ -58,20 +66,26 @@
 			{@const program = asked === null ? programs[0] : programs.find(({ id }) => id === asked)}
 			{#if program !== undefined}
 				{#if !program.may_prepare}<p class="reading">Você está só consultando</p>{/if}
-				<nav aria-label="Gestão de voluntários">
-					{#each SECTIONS.filter((one) => (hasRegistrations(program) || !one.ofRegistrations) && (program.may_prepare || !one.isToPrepare)) as section (section.path)}
-						<a href="{section.path}?prog={program.id}" aria-current={isHere(section.path) ? 'page' : undefined}>{section.name}</a>
-					{/each}
-				</nav>
 			{/if}
-			{#if programs.length > 1}
-				<label class="programs">
-					<span>Programa</span>
-					<select class="input" value={program?.id} onchange={(event) => goto(`${SECTIONS.find(({ path: section }) => isHere(section))?.path ?? MANAGE_VOLUNTEERS_PATH}?prog=${event.currentTarget.value}`)}>
-						{#each programs as { id, name } (id)}<option value={id}>{name}</option>{/each}
-					</select>
-				</label>
-			{/if}
+			{#snippet others()}
+				{#if program !== undefined}
+					<nav aria-label="Gestão de voluntários">
+						{#each SECTIONS.filter((one) => (hasRegistrations(program) || !one.ofRegistrations) && (program.may_prepare || !one.isToPrepare)) as section (section.path)}
+							<a href="{section.path}?prog={program.id}" aria-current={isHere(section.path) ? 'page' : undefined}>{section.name}</a>
+						{/each}
+					</nav>
+				{/if}
+				{#if programs.length > 1}
+					<label class="programs">
+						<span>Programa</span>
+						<select class="input" value={program?.id} onchange={(event) => goto(`${SECTIONS.find(({ path: section }) => isHere(section))?.path ?? MANAGE_VOLUNTEERS_PATH}?prog=${event.currentTarget.value}`)}>
+							{#each programs as { id, name } (id)}<option value={id}>{name}</option>{/each}
+						</select>
+					</label>
+				{/if}
+			{/snippet}
+			{@const isInPage = isShort && phone.current && program !== undefined}
+			{#if !isInPage}{@render others()}{/if}
 			{#if program === undefined}
 				<Notice kind="warn" title="Você não tem acesso a esta página">Se deveria ter, fale com quem administra os papéis.</Notice>
 			{:else if needsRegistrations && !hasRegistrations(program)}
@@ -79,13 +93,13 @@
 			{:else if isToPrepare && !program.may_prepare}
 				<Notice kind="info" title="Esta página não faz parte da consulta">Ela é de quem prepara os eventos e a seleção.</Notice>
 			{:else}
-				{#key program.id}{@render page_(program)}{/key}
+				{#key program.id}{@render page_(program, isInPage ? others : undefined)}{/key}
 			{/if}
 		{/snippet}
 	</LoadedPage>
 </div>
 
-{#snippet page_(program: ManagedProgram)}{@render children(program)}{/snippet}
+{#snippet page_(program: ManagedProgram, others: Snippet | undefined)}{@render children(program, others)}{/snippet}
 
 <style>
 	.page {

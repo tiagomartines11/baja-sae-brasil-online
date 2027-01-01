@@ -45,6 +45,7 @@ final class Endpoints
             ...Hr\SelectionEndpoints::all(),
             ...Hr\PublicationEndpoints::all(),
             ...Hr\WaitlistEndpoints::all(),
+            ...Hr\MapEndpoints::all(),
             ...Hr\AllocationEndpoints::all(),
             ...Hr\AllocationMessageEndpoints::all(),
             ...Hr\InclusionEndpoints::all(),

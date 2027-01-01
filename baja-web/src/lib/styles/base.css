@@ -94,6 +94,36 @@
 	--podium-bronze: #a85a1a;
 }
 
+/* One colour for each area of an event (Projeto, Segurança, Enduro), by its
+   order: see areasOf() in screens/gestao/voluntarios/map.ts. They are far apart
+   also for who does not tell red from green, each from the ones beside it. On
+   light some are too faint to be read as text, so the name of the area is
+   always written beside its colour, in the colour of text. The ninth area and
+   those after it have none of their own. These too belong in the design system. */
+:root,
+[data-theme='dark'] {
+	--area-0: #8291a8;
+	--area-1: #338ced;
+	--area-2: #e76624;
+	--area-3: #00a888;
+	--area-4: #d28e05;
+	--area-5: #e24d8b;
+	--area-6: #0aac23;
+	--area-7: #9887ef;
+	--area-8: #eb6263;
+}
+[data-theme='light'] {
+	--area-0: #586880;
+	--area-1: #257de0;
+	--area-2: #f47230;
+	--area-3: #00b894;
+	--area-4: #f2a600;
+	--area-5: #ee7fac;
+	--area-6: #008a17;
+	--area-7: #6a4ce2;
+	--area-8: #ec4647;
+}
+
 *,
 *::before,
 *::after {

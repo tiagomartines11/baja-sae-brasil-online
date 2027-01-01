@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
-import { type Page, type TestInfo } from '@playwright/test';
+import { type Locator, type Page, type TestInfo } from '@playwright/test';
 import { expect, expectLoggedInAs, fillLogin } from './fixtures';
 
 export const EVENT = 'teste-aberto';
@@ -65,6 +65,35 @@ export async function openStep(page: Page, who: string, info: TestInfo, round: s
 	if (step === undefined) return;
 	await page.getByRole('listitem').getByRole('link', { name: step, exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: step })).toBeVisible();
+}
+
+/** Opens "Dia" of an event the way HR does: the tab, the round, the step, the link. During the event the step is on "Dia" already. */
+export async function openDay(page: Page, who: string, info: TestInfo, event: string) {
+	await openAs(page, accountOf(who, info), STEPS);
+	await roundPicker(page).selectOption({ label: `${event} de ${info.project.name}: Etapa presencial` });
+	await page.getByRole('listitem').getByRole('link', { name: 'Alocação', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Alocação' })).toBeVisible();
+	await allocationLink(page, 'Dia').click();
+	await expect(allocationLink(page, 'Dia')).toHaveAttribute('aria-current', 'page');
+	await expect(placeOn(page, 'Projeto')).toBeVisible();
+}
+/** One of the links between the pages of the allocation. */
+export const allocationLink = (page: Page, name: string): Locator => page.getByRole('navigation', { name: 'Alocação' }).getByRole('link', { name, exact: true });
+/**
+ * On a phone "Dia" begins with the day, and the way to most other pages is in two
+ * menus: "Rodada e menu" and "Mais". Opens them. Where there is none, all the links
+ * are on the page already.
+ */
+export async function openMenus(page: Page) {
+	await expect(allocationLink(page, 'Mapa')).toBeVisible();
+	for (const menu of [page.getByText('Rodada e menu'), page.getByRole('button', { name: 'Mais', exact: true })]) if (await menu.isVisible()) await menu.click();
+}
+/** One activity of the day on the screen, with its people. */
+export const placeOn = (page: Page, name: string): Locator => page.getByRole('main').locator('section').filter({ has: page.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) }) });
+/** Everything HR can do with somebody on "Dia": touch the name, and "Mais opções" at the bottom of the page. */
+export async function openOptions(page: Page, name: RegExp) {
+	await page.getByRole('button', { name }).click();
+	await page.getByRole('button', { name: /^Mais opções/ }).click();
 }
 
 /** What every sign-up needs: a part, one afternoon, the commitment. */

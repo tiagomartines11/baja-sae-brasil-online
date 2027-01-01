@@ -4063,6 +4063,7 @@
     <column name="faixa" phpName="Faixa" type="SMALLINT" description="which priority, 1 being the first. Empty: none"/>
     <column name="reservado" phpName="Reservado" type="BOOLEAN" required="true" defaultValue="false" description="took one of the places kept for newcomers"/>
     <column name="motivo" phpName="Motivo" type="VARCHAR" size="1000" required="true" description="in Portuguese, for HR"/>
+    <column name="motivo_codigo" phpName="MotivoCodigo" type="VARCHAR" size="20" description="why they got no place, to count people by it: Motor::PORQUES. Empty: selected, or a run from before this column"/>
     <column name="explicacao" phpName="Explicacao" type="VARCHAR" size="500" description="what the person may read when a published rule keeps them out"/>
     <column name="lugares" phpName="Lugares" type="LONGVARCHAR" sqlType="TEXT" description="JSON: the lines they are counted on"/>
     <foreign-key foreignTable="voluntario_selecao" name="voluntario_selecao_candidato_selecao_id" phpName="SelecaoIdRef" refPhpName="VoluntarioSelecaoCandidatoSelecaoId" onDelete="RESTRICT">

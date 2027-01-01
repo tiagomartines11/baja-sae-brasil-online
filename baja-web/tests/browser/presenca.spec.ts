@@ -13,7 +13,7 @@
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, expectLoggedInAs, fillLogin, test } from './fixtures';
-import { accountOf, openAs, roundPicker, slowAnswers, STEPS } from './volunteers';
+import { accountOf, openAs, openMenus, roundPicker, slowAnswers, STEPS } from './volunteers';
 
 const LEADING = '/voluntarios/lideranca';
 const MARK = '**/attendance/mark';
@@ -30,6 +30,7 @@ async function openAsHr(page: Page, info: TestInfo, event: string, link: string)
 	await roundPicker(page).selectOption({ label: `${event} de ${info.project.name}: Etapa presencial` });
 	await expect(page).toHaveURL(/rodada=\d+/);
 	await page.getByRole('listitem').getByRole('link', { name: 'Alocação', exact: true }).click();
+	await openMenus(page); // During the event the step opens on "Dia".
 	await page.getByRole('navigation', { name: 'Alocação' }).getByRole('link', { name: link }).click();
 }
 
