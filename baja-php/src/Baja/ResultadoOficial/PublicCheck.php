@@ -59,27 +59,35 @@ final class PublicCheck extends EventWork
                 continue;
             }
             try {
-                $isSame = $this->isTheSame($item);
+                $difference = $this->differenceIn($item);
             } catch (Throwable $error) {
                 throw new RuntimeException($key . ': ' . $error->getMessage(), 0, $error);
             }
-            if ($isSame) {
+            if ($difference === null) {
                 continue;
             }
             $found = isset($now->items[$key]) ? Comparison::of([$key => $item], [$key => $now->items[$key]]) : [];
-            $found = $found ?: [new Difference(DifferenceKind::Text, $key, 'the text of an answer differs')];
+            $found = $found ?: [new Difference(DifferenceKind::Text, $key, $difference)];
             $new = $known->newInStored($found);
             array_push($this->differences, ...$new);
             array_push($this->known, ...array_values(array_filter($found, static fn(Difference $difference): bool => !in_array($difference, $new, true))));
         }
     }
 
-    /** All the answers made from this item. */
-    private function isTheSame(Item $item): bool
+    /** Compares all the answers made from this item. @return ?string where the first one differs; null when none does */
+    private function differenceIn(Item $item): ?string
     {
         $saved = $this->answersOf($item, true);
         $this->answers += count($saved);
-        return $saved === $this->answersOf($item, false);
+        foreach ($this->answersOf($item, false) as $name => $calculated) {
+            if ($saved[$name] !== $calculated) {
+                // The bytes before the first one that is not the same.
+                $at = max(0, strspn($saved[$name] ^ $calculated, "\0") - 40);
+                return 'the text of an answer differs (' . $name . '): '
+                    . mb_strcut($saved[$name], $at, 90, 'UTF-8') . ' -> ' . mb_strcut($calculated, $at, 90, 'UTF-8');
+            }
+        }
+        return null;
     }
 
     /** @return array<string, string> */

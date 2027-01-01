@@ -320,9 +320,9 @@ final class AgainstSeedTest extends TestCase
         $this->assertNotEmpty($seeds($during));
         $this->assertSame([null], array_values(array_unique($seeds($during), SORT_REGULAR)), 'During spoilers: every seed null.');
 
-        // Only the seeds differ.
+        // Only the seeds differ. ($during is the calculation itself, without the field "official".)
         $withoutSeeds = function (array $json): array {
-            unset($json['spoilers_active']);
+            unset($json['spoilers_active'], $json['official']);
             array_walk_recursive($json, function (&$value, $key) {
                 if ($key === 'seed') {
                     $value = null;
@@ -346,7 +346,7 @@ final class AgainstSeedTest extends TestCase
         $json = self::client(CorridaEndpoint::handle(['evt' => '26BR', 'p' => 'END'])->body);
 
         $this->assertSame(
-            ['event_id', 'prova_id', 'name', 'simulation', 'calculated_at_ms', 'clock', 'pace', 'cars', 'best_lap', 'best_lap_history', 'recent_stops'],
+            ['event_id', 'prova_id', 'name', 'simulation', 'calculated_at_ms', 'clock', 'pace', 'cars', 'best_lap', 'best_lap_history', 'recent_stops', 'official'],
             array_keys($json)
         );
         $this->assertSame(

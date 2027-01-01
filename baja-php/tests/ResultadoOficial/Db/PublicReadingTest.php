@@ -294,7 +294,9 @@ final class PublicReadingTest extends TestCase
         // Not in any list of differences, and still another text.
         $this->sql("UPDATE equipe SET equipe = 'EQUIPE TESTE 2' WHERE evento_id = ? AND equipe_id = 2");
         $this->sql('UPDATE prova SET modificado = "2027-01-09 10:00:00" WHERE evento_id = ?');
-        $this->assertStringContainsString('tabela/97AR_REL  the text of an answer differs', $this->compare()['output']);
+        $output = $this->compare()['output'];
+        $this->assertStringContainsString('tabela/97AR_REL  the text of an answer differs (table): ', $output);
+        $this->assertMatchesRegularExpression('/"updated_at_ms":(null|\d+).* -> .*"updated_at_ms":1799499600000/', $output, 'and says where');
     }
 
     public function testADifferenceThatWasKnownWhenItWasLoadedIsMarked(): void
