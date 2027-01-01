@@ -1012,6 +1012,27 @@ The board (`quadro`) goes on showing what is not right about each person, also
 when it became so later. `sugerir` proposes people for the empty places, only
 who fits with nothing to confirm. It moves nobody.
 
+### How many people are there
+
+Every page that says how many people an activity has reads it from
+`Alocacao\Contagem`, so that HR and who leads the activity read the same:
+
+| It reads | When |
+|---|---|
+| "4 de 5" | 5 were asked for, and 4 are there |
+| "4 de 4" | 4 were asked for, 3 are there, and one more on [an extra place](#an-extra-place). An extra person fills an empty place |
+| "5 de 4" | everybody the demand asked for, and one more |
+| "4 de 4, falta 1 juiz" | enough people, and nobody there has the rank that was asked for. The same for Comitê and for a credential |
+| "4 de 4, falta 1 das 13:00 às 18:00" | enough people, but too many of them in the morning. Only where not all have the same hours |
+| "1 pessoa, nenhuma pedida" | the demand asked for nobody there |
+
+It goes by who is there, not by the line each one is on: a judge on a place that
+did not ask for one is still the judge. Who is on
+[the default activity](#the-default-activity-of-a-day) is another number
+(`no_padrao`), because nobody asked for a number of them. `Contagem::de()` takes
+a `Retrato` and answers for each activity and day, with the numbers and the
+sentence (`texto`).
+
 ### The changes HR can make
 
 | | |
