@@ -211,7 +211,7 @@ final class ActivitiesTest extends AllocationApiTestCase
 
         [$day] = $this->page('Ana')['days'];
         $this->assertSame(['12:00', '18:00', ['Final']], [$day['from'], $day['to'], $day['activities']]);
-        $this->assertSame([['from' => '08:00', 'to' => '12:00', 'activities' => ['Projeto']]], $day['done']);
+        $this->assertSame([['from' => '08:00', 'to' => '12:00', 'activities' => ['Projeto'], 'tops' => [null]]], $day['done']);
     }
 
     /**
