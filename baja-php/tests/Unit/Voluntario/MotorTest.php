@@ -474,6 +474,46 @@ final class MotorTest extends TestCase
         }
     }
 
+    /**
+     * THE SAME REASONS AS CODES, for the page "Seleção", which counts how many
+     * people each one left out (BAJAAPP-176). One case for each code. The last
+     * check is the important one: a code that no case here gives is one that
+     * nobody tried.
+     *
+     * Whoever gets in has no code. Whoever does not always has one.
+     */
+    public function testEveryReasonHasACode(): void
+    {
+        $juiz = ['cargo' => ['codigo' => 'juiz', 'nome' => 'Juiz', 'ordem' => 3, 'exato' => true]];
+        $local = ['credencial' => ['codigo' => 'local', 'nome' => 'Equipe local']];
+        $nove = ['elegibilidade' => [['tipo' => 'formado_ha', 'anos' => 20, 'texto_publico' => 'Um texto.']]];
+        $um = [self::linha(1, '18', 1, self::PROJETO)];
+        // Ana is person 7. Bia, person 8, goes first when she is there, because HR gave her a place.
+        $porque = static fn(array $mundo, array $ana, ?array $decisao = null, bool $comBia = false) => Motor::decidir(
+            $mundo, [7 => $ana] + ($comBia ? [8 => self::pessoa('bia')] : []), 'x', array_filter([7 => $decisao, 8 => $comBia ? self::decisao('selecionar') : null])
+        )[7]['motivo_codigo'];
+        $ana = self::pessoa('ana');
+        $lidos = [
+            'vinculo' => $porque(self::mundo(), self::pessoa('ana', mais: self::relacao('nao_elegivel'))),
+            'regra' => $porque(self::mundo($nove), $ana),
+            'falta_decidir' => $porque(self::mundo(), self::pessoa('ana', mais: ['cadastro' => 'em_analise'])),
+            'decisao_rh' => $porque(self::mundo(), $ana, self::decisao('espera')),
+            'sem_dias' => $porque(self::mundo(), self::pessoa('ana', dias: null)),
+            'cargo' => $porque(self::mundo(demanda: [self::linha(1, '18', 1, self::PROJETO, $juiz)]), $ana),
+            'credencial' => $porque(self::mundo(demanda: [self::linha(1, '18', 1, self::PROJETO, $local)]), $ana),
+            'equipe' => $porque(self::mundo(demanda: $um), self::pessoa('ana', mais: self::relacao('restrito', [self::PROJETO]))),
+            'dias' => $porque(self::mundo(demanda: $um), self::pessoa('ana', dias: ['19'])),
+            'ocupados' => $porque(self::mundo(demanda: $um), $ana, comBia: true),
+            'limite' => $porque(self::mundo(limite: 1), $ana, comBia: true),
+            'minimo' => $porque(self::mundo(['ajustes' => ['dias_minimos' => 2]], demanda: $um), $ana),
+        ];
+        $this->assertSame(array_combine(Motor::PORQUES, Motor::PORQUES), $lidos);
+
+        $this->assertNull($porque(self::mundo(), $ana), 'she got in');
+        $this->assertSame('decisao_rh', $porque(self::mundo($nove), $ana, self::decisao('nao_elegivel', 1)), 'out by a rule, but a person said so');
+        $this->assertSame('falta_decidir', $porque(self::mundo(['prioridades' => [['nome' => 'Relatórios em dia', 'formula' => '$relatorios_em_dia']]]), self::pessoa('ana', ['relatorios_em_dia' => null])), 'a fact is missing');
+    }
+
     // ---- the default activity of a day ----
 
     private const ENDURO = 103;
@@ -867,6 +907,7 @@ final class MotorTest extends TestCase
         $ocupadas = array_fill_keys(array_keys($linhas), 0);
         foreach ($r as $id => $p) {
             $this->assertNotSame('', $p['motivo']);
+            $this->assertSame($p['resultado'] === 'selecionado', $p['motivo_codigo'] === null);
             $dias = array_map(static fn(int $l) => $linhas[$l]['dia'], $p['lugares']);
             $this->assertSame(array_unique($dias), $dias);
             foreach ($p['lugares'] as $l) {

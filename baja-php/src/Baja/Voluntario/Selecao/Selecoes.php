@@ -467,13 +467,13 @@ final class Selecoes
             $valores = [];
             foreach ($parte as $id => $p) {
                 array_push(
-                    $valores, (int) $s['selecao_id'], $id, json_encode($pessoas[$id], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $p['resultado'], $p['ordem'], $p['faixa'], (int) $p['reservado'], $p['motivo'], $p['explicacao'],
+                    $valores, (int) $s['selecao_id'], $id, json_encode($pessoas[$id], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $p['resultado'], $p['ordem'], $p['faixa'], (int) $p['reservado'], $p['motivo'], $p['motivo_codigo'], $p['explicacao'],
                     $p['lugares'] === [] ? null : json_encode($p['lugares'], JSON_THROW_ON_ERROR)
                 );
             }
             $this->banco->executar(
-                'INSERT INTO voluntario_selecao_candidato (selecao_id, candidatura_id, dados, resultado, ordem, faixa, reservado, motivo, explicacao, lugares) VALUES ' . implode(', ', array_fill(0, count($parte), '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'))
-                . ' ON DUPLICATE KEY UPDATE resultado = VALUES(resultado), ordem = VALUES(ordem), faixa = VALUES(faixa), reservado = VALUES(reservado), motivo = VALUES(motivo), explicacao = VALUES(explicacao), lugares = VALUES(lugares)',
+                'INSERT INTO voluntario_selecao_candidato (selecao_id, candidatura_id, dados, resultado, ordem, faixa, reservado, motivo, motivo_codigo, explicacao, lugares) VALUES ' . implode(', ', array_fill(0, count($parte), '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'))
+                . ' ON DUPLICATE KEY UPDATE resultado = VALUES(resultado), ordem = VALUES(ordem), faixa = VALUES(faixa), reservado = VALUES(reservado), motivo = VALUES(motivo), motivo_codigo = VALUES(motivo_codigo), explicacao = VALUES(explicacao), lugares = VALUES(lugares)',
                 $valores
             );
         }

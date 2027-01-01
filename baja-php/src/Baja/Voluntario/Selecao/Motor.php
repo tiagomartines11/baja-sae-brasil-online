@@ -47,6 +47,25 @@ final class Motor
     /** Change it when the same input may give another result: old runs then say that they cannot be done again. */
     public const VERSAO = 1;
 
+    /**
+     * Why somebody got no place, as a code, so that a page can count them
+     * (BAJAAPP-176). "motivo" says the same in words, with the details.
+     *
+     *     vinculo         HR evaluated a relation with a team: not eligible
+     *     regra           does not meet a published rule
+     *     falta_decidir   somebody of HR still has to decide about them
+     *     decisao_rh      HR put them on the waitlist, or out by a rule
+     *     sem_dias        said no day on which they can work
+     *     cargo           every place asks for another rank, or for Comitê
+     *     credencial      the places for their rank ask for a credential they do not have
+     *     equipe          the only places they fit are ones HR keeps them away from, because of a team
+     *     dias            the places they could do are on days or hours they cannot
+     *     ocupados        the places they fit went to people before them
+     *     limite          the round reached its limit of people before them
+     *     minimo          they could work on fewer days than the rules ask for
+     */
+    public const PORQUES = ['vinculo', 'regra', 'falta_decidir', 'decisao_rh', 'sem_dias', 'cargo', 'credencial', 'equipe', 'dias', 'ocupados', 'limite', 'minimo'];
+
     private const CPF_EM_CONFLITO = 'O CPF que a pessoa informou já foi conferido com outra.';
 
     private Condicoes $condicoes;
@@ -90,8 +109,8 @@ final class Motor
     }
 
     /**
-     * @return array<int, array{resultado: string, ordem: ?int, faixa: ?int, reservado: bool, motivo: string, explicacao: ?string, lugares: int[]}> by candidatura_id.
-     *         faixa: 1 is the first priority, null: none of them. lugares: demanda_id, by day
+     * @return array<int, array{resultado: string, ordem: ?int, faixa: ?int, reservado: bool, motivo: string, motivo_codigo: ?string, explicacao: ?string, lugares: int[]}> by candidatura_id.
+     *         faixa: 1 is the first priority, null: none of them. motivo_codigo: one of PORQUES, null for who was selected. lugares: demanda_id, by day
      */
     public static function decidir(array $configuracao, array $pessoas, string $semente, array $alteracoes = []): array
     {
@@ -116,14 +135,14 @@ final class Motor
         $disputam = $forcados = $espera = [];
         foreach ($this->pessoas as $id => $p) {
             $decisao = $this->alteracoes[$id]['decisao'] ?? null;
-            $this->resultado[$id] = ['resultado' => '', 'ordem' => null, 'faixa' => null, 'reservado' => false, 'motivo' => '', 'explicacao' => null, 'lugares' => []];
+            $this->resultado[$id] = ['resultado' => '', 'ordem' => null, 'faixa' => null, 'reservado' => false, 'motivo' => '', 'motivo_codigo' => null, 'explicacao' => null, 'lugares' => []];
             $fora = $this->fora($id, $p, $decisao);
             $faltas = $this->preparar($id, $p);
             if ($fora === null && $faltas !== [] && $decisao === null) {
-                $fora = ['decidir', implode(' ', array_keys($faltas)), null];
+                $fora = ['decidir', implode(' ', array_keys($faltas)), null, 'falta_decidir'];
             }
             if ($fora !== null) {
-                $this->resultado[$id] = ['resultado' => $fora[0], 'motivo' => self::cortar($fora[1]), 'explicacao' => $fora[2]] + $this->resultado[$id];
+                $this->resultado[$id] = ['resultado' => $fora[0], 'motivo' => self::cortar($fora[1]), 'explicacao' => $fora[2], 'motivo_codigo' => $fora[3]] + $this->resultado[$id];
                 continue;
             }
             $this->resultado[$id]['faixa'] = $this->chave[$id]['faixa'];
@@ -151,7 +170,9 @@ final class Motor
         }
         $lugar = 0;
         foreach ([...$this->ordenar(array_filter($disputam, fn(int $id) => $this->resultado[$id]['resultado'] === '')), ...$this->ordenar($espera)] as $id) {
-            $this->resultado[$id] = ['resultado' => 'lista_de_espera', 'ordem' => ++$lugar, 'motivo' => self::cortar($this->porqueEspera($id, $lugar, $ordem >= $limite))] + $this->resultado[$id];
+            [$codigo, $porque] = $this->porqueEspera($id, $ordem >= $limite);
+            $lugar++;
+            $this->resultado[$id] = ['resultado' => 'lista_de_espera', 'ordem' => $lugar, 'motivo' => self::cortar("$porque Lugar $lugar na lista de espera. " . $this->criterios($id)), 'motivo_codigo' => $codigo] + $this->resultado[$id];
         }
         // Only now, because later people may have moved earlier ones to another activity.
         foreach ($this->lugar as $id => $dias) {
@@ -163,39 +184,39 @@ final class Motor
     }
 
     /**
-     * Step 1. @return array{0: string, 1: string, 2: ?string}|null the result, why, and what the person may read; null: takes part
+     * Step 1. @return array{0: string, 1: string, 2: ?string, 3: string}|null the result, why, what the person may read, and why as one of PORQUES; null: takes part
      */
     private function fora(int $id, array $p, ?string $decisao): ?array
     {
         // Decisions come along from one run to the next, so one made before HR read the answer must not beat it.
         if (self::vinculoExclui($p)) {
-            return ['nao_elegivel', (string) self::impede($p), RelacoesEquipe::TEXTO_PUBLICO];
+            return ['nao_elegivel', (string) self::impede($p), RelacoesEquipe::TEXTO_PUBLICO, 'vinculo'];
         }
         if ($decisao === 'espera') {
             return null;
         }
         if ($p['cadastro'] !== EstadoCadastro::APROVADO->value) {
-            return ['decidir', (string) self::impede($p), null];
+            return ['decidir', (string) self::impede($p), null, 'falta_decidir'];
         }
         $regras = $this->configuracao['regras']['elegibilidade'];
         if ($decisao === 'nao_elegivel') {
             $regra = $regras[$this->alteracoes[$id]['regra'] - 1];
-            return ['nao_elegivel', 'Decisão de uma pessoa do RH, pela regra "' . DefinicaoRegras::nome($regra) . '": ' . $this->alteracoes[$id]['motivo'], $regra['texto_publico']];
+            return ['nao_elegivel', 'Decisão de uma pessoa do RH, pela regra "' . DefinicaoRegras::nome($regra) . '": ' . $this->alteracoes[$id]['motivo'], $regra['texto_publico'], 'decisao_rh'];
         }
         $duvidas = array_values(array_filter([self::impede($p)])); // By now, only an answer about teams that nobody evaluated.
         if ($decisao !== null) {
-            return $duvidas === [] ? null : ['decidir', $duvidas[0], null]; // Somebody of HR said that they take part.
+            return $duvidas === [] ? null : ['decidir', $duvidas[0], null, 'falta_decidir']; // Somebody of HR said that they take part.
         }
         if ($p['cpf_em_conflito']) {
             $duvidas[] = self::CPF_EM_CONFLITO;
         }
         foreach ($this->naoAtendidas($p['fatos']) as [$regra, $duvida]) { // A new kind of doubt here also needs a code in bloqueios().
             if ($duvida === null && $regra['texto_publico'] !== null) {
-                return ['nao_elegivel', 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '".', $regra['texto_publico']];
+                return ['nao_elegivel', 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '".', $regra['texto_publico'], 'regra'];
             }
             $duvidas[] = $duvida ?? 'Não atende à regra "' . DefinicaoRegras::nome($regra) . '", que não tem texto público: ela não exclui ninguém sozinha.';
         }
-        return $duvidas === [] ? null : ['decidir', implode(' ', $duvidas), null];
+        return $duvidas === [] ? null : ['decidir', implode(' ', $duvidas), null, 'falta_decidir'];
     }
 
     /**
@@ -610,46 +631,54 @@ final class Motor
             . ($lugares === [] ? ' Sem lugar na demanda ainda.' : ' Lugares: ' . implode('; ', $lugares) . '.');
     }
 
-    private function porqueEspera(int $id, int $lugar, bool $lotada): string
+    /** @return array{0: string, 1: string} one of PORQUES, and the same in words */
+    private function porqueEspera(int $id, bool $lotada): array
     {
         $a = $this->alteracoes[$id] ?? null;
-        $porque = match (true) {
-            ($a['decisao'] ?? null) === 'espera' => self::decisao($a),
-            $this->cabe[$id] === [] && $this->encaixe($id)[0] === 0 => $this->semLinha($id) . $this->semPadrao($id),
-            $this->encaixe($id)[0] === 0 => $this->ocupados($id) . $this->semPadrao($id),
-            $lotada => "O limite de {$this->configuracao['rodada']['limite']} pessoas foi atingido antes.",
-            default => "Só daria para ocupar {$this->encaixe($id)[0]} dia(s), e o mínimo é {$this->configuracao['regras']['ajustes']['dias_minimos']}.",
-        };
-        return "$porque Lugar $lugar na lista de espera. " . $this->criterios($id);
+        if (($a['decisao'] ?? null) === 'espera') {
+            return ['decisao_rh', self::decisao($a)];
+        }
+        $dias = $this->encaixe($id)[0];
+        if ($dias === 0) {
+            [$codigo, $porque] = $this->cabe[$id] === [] ? $this->semLinha($id) : ['ocupados', $this->ocupados($id)];
+            return [$codigo, $porque . $this->semPadrao($id)];
+        }
+        return $lotada
+            ? ['limite', "O limite de {$this->configuracao['rodada']['limite']} pessoas foi atingido antes."]
+            : ['minimo', "Só daria para ocupar $dias dia(s), e o mínimo é {$this->configuracao['regras']['ajustes']['dias_minimos']}."];
     }
 
-    /** Why no place of the demand fits, and WHAT does not: what the lines ask for, a credential, a team, or the days. */
-    private function semLinha(int $id): string
+    /**
+     * Why no place of the demand fits, and WHAT does not: what the lines ask for, a credential, a team, or the days.
+     *
+     * @return array{0: string, 1: string} one of PORQUES, and the same in words
+     */
+    private function semLinha(int $id): array
     {
         $p = $this->pessoas[$id];
         $pedidas = array_filter($this->linhas, static fn(array $l) => !self::padrao($l));
         if ($p['periodos'] === [] && $this->configuracao['rodada']['conclusao'] === 'presenca') {
-            return 'A pessoa não informou nenhum dia em que pode trabalhar.';
+            return ['sem_dias', 'A pessoa não informou nenhum dia em que pode trabalhar.'];
         }
         $doCargo = array_filter($pedidas, static fn(array $l) => self::aceita(['credencial' => null] + $l, $p));
         if ($doCargo === []) {
             $cargo = $p['fatos']['cargo'];
-            return 'As linhas da demanda pedem só ' . self::ou(array_map(self::pede(...), $pedidas)) . ', e a pessoa ' . match (true) {
+            return ['cargo', 'As linhas da demanda pedem só ' . self::ou(array_map(self::pede(...), $pedidas)) . ', e a pessoa ' . match (true) {
                 $p['comite'] ?? false => 'é Comitê neste evento, o que conta à parte do cargo.',
                 $cargo === null => 'ainda não tem cargo.',
                 default => 'é ' . ($this->configuracao['cargos'][$cargo] ?? $cargo) . '.',
-            };
+            }];
         }
         $servem = array_filter($doCargo, static fn(array $l) => self::aceita($l, $p));
         if ($servem === []) {
-            return 'As linhas que servem para o cargo da pessoa pedem a credencial ' . self::ou(array_map(static fn(array $l) => $l['credencial']['nome'], $doCargo)) . ', que ela não tem.';
+            return ['credencial', 'As linhas que servem para o cargo da pessoa pedem a credencial ' . self::ou(array_map(static fn(array $l) => $l['credencial']['nome'], $doCargo)) . ', que ela não tem.'];
         }
         $semEquipes = array_filter($servem, static fn(array $l) => self::podeFazer($l, ['relacao' => null] + $p));
         if ($semEquipes !== []) {
-            return 'A pessoa só caberia em ' . self::ou(array_map($this->nome(...), array_keys($semEquipes))) . ', de que o RH a deixou fora pelo vínculo com uma equipe.';
+            return ['equipe', 'A pessoa só caberia em ' . self::ou(array_map($this->nome(...), array_keys($semEquipes))) . ', de que o RH a deixou fora pelo vínculo com uma equipe.'];
         }
-        return 'As linhas que servem para a pessoa são em ' . self::lista(array_map(static fn(array $l) => self::periodo($l['inicio'], $l['fim']), $servem))
-            . ', e ela pode em ' . self::lista(array_map(static fn(array $q) => self::periodo($q[0], $q[1]), $p['periodos'])) . '.';
+        return ['dias', 'As linhas que servem para a pessoa são em ' . self::lista(array_map(static fn(array $l) => self::periodo($l['inicio'], $l['fim']), $servem))
+            . ', e ela pode em ' . self::lista(array_map(static fn(array $q) => self::periodo($q[0], $q[1]), $p['periodos'])) . '.'];
     }
 
     /** All the places they fit in went to people before them. */
