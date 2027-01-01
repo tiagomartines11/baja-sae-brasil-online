@@ -1,6 +1,6 @@
 <!-- One day of "Minhas atividades": the hours, and what they do. -->
 <script lang="ts">
-	import { hoursOf, namesOf, titleOf, type WorkDay } from '../activities.ts';
+	import { hoursOf, namesOf, titleOf, withTops, type WorkDay } from '../activities.ts';
 
 	let { day }: { day: WorkDay } = $props();
 </script>
@@ -8,12 +8,12 @@
 <section class="day">
 	<h3>{titleOf(day.day)}</h3>
 	<!-- HR moved them in the middle of the day: what they already did comes first. -->
-	{#each day.done as done (done.from)}<p class="done">{hoursOf(done)}: {namesOf(done.activities)} (já feito)</p>{/each}
+	{#each day.done as done (done.from)}<p class="done">{hoursOf(done)}: {namesOf(withTops(done))} (já feito)</p>{/each}
 	{#if day.activities.length === 0}
 		<p>Nada mais neste dia.</p>
 	{:else}
 		{#if hoursOf(day) !== null}<p class="hours">{hoursOf(day)}</p>{/if}
-		<ul>{#each day.activities as activity (activity)}<li>{activity}</li>{/each}</ul>
+		<ul>{#each day.activities as activity, i (i)}<li>{#if day.tops[i] !== null}<small>{day.tops[i]}</small>{/if}{activity}</li>{/each}</ul>
 	{/if}
 </section>
 
@@ -40,5 +40,11 @@
 		padding: 0;
 		list-style: none;
 		font: 600 18px/26px var(--font-data);
+	}
+	/* The activity at the top, above the one they do. */
+	small {
+		display: block;
+		color: var(--ink-muted);
+		font: 400 15px/20px var(--font-data);
 	}
 </style>

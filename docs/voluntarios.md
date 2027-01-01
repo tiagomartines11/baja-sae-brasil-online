@@ -1235,8 +1235,17 @@ exactly as they read it.
 - They may change their mind. The last answer counts, and all are kept.
 - When somebody answers by telephone, HR writes down what they said and to whom.
   The person's page shows the answer, and not that note.
+- **Whatever somebody is allocated to, they read,** by its own name, with the
+  activity at the top above it when that is another one: "Tenda 1" and, smaller,
+  "Segurança". "Aparece na inscrição" (`mostrar_ao_voluntario`) only decides what
+  the sign-up form offers.
 - **What counts as a change is what they read.** Moving somebody from "Tenda 1" to
-  "Tenda 2", which volunteers read as "Segurança", changes nothing for them.
+  "Tenda 2" is one: they get a new version and the e-mail. The day, the hours and
+  the activity at the top (Segurança) are the same, so **what they had answered
+  stays**, and they do not confirm again. If one of the three is different, they do.
+- The page shows what was last sent, and not the plan of now. Versions from before
+  v7 may say "Segurança" for Tenda 1, or "Atividade a combinar com o RH". They go
+  on reading so, and those people are in `mudou` until HR sends again.
 - Somebody who loses their place and gets one again starts afresh: the old
   versions stay on record and no longer count.
 

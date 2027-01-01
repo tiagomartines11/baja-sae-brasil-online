@@ -78,6 +78,7 @@ export const REGRAS = {
   atividades_certas: 'Cada pessoa leu na própria página os dias, as horas e as atividades que o RH mandou',
   pagina_velha: 'Quem estava com a página antiga aberta não confirmou o que não tinha lido',
   nada_a_ler: 'Quem não tem vaga, ou ainda não foi avisado, só leu que ainda não há atividades',
+  nome_certo: 'Cada pessoa leu cada atividade pelo nome dela, também a que não aparece na inscrição',
   grupo_certo: 'Cada pessoa leu o link do grupo das atividades dela, e de nenhuma outra',
   inclusao_com_papel: 'Quem é do RH, e não tem o papel de incluir, não conseguiu nem procurar',
   inclusao_recusada: 'O RH não conseguiu incluir quem já está no evento, quem espera, nem quem foi recusado',

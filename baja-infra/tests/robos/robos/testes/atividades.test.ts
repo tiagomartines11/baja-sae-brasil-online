@@ -13,7 +13,7 @@ import { Diario, type Regra } from '../diario.ts'
 import type { Pessoa } from '../pessoas.ts'
 import type { Sessao } from '../sessao.ts'
 
-const dia = (day: string, ...activities: string[]): Dia => ({ day, from: '08:00', to: '18:00', activities, done: [] })
+const dia = (day: string, ...activities: string[]): Dia => ({ day, from: '08:00', to: '18:00', activities, tops: activities.map(() => null), done: [] })
 const pagina: Pagina = { number: 1, sent_at: '2027-01-02T10:00:00', message: null, part: { state: 'selecionado' }, days: [{ ...dia('2027-01-02', 'Projeto'), guidance: [] }], changes: [], answer: null, may_answer: true }
 
 /** @param errado what this site does differently from a good one, after an answer */
@@ -63,11 +63,22 @@ test('complains when somebody confirms what an old page said', async () => {
   assert.equal(queixas('pagina_velha'), 1)
 })
 
+test('after a move that keeps the answer, the old page is refused and the answer is still there', async () => {
+  const { atividades, queixas } = site({ changes: [{ day: '2027-01-02' }] })
+  await atividades.responder('confirm')
+  const velha = (await atividades.ler())!
+  await atividades.responderComPaginaVelha({ ...velha, number: 0 })
+  assert.equal(queixas('pagina_velha'), 0)
+  await atividades.responderComPaginaVelha({ ...velha, number: 0, answer: null })
+  assert.equal(queixas('pagina_velha'), 1, 'an answer that was not there')
+})
+
 test('the same days are the same, and any difference is seen: the activity, the hour, and what was already done', () => {
   const um = [dia('2027-01-02', 'Projeto'), dia('2027-01-03', 'Final')]
   assert.ok(mesmosDias(um, structuredClone(um)))
   assert.ok(!mesmosDias(um, um.slice(0, 1)), 'a day is missing')
   assert.ok(!mesmosDias(um, [dia('2027-01-02', 'Final'), um[1]!]))
   assert.ok(!mesmosDias(um, [{ ...um[0]!, from: '09:00' }, um[1]!]))
+  assert.ok(!mesmosDias(um, [{ ...um[0]!, tops: ['Segurança'] }, um[1]!]), 'the name of the one at the top')
   assert.ok(!mesmosDias(um, [{ ...um[0]!, done: [{ from: '08:00', to: '09:00', activities: ['Final'] }] }, um[1]!]))
 })

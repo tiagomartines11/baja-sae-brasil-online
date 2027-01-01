@@ -75,6 +75,15 @@ final class RegrasDaAlocacao
             'SELECT v.robo FROM avisos v JOIN avisos antes ON antes.candidatura_id = v.candidatura_id AND antes.numero = v.numero - 1 AND antes.encerrado_em IS NULL AND antes.impressao = v.impressao',
             'recebeu duas vezes o mesmo aviso',
         ],
+        // "Aparece na inscrição" is only about the sign-up form: here it changes nothing.
+        'Cada pessoa lê as atividades em que o RH a pôs, pelo nome de cada uma, e nunca “a combinar com o RH”' => [
+            'SELECT COUNT(*) FROM avisos',
+            "SELECT v.robo FROM avisos v JOIN JSON_TABLE(CAST(v.conteudo AS JSON), '$[*]' COLUMNS (dia DATE PATH '$.dia', NESTED PATH '$.atividades[*]' COLUMNS (nome VARCHAR(255) PATH '$.nome'))) lida
+             WHERE lida.nome IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) JOIN voluntario_demanda_atividade USING (demanda_id) JOIN voluntario_atividade t USING (atividade_id) JOIN atividade_catalogo k ON k.atividade_catalogo_id = t.atividade_catalogo_id
+                WHERE a.candidatura_id = v.candidatura_id AND d.dia <=> lida.dia AND COALESCE(t.nome, k.nome) COLLATE utf8mb4_bin = lida.nome)",
+            'lê um nome que não é o de um lugar em que o RH a pôs',
+        ],
         'O motivo que o RH escreveu para si não está em nenhum aviso' => [
             'SELECT COUNT(*) FROM avisos',
             "SELECT robo FROM avisos WHERE CONCAT(conteudo, COALESCE(mensagem, '')) LIKE '%NOTA-INTERNA-DO-RH%'",

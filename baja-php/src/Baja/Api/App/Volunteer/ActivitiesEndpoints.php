@@ -130,8 +130,8 @@ final class ActivitiesEndpoints
     private static function day(array $d): array
     {
         return [
-            'day' => $d['dia'], 'from' => self::hour($d['inicio']), 'to' => self::hour($d['fim']), 'activities' => $d['atividades'],
-            'done' => array_map(static fn(array $f): array => ['from' => self::hour($f['inicio']), 'to' => self::hour($f['fim']), 'activities' => $f['atividades']], $d['feito']),
+            'day' => $d['dia'], 'from' => self::hour($d['inicio']), 'to' => self::hour($d['fim']), 'activities' => $d['atividades'], 'tops' => $d['topos'],
+            'done' => array_map(static fn(array $f): array => ['from' => self::hour($f['inicio']), 'to' => self::hour($f['fim']), 'activities' => $f['atividades'], 'tops' => $f['topos']], $d['feito']),
         ];
     }
 

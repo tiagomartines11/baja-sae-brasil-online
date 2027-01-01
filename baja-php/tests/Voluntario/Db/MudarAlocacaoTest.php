@@ -247,14 +247,14 @@ final class MudarAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame(1, $this->quantas('voluntario_email', "chave LIKE 'alocacao:%' AND estado = 'pendente' AND candidatura_id = $ana AND chave = (SELECT CONCAT('alocacao:', MAX(envio_id)) FROM voluntario_alocacao_envio)"));
     }
 
-    /** From Segurança to Tenda 1, which she reads as "Segurança" too: there is nothing to tell her. */
+    /** To another place in the same activity, at the same hours: there is nothing to tell her. */
     public function testNothingToTell(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
         $this->por($ana, $linha = $this->linha('seguranca', self::QUA));
         $this->mandar($ana);
         $this->confirmar($ana);
-        [$p] = $this->s->alocacoes->mover($ana, $linha, $this->aqui('seguranca-1'), new Mudanca($this->rh, 'Teste', avisar: true))['pessoas'];
+        [$p] = $this->s->alocacoes->mover($ana, $linha, Lugar::linha($this->linha('seguranca', self::QUA)), new Mudanca($this->rh, avisar: true))['pessoas'];
         $this->assertSame([[], false, null, 'confirmada'], [$p['mudancas'], $p['avisada'], $p['nao_avisa'], $this->situacao($ana)]);
     }
 

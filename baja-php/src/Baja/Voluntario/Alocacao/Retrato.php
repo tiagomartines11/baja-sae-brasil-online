@@ -55,7 +55,7 @@ final class Retrato
      * @param array<int, int[]> $lugares candidatura_id => the lines they are on
      * @param array<int, list<array{demanda_id: int, inicio: string, fim: string}>> $feitas candidatura_id => the lines they left after working there, and from when until when
      * @param array<int, array{atividade_id: int, atividade_catalogo_id: int, codigo: string, nome: string}> $atividades of the round
-     * @param array<int, array{id: int, nome: string}> $mostradas see Conteudo::mostradas()
+     * @param array<int, array{id: int, nome: string, topo_id: int, topo: ?string}> $nomes see Conteudo::nomes()
      * @param Closure(): array<int, array<string, mixed>> $lerPessoas see Entrada::pessoas(). Only called when something asks about a person
      * @param Closure(): array<int, string[]> $lerNaoPodem the days each person said they cannot, by candidatura_id
      */
@@ -65,7 +65,7 @@ final class Retrato
         private array $lugares,
         private array $feitas,
         private readonly array $atividades,
-        private readonly array $mostradas,
+        private readonly array $nomes,
         private readonly Closure $lerPessoas,
         private readonly Closure $lerNaoPodem,
     ) {
@@ -172,7 +172,13 @@ final class Retrato
     /** What they would read, if it were sent now. */
     public function conteudo(int $candidaturaId): array
     {
-        return Conteudo::de(array_map(fn(int $id) => ['inicio' => $this->inicio($candidaturaId, $id)] + $this->linhas[$id], $this->lugares[$candidaturaId] ?? []), $this->mostradas, $this->feitas($candidaturaId));
+        return Conteudo::de(array_map(fn(int $id) => ['inicio' => $this->inicio($candidaturaId, $id)] + $this->linhas[$id], $this->lugares[$candidaturaId] ?? []), $this->nomes, $this->feitas($candidaturaId));
+    }
+
+    /** Would what they answered to this content still be true of what they would read now? See Conteudo::compromisso(). */
+    public function mesmoCompromisso(int $candidaturaId, array $conteudo): bool
+    {
+        return Conteudo::compromisso($conteudo, $this->nomes) === Conteudo::compromisso($this->conteudo($candidaturaId), $this->nomes);
     }
 
     /** Why nobody may put this person on this line; null: somebody may. */

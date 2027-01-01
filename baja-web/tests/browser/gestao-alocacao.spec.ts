@@ -87,13 +87,20 @@ test('two people swap places and are told, and later one is moved without being 
 	await dialog.getByRole('combobox', { name: 'Atividade' }).selectOption({ label: 'Tenda 1' });
 	await button(dialog, 'Escolher esta atividade').click();
 	const secret = dialog.getByRole('group', { name: 'Só o RH lê' });
+	// The sign-up form does not offer Tenda 1. She reads its name all the same, with the activity it is part of.
+	await expect(reads(dialog, 'O que Alda vai ler')).toContainText('Tenda 1 (Segurança), das');
 	await expect(secret).toContainText('Você não precisa dizer.');
 	await expect(secret.getByRole('radio', { name: 'Sem motivo' })).toBeChecked();
 	await secret.getByRole('radio', { name: 'Outro' }).check();
 	await secret.getByLabel(/^Qual\?/).fill('Segredo do RH');
 	await button(dialog, 'Salvar sem avisar').click();
 	await expect(dialog.getByRole('listitem').filter({ hasText: 'Alda' })).toContainText('Ainda sem aviso');
-	await button(dialog, 'Pronto').click();
+	// The window says how many people still do not know, and leads to where HR tells them.
+	await expect(dialog.getByText(/ainda não (foi avisada|foram avisadas)\./)).toBeVisible();
+	await dialog.getByRole('link', { name: 'Ver quem' }).click();
+	await expect(page).toHaveURL(/\/alocacao\/avisos\?/);
+	await expect(page.getByRole('main')).toContainText('Alda Alocada');
+	await page.goBack();
 	await expect(place(page, 'Tenda 1')).toContainText('Alda Alocada');
 	await expect(place(page, 'Final')).toContainText('0 de 1');
 

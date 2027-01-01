@@ -3,11 +3,11 @@
  * A wrong word here sends a person to the wrong place, or on the wrong day.
  */
 import { describe, expect, it } from 'vitest';
-import { activitiesPath, answerText, changeText, daysToAnswer, guidanceOf, hoursOf, inShortText, isWaitingForThem, namesOf, titleOf, type Activities, type InShort, type PlainDay } from './activities';
+import { activitiesPath, answerText, changeText, daysToAnswer, guidanceOf, hoursOf, inShortText, isWaitingForThem, namesOf, titleOf, withTops, type Activities, type InShort, type PlainDay } from './activities';
 
 const WED = '2099-03-18';
 const THU = '2099-03-19';
-const day = (change: Partial<PlainDay> = {}): PlainDay => ({ day: WED, from: '08:00', to: '18:00', activities: ['Projeto'], done: [], ...change });
+const day = (change: Partial<PlainDay> = {}): PlainDay => ({ day: WED, from: '08:00', to: '18:00', activities: ['Projeto'], tops: (change.activities ?? ['Projeto']).map(() => null), done: [], ...change });
 const page = (change: Partial<Activities> = {}): Activities => ({
 	event: { code: 'nacional', name: 'Nacional' }, part: { code: 'presencial', name: 'Competição', state: 'confirmado' },
 	number: 1, sent_at: '2099-01-10T10:00:00-03:00', message: null, earlier_messages: [], days: [{ ...day(), guidance: [] }], changes: [],
@@ -24,6 +24,7 @@ describe('a day in words', () => {
 	it('joins names and hours the way people say them', () => {
 		expect(namesOf(['Projeto'])).toBe('Projeto');
 		expect(namesOf(['Projeto', 'Final', 'Segurança'])).toBe('Projeto, Final e Segurança');
+		expect(withTops({ activities: ['Tenda 1', 'Final'], tops: ['Segurança', null] })).toEqual(['Tenda 1 (Segurança)', 'Final']);
 		expect(hoursOf(day())).toBe('Das 08:00 às 18:00');
 		expect(hoursOf({ from: null, to: null })).toBeNull();
 	});
@@ -31,8 +32,13 @@ describe('a day in words', () => {
 
 describe('groups and notes', () => {
 	const group = { activity: 'Projeto', whatsapp: 'https://chat.whatsapp.com/Um', note: null };
+	const { activity: _, ...link } = group;
 	it('the same on two days is there once, with both days', () => {
-		expect(guidanceOf([{ ...day(), guidance: [group] }, { ...day({ day: THU }), guidance: [group] }])).toEqual([{ ...group, days: [WED, THU] }]);
+		expect(guidanceOf([{ ...day(), guidance: [group] }, { ...day({ day: THU }), guidance: [group] }])).toEqual([{ ...link, activities: ['Projeto'], days: [WED, THU] }]);
+	});
+	it('two activities with the same group are one line: nobody has to wonder whether it is another group', () => {
+		const tents = ['Tenda 1', 'Tenda 2'].map((activity) => ({ ...group, activity }));
+		expect(guidanceOf([{ ...day(), guidance: tents }, { ...day({ day: THU }), guidance: [tents[1]] }])).toEqual([{ ...link, activities: ['Tenda 1', 'Tenda 2'], days: [WED, THU] }]);
 	});
 	it('another group under the same name stays apart: they need the right one on each day', () => {
 		const other = { ...group, whatsapp: 'https://chat.whatsapp.com/Dois' };
@@ -42,6 +48,7 @@ describe('groups and notes', () => {
 
 describe('what changed', () => {
 	it('says how it was and how it is', () => {
+		expect(changeText({ day: WED, before: day({ activities: ['Tenda 1'], tops: ['Segurança'] }), now: day({ activities: ['Tenda 2'], tops: ['Segurança'] }) })).toEqual({ before: 'Tenda 1 (Segurança), das 08:00 às 18:00', now: 'Tenda 2 (Segurança), das 08:00 às 18:00' });
 		expect(changeText({ day: WED, before: day(), now: day({ activities: ['Final'], from: '13:00' }) })).toEqual({ before: 'Projeto, das 08:00 às 18:00', now: 'Final, das 13:00 às 18:00' });
 	});
 	it('a new day has no "before", and a day that is gone says so', () => {
@@ -49,7 +56,7 @@ describe('what changed', () => {
 		expect(changeText({ day: WED, before: day(), now: null }).now).toBe('Você não tem mais atividade.');
 	});
 	it('in the middle of a day, says first what was already done', () => {
-		const done = [{ from: '08:00', to: '12:00', activities: ['Projeto'] }];
+		const done = [{ from: '08:00', to: '12:00', activities: ['Projeto'], tops: [null] }];
 		expect(changeText({ day: WED, before: day(), now: day({ done, from: '12:00', activities: ['Final'] }) }).now).toBe('Projeto, das 08:00 às 12:00; Final, das 12:00 às 18:00');
 		expect(changeText({ day: WED, before: day(), now: day({ done, from: null, to: null, activities: [] }) }).now).toBe('Projeto, das 08:00 às 12:00. Depois disso, nada mais.');
 	});

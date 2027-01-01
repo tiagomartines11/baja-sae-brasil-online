@@ -29,8 +29,10 @@ final class InscricoesTest extends InscricaoDbTestCase
 
     /**
      * What the page gets to show, before anybody answers: the open rounds as
-     * options, and the round's activities by their full names. "Tenda 1" is
-     * hidden from volunteers in the example, so it is not there.
+     * options, and the round's activities by their full names. "Tenda 1"
+     * and "Transmissão ao vivo" have "Aparece na inscrição" off in the
+     * example, so nobody can choose them. Somebody may still be allocated
+     * there, and then reads that name: see EnviosAlocacaoTest.
      */
     public function testTheFormAsShown(): void
     {
@@ -41,6 +43,27 @@ final class InscricoesTest extends InscricaoDbTestCase
         $this->assertSame(['seguranca' => 'Segurança', 'projeto' => 'Projeto', 'projeto-suspensao' => 'Projeto › Suspensão', 'final' => 'Final'], array_column($porCodigo['preferencia']['opcoes'], 'rotulo', 'codigo'));
         $this->assertSame(['2099-03-18', '2099-03-21'], [$porCodigo['quando']['primeiro_dia'], $porCodigo['quando']['ultimo_dia']]);
         $this->assertSame('https://exemplo.invalid/privacidade', $tela['privacidade']['endereco']);
+    }
+
+    /**
+     * "APARECE NA INSCRIÇÃO" DECIDES WHAT THE FORM OFFERS, and nothing else
+     * does. HR turns it on for "Transmissão ao vivo", and it is there. HR
+     * turns it off for Final, and Final is gone. Nobody may choose what the
+     * form does not offer, also by writing it by hand.
+     */
+    public function testTheFormOffersOnlyWhatAppearsAtSignUp(): void
+    {
+        $ana = $this->novata('Ana Teste');
+        $oferece = function () use ($ana): array {
+            $secoes = $this->s->inscricoes->formulario($this->campanha, $ana)['formulario']['secoes'];
+            return array_column(array_column(array_merge(...array_column($secoes, 'perguntas')), null, 'codigo')['preferencia']['opcoes'], 'codigo');
+        };
+        $this->assertSame(['seguranca', 'projeto', 'projeto-suspensao', 'final'], $oferece());
+        $this->assertNotSame([], $this->erros(fn() => $this->inscrever($ana, ['preferencia' => ['transmissao']])));
+        $mostrar = fn(string $codigo, int $sim) => $this->banco->executar('UPDATE voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) SET a.mostrar_ao_voluntario = ? WHERE a.rodada_id = ? AND k.codigo = ?', [$sim, $this->rodada, $codigo]);
+        $mostrar('transmissao', 1);
+        $mostrar('final', 0);
+        $this->assertSame(['seguranca', 'projeto', 'projeto-suspensao', 'transmissao'], $oferece());
     }
 
     /**

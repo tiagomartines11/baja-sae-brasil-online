@@ -7234,12 +7234,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [day, from, to, activities, done, guidance]
+            required: [day, from, to, activities, tops, done, guidance]
             properties:
               day: { type: [string, 'null'], description: 'Null where there are no days: reports' }
               from: { type: [string, 'null'] }
               to: { type: [string, 'null'] }
               activities: { type: array, items: { type: string }, description: 'Empty: only what is in "done", and nothing more on that day' }
+              tops: { type: array, items: { type: [string, 'null'] }, description: 'In the order of activities: the name of the one at the top above each. Null: it is at the top itself' }
               done: { type: array, items: { $ref: '#/components/schemas/VolunteerDoneActivity' }, description: 'Where they already were that day, before HR moved them' }
               guidance:
                 type: array
@@ -7275,14 +7276,15 @@ components:
     VolunteerDay:
       type: object
       additionalProperties: false
-      required: [day, from, to, activities, done]
+      required: [day, from, to, activities, tops, done]
       properties:
         day: { type: [string, 'null'] }
         from: { type: [string, 'null'] }
         to: { type: [string, 'null'] }
         activities: { type: array, items: { type: string } }
+        tops: { type: array, items: { type: [string, 'null'] }, description: 'In the order of activities: the name of the one at the top above each. Null: it is at the top itself' }
         done: { type: array, items: { $ref: '#/components/schemas/VolunteerDoneActivity' } }
-    VolunteerDoneActivity: { type: object, additionalProperties: false, required: [from, to, activities], properties: { from: { type: string }, to: { type: string }, activities: { type: array, items: { type: string } } } }
+    VolunteerDoneActivity: { type: object, additionalProperties: false, required: [from, to, activities, tops], properties: { from: { type: string }, to: { type: string }, activities: { type: array, items: { type: string } }, tops: { type: array, items: { type: [string, 'null'] } } } }
     VolunteerRegistration:
       type: object
       additionalProperties: false
@@ -8645,14 +8647,15 @@ components:
     AllocationDay:
       type: object
       additionalProperties: false
-      required: [day, from, to, activities, done]
+      required: [day, from, to, activities, tops, done]
       description: 'One day, as the volunteer reads it'
       properties:
         day: { type: [string, 'null'] }
         from: { type: [string, 'null'] }
         to: { type: [string, 'null'] }
         activities: { type: array, items: { type: string } }
-        done: { type: array, items: { type: object, additionalProperties: false, required: [from, to, activities], properties: { from: { type: string }, to: { type: string }, activities: { type: array, items: { type: string } } } }, description: 'What they already did that day, before a change' }
+        tops: { type: array, items: { type: [string, 'null'] }, description: 'In the order of activities: the name of the one at the top above each. Null: it is at the top itself' }
+        done: { type: array, items: { type: object, additionalProperties: false, required: [from, to, activities, tops], properties: { from: { type: string }, to: { type: string }, activities: { type: array, items: { type: string } }, tops: { type: array, items: { type: [string, 'null'] } } } }, description: 'What they already did that day, before a change' }
     AllocationDayChange:
       type: object
       additionalProperties: false

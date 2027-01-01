@@ -51,13 +51,15 @@
       ]}
     ]},
     {"codigo": "final", "nome": "Final", "ordem": 4},
+    {"codigo": "transmissao", "nome": "Transmissão ao vivo", "ordem": 5},
     {"codigo": "outra", "nome": "Outra atividade", "pede_qual": true, "ordem": 99}
   ],
   "campanhas": [
     {"codigo": "exemplo-2026", "nome": "Nacional 2026", "rodadas": [
       {"codigo": "relatorio-1", "nome": "Relatórios, 1ª rodada", "conclusao": "entrega", "inicio": "2025-10-01", "fim": "2025-10-31", "ordem": 1, "atividades": ["relatorio"]},
       {"codigo": "presencial", "nome": "Competição", "conclusao": "presenca", "inicio": "2026-03-05", "fim": "2026-03-08", "ordem": 2, "atividades": [
-        "seguranca", {"codigo": "seguranca-1", "mostrar_ao_voluntario": false}, "projeto", "projeto-suspensao", "final"
+        "seguranca", {"codigo": "seguranca-1", "mostrar_ao_voluntario": false}, "projeto", "projeto-suspensao", "final",
+        {"codigo": "transmissao", "mostrar_ao_voluntario": false}
       ]}
     ]},
     {"codigo": "exemplo-2027", "nome": "Nacional 2027", "abre_em": "2027-01-08 09:00:00", "fecha_em": "2027-01-20 23:59:59", "rodadas": [
