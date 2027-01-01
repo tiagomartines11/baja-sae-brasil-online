@@ -615,6 +615,7 @@ foreach (['celular', 'computador'] as $device) {
 
     $waiting('foto', 'Flávia Fotografada');
     $waiting('fotoperfil', 'Fausto Fotografado');
+    $waiting('fototroca', 'Trícia Trocada');
     $waiting('ultimodia', 'Eva Escalada');
     $signUp($s->pessoas->porConta($nextAccount - 1), ['rodadas' => ['presencial'], 'quando' => ['periodos' => [['inicio' => "$lastDay 08:00", 'fim' => "$lastDay 12:00", 'nota' => 'Chego de ônibus']]]]);
     $signUp($known, $eats = ['restricao' => ['valor' => ['vegana'], 'consentimento' => true]]);

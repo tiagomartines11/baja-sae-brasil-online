@@ -37,6 +37,7 @@ trait HrRequests
             '/registration/annul-history' => ['id' => $id, 'fact' => 1, 'reason' => 'x'],
             '/registration/correct-email' => ['id' => $id, 'email' => 'outro@exemplo.invalid', 'reason' => 'Texto'],
             '/registration/remove-photo' => ['id' => $id, 'photo' => str_repeat('a', 32), 'reason' => 'Texto'],
+            '/registration/change-photo' => ['id' => $id, 'photo' => str_repeat('a', 32), 'picture' => base64_encode('Texto'), 'reason' => 'Texto'],
             '/history-options' => '',
             '/events' => '',
             '/event' => "&event=$event",

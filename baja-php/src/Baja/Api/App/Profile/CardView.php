@@ -102,10 +102,14 @@ final class CardView
      */
     public static function photo(array $d): array
     {
-        return [
-            'photo' => $d['codigo'], 'sent_at' => VolunteerArea::moment($d['enviada_em']),
-            'removed' => $d['removida'] === null ? null : ['at' => VolunteerArea::moment($d['removida']['em']), 'reason' => $d['removida']['motivo']],
-        ];
+        $note = static fn(?array $n): ?array => $n === null ? null : ['at' => VolunteerArea::moment($n['em']), 'reason' => $n['motivo']];
+        return ['photo' => $d['codigo'], 'sent_at' => VolunteerArea::moment($d['enviada_em']), 'removed' => $note($d['removida']), 'changed' => $note($d['trocada'])];
+    }
+
+    /** A file from the page, which comes as text (base64) inside the JSON. Null: that is not what it is. */
+    public static function picture(#[\SensitiveParameter] mixed $sent): ?string
+    {
+        return is_string($sent) ? base64_decode($sent, true) ?: null : null;
     }
 
     /** @param list<array<string, mixed>> $levels @return list<array{code: string, label: string}> */

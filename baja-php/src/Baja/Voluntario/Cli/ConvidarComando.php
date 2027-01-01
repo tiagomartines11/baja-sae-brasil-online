@@ -15,7 +15,8 @@ final class ConvidarComando extends Comando
         return <<<'TXT'
             Uso: php scripts/voluntarios-convidar.php --campanha=<código> --autor=<usuário> [--gravar] [--com-formacao-desconhecida]
 
-              Convida quem já foi voluntário do programa para uma campanha aberta.
+              Convida para uma campanha aberta quem já foi voluntário do programa, já se inscreveu antes,
+              ou tem um cadastro de voluntário que não é rascunho nem foi recusado.
               Sem --gravar é uma simulação. Ninguém é convidado duas vezes para a mesma campanha.
 
               Uma campanha pode ser só para quem ainda não é formado, ou só para quem já é. Quem

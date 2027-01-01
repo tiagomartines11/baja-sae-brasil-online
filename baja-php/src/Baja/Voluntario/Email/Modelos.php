@@ -25,7 +25,7 @@ final class Modelos
     public const CONVITE = 'convite';
     public const LINK_CONTA = 'link_conta';
     public const CONTA_LIGADA = 'conta_ligada';
-    /** HR decided, or asked for something, or the person is asked for their CPF again (AvisoCpf). It says only that there is news: the text is on the person's page. */
+    /** HR decided, or asked for something, or changed their photo (AvisoFoto), or the person is asked for their CPF again (AvisoCpf). It says only that there is news: the text is on the person's page. */
     public const CADASTRO = 'cadastro_novidade';
     public const INSCRICAO_RECEBIDA = 'inscricao_recebida';
     public const LEMBRETE = 'lembrete';

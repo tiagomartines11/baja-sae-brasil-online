@@ -1611,6 +1611,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/registration/change-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts another photo in the place of the one there is, if any. Nothing else of the person changes. They get an e-mail that says there is news */
+        post: operations["changePhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/registration/check-identity": {
         parameters: {
             query?: never;
@@ -4230,8 +4247,10 @@ export interface components {
             contact: string | null;
             /** @description Null for a visitor, for an account not connected to a person yet, and for everybody while registration_open is false */
             me: null | {
-                /** @description Why HR removed their photo, until they send another */
+                /** @description Why HR removed their photo, until there is another */
                 photo_removed: string | null;
+                /** @description Why HR chose the photo they have, until they send another */
+                photo_changed: string | null;
                 /** @description They have to write their CPF again, in the profile. Why is not said */
                 cpf_asked_again: boolean;
                 first_name: string;
@@ -4521,6 +4540,12 @@ export interface components {
             sent_at: string | null;
             /** @description HR removed it, and they have not sent another */
             removed: null | {
+                at: string;
+                /** @description The person reads this */
+                reason: string;
+            };
+            /** @description HR chose this photo, and they have not sent another */
+            changed: null | {
                 at: string;
                 /** @description The person reads this */
                 reason: string;
@@ -11472,6 +11497,48 @@ export interface operations {
                     id: number;
                     /** @description The code of the one on the screen. Refused when they sent another meanwhile */
                     photo: string;
+                    /** @description The person reads this */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description As it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        photo: components["schemas"]["Photo"];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    changePhoto: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The registration */
+                    id: number;
+                    /** @description The code of the one on the screen, null for none. Refused (out_of_date) when it is another one by now */
+                    photo: string | null;
+                    /** @description The new one, in base64. The same rules as when the person sends it */
+                    picture: string;
                     /** @description The person reads this */
                     reason: string;
                 };

@@ -34,6 +34,7 @@ final class BodySize
     public const LARGER = [
         // A picture, inside the JSON.
         '/api/app/profile/photo' => self::MOST,
+        self::HR . '/registration/change-photo' => self::MOST,
         // A whole config: up to 300 thousand characters, and each quote takes two.
         '/api/app/config/prova' => self::MOST,
         '/api/app/config/prova/new' => self::MOST,

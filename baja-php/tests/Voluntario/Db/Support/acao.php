@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 // One person of HR who presses a button, seen from the server: a PHP process with a connection of its own (AcoesSimultaneasTest).
 // Arguments: the instant to press it, and the user. The standard input says what: [service, function, arguments]. Among the arguments,
-// "@" is the user, "@mudanca" a change of the allocation made by them, and ["linha" => 12] the place on that line.
+// "@" is the user, "@mudanca" a change of the allocation made by them, ["linha" => 12] the place on that line, and
+// ["base64" => "..."] a file, which JSON cannot carry as it is.
 // Prints "ok", or why it was refused.
 use Baja\Model\UserQuery;
 use Baja\Pessoa\Banco;
@@ -24,6 +25,7 @@ $argumentos = array_map(static fn(mixed $a) => match (true) {
     $a === '@' => $usuario,
     $a === '@mudanca' => new Mudanca($usuario),
     is_array($a) && isset($a['linha']) => Lugar::linha($a['linha']),
+    is_array($a) && isset($a['base64']) => base64_decode($a['base64']),
     default => $a,
 }, $argumentos);
 while (microtime(true) < (float) $argv[1]) {

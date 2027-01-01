@@ -2842,6 +2842,39 @@ paths:
                 properties:
                   photo: { $ref: '#/components/schemas/Photo' }
         default: { $ref: '#/components/responses/Error' }
+  /api/app/manage/volunteers/registration/change-photo:
+    post:
+      summary: 'Puts another photo in the place of the one there is, if any. Nothing else of the person changes. They get an e-mail that says there is news'
+      operationId: changePhoto
+      x-access: permission:voluntario.approve
+      parameters:
+        - $ref: '#/components/parameters/Programa'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, photo, picture, reason]
+              properties:
+                id: { type: integer, description: The registration }
+                photo: { type: [string, 'null'], description: 'The code of the one on the screen, null for none. Refused (out_of_date) when it is another one by now' }
+                picture: { type: string, description: 'The new one, in base64. The same rules as when the person sends it' }
+                reason: { type: string, minLength: 1, maxLength: 500, description: The person reads this }
+      responses:
+        '200':
+          description: 'As it is now'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [photo]
+                properties:
+                  photo: { $ref: '#/components/schemas/Photo' }
+        default: { $ref: '#/components/responses/Error' }
   /api/app/manage/volunteers/registration/check-identity:
     post:
       summary: 'Writes down that a document was compared with the record'
@@ -6859,9 +6892,10 @@ components:
             - { type: 'null' }
             - type: object
               additionalProperties: false
-              required: [first_name, registration, photo_removed, cpf_asked_again, education, signups]
+              required: [first_name, registration, photo_removed, photo_changed, cpf_asked_again, education, signups]
               properties:
-                photo_removed: { type: [string, 'null'], description: 'Why HR removed their photo, until they send another' }
+                photo_removed: { type: [string, 'null'], description: 'Why HR removed their photo, until there is another' }
+                photo_changed: { type: [string, 'null'], description: 'Why HR chose the photo they have, until they send another' }
                 cpf_asked_again: { type: boolean, description: 'They have to write their CPF again, in the profile. Why is not said' }
                 first_name: { type: string }
                 education:
@@ -7176,12 +7210,22 @@ components:
     Photo:
       type: object
       additionalProperties: false
-      required: [photo, sent_at, removed]
+      required: [photo, sent_at, removed, changed]
       properties:
         photo: { type: [string, 'null'], description: 'The code to ask for it with, in /api/app/photo. Null: there is none' }
         sent_at: { type: [string, 'null'] }
         removed:
           description: 'HR removed it, and they have not sent another'
+          oneOf:
+            - { type: 'null' }
+            - type: object
+              additionalProperties: false
+              required: [at, reason]
+              properties:
+                at: { type: string }
+                reason: { type: string, description: The person reads this }
+        changed:
+          description: 'HR chose this photo, and they have not sent another'
           oneOf:
             - { type: 'null' }
             - type: object

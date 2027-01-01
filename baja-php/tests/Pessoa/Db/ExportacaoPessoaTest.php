@@ -80,7 +80,11 @@ final class ExportacaoPessoaTest extends VoluntarioDbTestCase
         // Her photo is inside the page itself, so she can open it anywhere.
         $this->assertSame([300, 300], array_slice(getimagesizefromstring(base64_decode(explode(',', $copia['Foto'][0]['Foto'])[1])), 0, 2));
         $this->assertStringContainsString('<img src="data:image/jpeg;base64,', ExportacaoPessoa::pagina($copia, ''));
-        $this->assertSame('A foto era de um carro', $copia['Fotos que o RH retirou'][0]['Motivo']);
+        // HR took one photo away, and later chose the one she has now. She sent another in the place of the first.
+        $this->assertSame([
+            ['Quando' => '01/02/2099 10:00', 'O quê' => 'Retirou', 'Motivo' => 'A foto era de um carro', 'Substituída por outra em' => '01/03/2099 10:00'],
+            ['Quando' => '01/03/2099 10:00', 'O quê' => 'Trocou por outra', 'Motivo' => 'O rosto estava longe'],
+        ], $copia['Fotos que o RH retirou ou trocou']);
         // The wrong fact and its correction, both: nothing is hidden from her.
         $this->assertSame(['2099', '2098'], array_column($copia['Histórico de atividades'], 'Ano'));
         $this->assertSame(['De' => '10/03/2099 00:00', 'Até' => '11/03/2099 00:00'], array_intersect_key($copia['Disponibilidade'][0], ['De' => 0, 'Até' => 0]));
