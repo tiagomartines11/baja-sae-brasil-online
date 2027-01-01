@@ -7,13 +7,13 @@
 </script>
 
 <ul>
-	{#each guidance as { activity, whatsapp, note, days }, index (index)}
+	{#each guidance as { activities, whatsapp, note, days }, index (index)}
 		<li>
-			<strong>{activity}</strong>
+			<strong>{namesOf(activities)}</strong>
 			{#if days.length > 0}<span class="days">{namesOf(days.map(dayLabel))}</span>{/if}
 			{#if note !== null}<p>Recado: {note}</p>{/if}
 			<!-- noreferrer: WhatsApp does not learn from which page they came. -->
-			{#if whatsapp !== null}<a class="button" href={whatsapp} target="_blank" rel="noopener noreferrer">Entrar no grupo de WhatsApp<span class="visually-hidden">: {activity} (abre em outra aba)</span></a>{/if}
+			{#if whatsapp !== null}<a class="button" href={whatsapp} target="_blank" rel="noopener noreferrer">Entrar no grupo de WhatsApp<span class="visually-hidden">: {namesOf(activities)} (abre em outra aba)</span></a>{/if}
 		</li>
 	{/each}
 </ul>

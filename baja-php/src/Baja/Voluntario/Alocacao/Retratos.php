@@ -33,21 +33,21 @@ final class Retratos
         foreach ($this->banco->linhas('SELECT a.candidatura_id, a.demanda_id, a.trabalhou_de AS inicio, a.trabalhou_ate AS fim FROM voluntario_alocacao a JOIN voluntario_demanda d USING (demanda_id) WHERE d.rodada_id = ? AND a.trabalhou_ate IS NOT NULL ORDER BY a.trabalhou_ate, a.alocacao_id', [$id]) as $f) {
             $feitas[(int) $f['candidatura_id']][] = ['demanda_id' => (int) $f['demanda_id'], 'inicio' => $f['inicio'], 'fim' => $f['fim']];
         }
-        $atividades = $this->banco->linhas('SELECT a.atividade_id, a.atividade_catalogo_id, k.codigo, a.parent_id, a.mostrar_ao_voluntario, COALESCE(a.nome, k.nome) AS nome FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ?', [$id]);
+        $atividades = $this->banco->linhas('SELECT a.atividade_id, a.atividade_catalogo_id, k.codigo, a.parent_id, COALESCE(a.nome, k.nome) AS nome FROM voluntario_atividade a JOIN atividade_catalogo k USING (atividade_catalogo_id) WHERE a.rodada_id = ?', [$id]);
         return new Retrato(
             $rodada,
             (new LinhasDemanda($this->banco))->daRodada($rodada),
             $lugares,
             $feitas,
             array_column(array_map(static fn(array $a) => ['atividade_id' => (int) $a['atividade_id'], 'atividade_catalogo_id' => (int) $a['atividade_catalogo_id'], 'codigo' => $a['codigo'], 'nome' => $a['nome']], $atividades), null, 'atividade_id'),
-            Conteudo::mostradas($atividades),
+            Conteudo::nomes($atividades),
             fn(): array => $this->entrada->pessoas($rodada, $this->entrada->configuracao($rodada, $this->regras->vigente($rodada))),
             fn(): array => array_map(Versoes::diasQueNaoPode(...), $this->versoes->de($this->banco->coluna('SELECT DISTINCT e.candidatura_id FROM voluntario_alocacao_envio e JOIN voluntario_candidatura c USING (candidatura_id) WHERE c.rodada_id = ?', [$id]))),
         );
     }
 
     /**
-     * Whom a change would make confirm again: they were told what is there now, and would be told something else. Whoever was already due another version is not counted.
+     * Whom a change would make confirm again: they were told what is there now, and would be told something else, on another day, at other hours or under another activity at the top. Whoever was already due another version is not counted.
      *
      * @param int[]|null $soEstas candidatura_id
      * @return array{todas: int, confirmadas: int} confirmadas: the ones who had confirmed it
@@ -56,7 +56,7 @@ final class Retratos
     {
         $conta = ['todas' => 0, 'confirmadas' => 0];
         foreach ($this->versoes->de($soEstas ?? array_keys($antes->lugares())) as $id => $versoes) {
-            if ($versoes[0]['impressao'] === Conteudo::impressao($antes->conteudo($id)) && $versoes[0]['impressao'] !== Conteudo::impressao($depois->conteudo($id))) {
+            if ($versoes[0]['impressao'] === Conteudo::impressao($antes->conteudo($id)) && $versoes[0]['impressao'] !== Conteudo::impressao($depois->conteudo($id)) && !$depois->mesmoCompromisso($id, $versoes[0]['conteudo'])) {
                 $conta['todas']++;
                 $conta['confirmadas'] += (int) Versoes::confirmou($versoes[0]);
             }

@@ -87,7 +87,8 @@ describe('a change', () => {
 		expect([needsReason({ is_extra: false, confirm: [] }), needsReason({ is_extra: true, confirm: [] }), needsReason({ is_extra: false, confirm: ['Fora do horário'] })]).toEqual([false, true, true]);
 	});
 	it('writes a day as the person reads it', () => {
-		expect(dayLine({ day: FRI, from: '10:42', to: '12:00', activities: ['Motor'], done: [] })).toBe('Motor, das 10:42 às 12:00');
+		expect(dayLine({ day: FRI, from: '10:42', to: '12:00', activities: ['Motor'], tops: [null], done: [] })).toBe('Motor, das 10:42 às 12:00');
+		expect(dayLine({ day: FRI, from: '10:42', to: '12:00', activities: ['Tenda 1', 'Final'], tops: ['Segurança', null], done: [] })).toBe('Tenda 1 (Segurança) ou Final, das 10:42 às 12:00');
 		expect(dayLine(null)).toBe('Nenhuma atividade');
 	});
 	// The server refuses a message for somebody who is sent nothing, and then nothing is saved.
@@ -127,7 +128,7 @@ describe('"Avisos"', () => {
 describe('what a person will read, when HR changed things before without telling them', () => {
 	const WED = '2099-03-18';
 	const THU = '2099-03-19';
-	const at = (activity: string) => ({ activities: [activity], from: '08:00', to: '18:00', done: [] }) as unknown as AllocationDay;
+	const at = (activity: string) => ({ activities: [activity], tops: [null], from: '08:00', to: '18:00', done: [] }) as unknown as AllocationDay;
 	it('the same day twice: only the end of it, against what they were last told', () => {
 		// She was told Projeto. Yesterday HR moved her to Final and told nobody. Now she goes to Segurança. "Final" would only confuse her.
 		const person = { earlier_changes: [{ day: WED, before: at('Projeto'), now: at('Final') }], changes: [{ day: WED, before: at('Final'), now: at('Segurança') }] };

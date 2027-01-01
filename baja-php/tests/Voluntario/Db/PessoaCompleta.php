@@ -109,7 +109,7 @@ trait PessoaCompleta
         $this->banco->inserir('voluntario_demanda_atividade', ['demanda_id' => $demanda, 'ordem' => 1, 'atividade_id' => $atividade]);
         $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidatura, 'demanda_id' => $demanda, 'origem' => 'rh', 'motivo' => 'Nota da alocação', 'encerrada_em' => '2099-03-01 11:00:00', 'encerrada_motivo' => 'Nota da saída'] + $em);
         $this->banco->inserir('voluntario_presenca', ['candidatura_id' => $candidatura, 'atividade_id' => $atividade, 'dia' => '2099-03-10', 'marca' => 'parte', 'marcado_em' => '2099-03-10 17:00:00']);
-        $dia = ['dia' => '2099-03-10', 'inicio' => '2099-03-10 08:00:00', 'fim' => '2099-03-10 18:00:00', 'atividades' => [['id' => $atividade, 'nome' => 'Projeto'], ['id' => 0, 'nome' => 'Final']]];
+        $dia = ['dia' => '2099-03-10', 'inicio' => '2099-03-10 08:00:00', 'fim' => '2099-03-10 18:00:00', 'atividades' => [['id' => $atividade, 'nome' => 'Projeto'], ['id' => 0, 'nome' => 'Tenda 1', 'topo' => 'Segurança']]];
         $this->banco->inserir('voluntario_inclusao', ['candidatura_id' => $candidatura, 'motivo' => 'Nota da inclusão'] + $em);
         $envio = $this->banco->inserir('voluntario_alocacao_envio', ['candidatura_id' => $candidatura, 'numero' => 1, 'conteudo' => json_encode([$dia]), 'impressao' => $sha] + $em);
         $this->banco->inserir('voluntario_alocacao_resposta', ['envio_id' => $envio, 'resposta' => 'nao_posso', 'dias' => '["2099-03-10"]', 'comentario' => 'Tenho consulta', 'origem' => 'pessoa'] + $em);

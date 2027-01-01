@@ -98,6 +98,21 @@ final class Versoes
     }
 
     /**
+     * What the person answered to one version counts for the next one too: see Conteudo::compromisso(). In one
+     * statement, after the next one is written: an answer that was being given meanwhile is not lost.
+     *
+     * @return bool false: they had not answered
+     */
+    public function manterResposta(int $deEnvioId, int $paraEnvioId): bool
+    {
+        return $this->banco->executar(
+            'INSERT INTO voluntario_alocacao_resposta (envio_id, resposta, dias, comentario, origem, autor_id, criado_em)
+             SELECT ?, resposta, dias, comentario, origem, autor_id, criado_em FROM voluntario_alocacao_resposta WHERE envio_id = ? ORDER BY resposta_id DESC LIMIT 1',
+            [$paraEnvioId, $deEnvioId]
+        ) > 0;
+    }
+
+    /**
      * Writes down an answer to the newest version. Confirming also confirms the place in the round, if it was not. Inside a transaction.
      *
      * @param int|null $numero the version the person had on screen; null: whichever is the newest

@@ -14,10 +14,11 @@ use Baja\Rbac\Scope\ScopeNode;
  * 21 March 2099. Its activities:
  *
  *     Segurança
- *       Tenda 1            (hidden from volunteers)
+ *       Tenda 1            (not offered at sign-up)
  *     Projeto
  *       Suspensão
  *     Final
+ *     Transmissão ao vivo  (not offered at sign-up either)
  *
  * THE USERS
  *

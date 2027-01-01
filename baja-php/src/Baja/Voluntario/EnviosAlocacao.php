@@ -20,10 +20,10 @@ use Baja\Voluntario\Email\Modelos;
  * person gets a new version, kept exactly as they read it. They only ever see
  * the newest one, and answer it.
  *
- * WHAT COUNTS AS A CHANGE is what the person reads: day, hours, activities. An
- * activity with mostrar_ao_voluntario off is shown as the nearest one above it
- * that is on, so moving somebody from "Tenda 1" to "Tenda 2" changes nothing
- * for them, and nobody has to confirm again.
+ * WHAT COUNTS AS A CHANGE is what the person reads: day, hours, activities. So
+ * moving somebody from "Tenda 1" to "Tenda 2" is one, and they are told. With
+ * the same day, hours and activity at the top (Segurança), what they had
+ * answered stays, and they do not confirm again.
  *
  * Seeing needs voluntario.manage. Sending, and writing down an answer that
  * came by telephone, needs voluntario.approve.
@@ -156,9 +156,13 @@ final class EnviosAlocacao
     public function mandar(array $rodada, Retrato $retrato, array $pessoas, array $mensagens, User $autor): void
     {
         $emails = [];
+        $antes = $this->versoes->de(array_keys($pessoas));
         foreach ($pessoas as $id => $pessoaId) {
             $envio = $this->versoes->enviar($id, $retrato->conteudo($id), $mensagens[$id] ?? null, $autor->getUserId(), $this->agora());
-            $this->itens->darPrazo((int) $rodada['rodada_id'], $id, $autor->getUserId(), 'alocacao');
+            $lida = $antes[$id][0] ?? null;
+            if ($lida === null || !$retrato->mesmoCompromisso($id, $lida['conteudo']) || !$this->versoes->manterResposta($lida['envio_id'], $envio)) {
+                $this->itens->darPrazo((int) $rodada['rodada_id'], $id, $autor->getUserId(), 'alocacao');
+            }
             $emails["alocacao:$envio"] = ['pessoa_id' => $pessoaId, 'candidatura_id' => $id];
         }
         $this->fila->colocarVarios(Modelos::ALOCACAO, (string) $rodada['programa_id'], (int) $rodada['campanha_id'], $emails);

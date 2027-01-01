@@ -21,7 +21,7 @@ use PHPUnit\Framework\Attributes\Group;
  * THE ACTIVITIES, and what each test starts with:
  *
  *     Segurança           group "seg"
- *       Tenda 1           group "tenda"     volunteers read "Segurança"
+ *       Tenda 1           group "tenda"     not offered at sign-up
  *     Projeto             group "projeto",  note "Chegue às 7h"
  *       Suspensão         note "Traga trena"
  *     Final               nothing
@@ -52,9 +52,9 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
     }
 
     /**
-     * Ana works on Suspensão, then on the hidden Tenda 1, then on Final. She
+     * Ana works on Suspensão, then on Tenda 1, then on Final. She
      * gets the note of Suspensão with the group of Projeto, which is above it;
-     * the group of the tent, under the name she reads; and nothing for Final.
+     * the group of the tent; and nothing for Final.
      */
     public function testEachPersonReadsWhatIsForThem(): void
     {
@@ -67,12 +67,10 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $this->mandar($ana, $bia);
         $this->assertSame([
             self::QUA => [['Suspensão', self::link('projeto'), 'Traga trena']],
-            self::QUI => [['Segurança', self::link('tenda'), null]],
+            self::QUI => [['Tenda 1', self::link('tenda'), null]],
             self::SEX => [],
         ], $this->le($ana));
         $this->assertSame([self::QUA => [['Projeto', self::link('projeto'), 'Chegue às 7h']]], $this->le($bia), 'not the note of Suspensão, which is below her');
-        $this->assertStringNotContainsString('Tenda', json_encode($this->minha($ana), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        $this->assertArrayNotHasKey('onde', $this->minha($ana)['dias'][0]);
     }
 
     /** Only Suspensão has a group. Bia works on Projeto, above it. She gets nothing, not even word that there is one: that group is not for her. */
@@ -112,18 +110,19 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
     }
 
     /**
-     * Ana goes from Tenda 1 to Segurança itself. She reads "Segurança" before
-     * and after, so there is nothing to send her, and nobody will. But the
-     * group she needs is another one, and she gets it.
+     * HR moves Ana from Tenda 1 to Segurança itself. Until HR sends it, she
+     * reads Tenda 1 and its group, together. Then the new name and the new
+     * group arrive together too: never the name of one with the group of the other.
      */
-    public function testAMoveThatChangesNothingForThemStillChangesTheGroup(): void
+    public function testTheGroupIsTheOneOfWhatTheyRead(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
         $this->escrever();
         $this->por($ana, $tenda = $this->linha('seguranca-1', self::QUI));
         $this->mandar($ana);
         $this->s->alocacoes->mover($ana, $tenda, Lugar::linha($this->linha('seguranca', self::QUI)), new Mudanca($this->rh));
-        $this->assertSame('sem_resposta', $this->situacao($ana), 'not "mudou"');
+        $this->assertSame([self::QUI => [['Tenda 1', self::link('tenda'), null]]], $this->le($ana));
+        $this->mandar($ana);
         $this->assertSame([self::QUI => [['Segurança', self::link('seg'), null]]], $this->le($ana));
     }
 
@@ -140,20 +139,20 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $this->assertSame('confirmada', $this->situacao($ana));
     }
 
-    /** One job may be several activities. Each group comes once, also when two activities use the same one. A version sent before this existed has only the names, and still works. */
+    /** One job may be several activities. Each group comes once, also when two activities use the same one. A version sent before v7 called Tenda 1 "Segurança", and says in "onde" where it really was: its group is still the right one. */
     public function testAJobOfSeveralActivities(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
         $this->escrever();
         $this->por($ana, $this->linha(['seguranca-1', 'seguranca', 'final', 'projeto'], self::QUA));
         $this->mandar($ana);
-        $this->assertSame(['Segurança', 'Final', 'Projeto'], $this->minha($ana)['dias'][0]['atividades']);
-        $esperado = [self::QUA => [['Segurança', self::link('tenda'), null], ['Segurança', self::link('seg'), null], ['Projeto', self::link('projeto'), 'Chegue às 7h']]];
-        $this->assertSame($esperado, $this->le($ana));
+        $this->assertSame(['Tenda 1', 'Segurança', 'Final', 'Projeto'], $this->minha($ana)['dias'][0]['atividades']);
+        $resto = [['Segurança', self::link('seg'), null], ['Projeto', self::link('projeto'), 'Chegue às 7h']];
+        $this->assertSame([self::QUA => [['Tenda 1', self::link('tenda'), null], ...$resto]], $this->le($ana));
 
-        $this->banco->executar("UPDATE voluntario_alocacao_envio SET conteudo = JSON_REMOVE(conteudo, '$[0].atividades[0].onde', '$[0].atividades[1].onde', '$[0].atividades[2].onde')");
-        $this->banco->executar('UPDATE voluntario_alocacao SET encerrada_em = ?', [self::ABERTA]);
-        $this->assertSame([self::QUA => [$esperado[self::QUA][1], $esperado[self::QUA][2]]], $this->le($ana));
+        $antiga = json_encode(['id' => $this->local('seguranca'), 'nome' => 'Segurança', 'onde' => [$this->local('seguranca-1'), $this->local('seguranca')]]);
+        $this->banco->executar("UPDATE voluntario_alocacao_envio SET conteudo = JSON_REMOVE(JSON_SET(conteudo, '$[0].atividades[0]', CAST(? AS JSON)), '$[0].atividades[1]')", [$antiga]);
+        $this->assertSame([self::QUA => [['Segurança', self::link('tenda'), null], ...$resto]], $this->le($ana));
     }
 
     /** Only an invitation of WhatsApp. Anything else would send volunteers to a page nobody checked. */
@@ -194,7 +193,7 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $do = static fn(array $lista) => array_map(static fn(array $a) => [$a['nome'], $a['nivel'], $a['whatsapp'], $a['nota'], $a['vale']['whatsapp'], $a['vale']['nota']], $lista);
         $p = self::link('projeto');
         $this->assertSame([['Projeto', 0, $p, 'Chegue às 7h', $p, 'Chegue às 7h'], ['Suspensão', 1, null, 'Traga trena', $p, 'Traga trena']], $do($this->s->orientacoes->listar($this->rodada, $leo)));
-        $this->assertSame(['Segurança', 'Tenda 1', 'Projeto', 'Suspensão', 'Final'], array_column($this->s->orientacoes->listar($this->rodada, $this->rh), 'nome'));
+        $this->assertSame(['Segurança', 'Tenda 1', 'Projeto', 'Suspensão', 'Final', 'Transmissão ao vivo'], array_column($this->s->orientacoes->listar($this->rodada, $this->rh), 'nome'));
 
         // Suspensão has its own note, and the group of Projeto: the page says from where.
         $vemDe = fn() => array_column($this->s->orientacoes->listar($this->rodada, $leo), 'vem_de', 'nome');
@@ -240,7 +239,7 @@ final class OrientacoesAtividadeTest extends AlocacaoDbTestCase
         $r = $this->s->rodadas;
         $nova = $r->salvarRodada($this->campanha, 'nova', ['nome' => 'Nova', 'conclusao' => 'presenca', 'inicio' => '2099-05-01', 'fim' => '2099-05-02'], null);
         $r->clonarAtividades($this->rodada, $nova, null);
-        $this->assertSame([[null, null, 'Chegue às 7h', 'Traga trena', null], []], [
+        $this->assertSame([[null, null, 'Chegue às 7h', 'Traga trena', null, null], []], [
             array_column($this->s->orientacoes->listar($nova, $this->rh), 'nota'), array_values(array_filter(array_column($this->s->orientacoes->listar($nova, $this->rh), 'whatsapp'))),
         ]);
     }

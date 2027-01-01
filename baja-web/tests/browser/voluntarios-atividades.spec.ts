@@ -2,10 +2,11 @@
  * "Minhas atividades": what somebody with a place does at the event, and how
  * they answer. In a real browser, against the real API and database.
  *
- * WHO IS WHO (seed-volunteers.php). All five have a place in "Nacional das
+ * WHO IS WHO (seed-volunteers.php). All six have a place in "Nacional das
  * Atividades", not confirmed yet. They do Projeto on the first day and Final on
  * the last one, and HR wrote to them. HR then moved Wilson (2) to Projeto on
- * the last day too, and told him.
+ * the last day too, and told him. Wanessa (6) is somewhere else: Tenda 1, which
+ * is part of Segurança, and then Transmissão ao vivo.
  */
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
@@ -95,7 +96,7 @@ test('HR sends something newer while they answer: they read it before answering'
 		const answer = await route.fetch();
 		const now = await answer.json();
 		const [first] = now.days;
-		shown = { ...now, number: now.number + 1, days: [first], changes: [{ day: now.days[1].day, before: { day: now.days[1].day, from: '08:00', to: '18:00', activities: ['Final'], done: [] }, now: null }] };
+		shown = { ...now, number: now.number + 1, days: [first], changes: [{ day: now.days[1].day, before: { day: now.days[1].day, from: '08:00', to: '18:00', activities: ['Final'], tops: [null], done: [] }, now: null }] };
 		await route.fulfill({ response: answer, json: shown });
 	});
 	const main = page.getByRole('main');
@@ -118,6 +119,16 @@ test('HR sends something newer while they answer: they read it before answering'
 	await expect(status(page)).toHaveText('Você confirmou. Esperamos você!');
 	// Still said: taking it away would pull the whole page up under their finger.
 	await expect(main.getByText('As suas atividades mudaram enquanto você lia')).toBeVisible();
+});
+
+// "Aparece na inscrição" is off in both of her activities. That is only about the sign-up form.
+test('an activity that the sign-up form does not offer has its own name here', async ({ page }, info) => {
+	await open(page, 'atividades6', info);
+	const day = (name: string) => page.getByRole('main').locator('section.day').filter({ hasText: name });
+	await expect(day('Tenda 1').getByRole('listitem')).toHaveText('SegurançaTenda 1');
+	await expect(day('Tenda 1').locator('small')).toHaveText('Segurança');
+	await expect(day('Transmissão ao vivo').getByRole('listitem')).toHaveText('Transmissão ao vivo');
+	await expect(page.getByRole('main')).not.toContainText('a combinar');
 });
 
 test('leaving the event is apart, and says what it means', async ({ page }, info) => {

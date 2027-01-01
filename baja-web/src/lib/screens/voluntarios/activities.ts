@@ -19,6 +19,9 @@ const inWords = new Intl.ListFormat('pt-BR', { type: 'conjunction' });
 /** "Projeto, Final e Segurança" */
 export const namesOf = (names: string[]): string => inWords.format(names);
 
+/** Each activity with the one at the top above it, when that is another: "Tenda 1 (Segurança)". For texts of one line. */
+export const withTops = ({ activities, tops }: Pick<PlainDay, 'activities' | 'tops'>): string[] => activities.map((name, i) => (tops[i] === null ? name : `${name} (${tops[i]})`));
+
 /** "Das 08:00 às 18:00". Null where there are no hours: reports. */
 export const hoursOf = ({ from, to }: Pick<PlainDay, 'from' | 'to'>): string | null => (from === null || to === null ? null : `Das ${from} às ${to}`);
 
@@ -26,21 +29,23 @@ export const hoursOf = ({ from, to }: Pick<PlainDay, 'from' | 'to'>): string | n
 export const titleOf = (day: string | null): string => (day === null ? 'Em qualquer dia, de casa' : longDayLabel(day));
 
 export interface Guidance {
-	activity: string;
+	/** Who uses the same group and note: often several activities under the same one. */
+	activities: string[];
 	whatsapp: string | null;
 	note: string | null;
 	/** On which it counts. Empty for reports. */
 	days: string[];
 }
 
-/** The groups and notes of all the days, each one once: whoever does the same every day reads it one time. */
+/** The groups and notes of all the days, each one once: whoever does the same every day, or goes from one tent to another with the same group, reads it one time. */
 export function guidanceOf(days: WorkDay[]): Guidance[] {
 	const all: Guidance[] = [];
 	for (const { day, guidance } of days) {
 		for (const one of guidance) {
-			let known = all.find(({ activity, whatsapp, note }) => activity === one.activity && whatsapp === one.whatsapp && note === one.note);
-			if (known === undefined) all.push((known = { ...one, days: [] }));
-			if (day !== null) known.days.push(day);
+			let known = all.find(({ whatsapp, note }) => whatsapp === one.whatsapp && note === one.note);
+			if (known === undefined) all.push((known = { activities: [], whatsapp: one.whatsapp, note: one.note, days: [] }));
+			if (!known.activities.includes(one.activity)) known.activities.push(one.activity);
+			if (day !== null && !known.days.includes(day)) known.days.push(day);
 		}
 	}
 	return all;
@@ -48,7 +53,7 @@ export function guidanceOf(days: WorkDay[]): Guidance[] {
 
 /** One day in a line: "Projeto, das 08:00 às 18:00". */
 function inOneLine(day: PlainDay): string {
-	const line = ({ from, to, activities }: Pick<PlainDay, 'from' | 'to' | 'activities'>) => [namesOf(activities), hoursOf({ from, to })?.replace('Das', 'das')].filter(Boolean).join(', ');
+	const line = ({ from, to, ...what }: Pick<PlainDay, 'from' | 'to' | 'activities' | 'tops'>) => [namesOf(withTops(what)), hoursOf({ from, to })?.replace('Das', 'das')].filter(Boolean).join(', ');
 	return [...day.done, ...(day.activities.length > 0 ? [day] : [])].map(line).join('; ');
 }
 

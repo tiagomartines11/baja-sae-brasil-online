@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
+use Baja\Voluntario\Alocacao\Conteudo;
 use Baja\Voluntario\Alocacao\Lugar;
 use Baja\Voluntario\Alocacao\Mudanca;
 use Baja\Voluntario\EstadoCandidatura;
@@ -38,7 +39,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame(1, $this->mandar($ana));
         $this->assertSame(0, $this->mandar($ana), 'the same again is not sent');
         $this->assertSame('sem_resposta', $this->situacao($ana));
-        $dia = ['atividades' => ['Projeto'], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00', 'feito' => []];
+        $dia = ['atividades' => ['Projeto'], 'topos' => [null], 'dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00', 'feito' => []];
         $minha = $this->minha($ana);
         $this->assertEquals([1, [$dia + ['orientacoes' => []]], [], null, true], [$minha['numero'], $minha['dias'], $minha['mudancas'], $minha['resposta'], $minha['pode_responder']]);
 
@@ -120,22 +121,148 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
     }
 
     /**
-     * "Tenda 1" is a name for HR only: volunteers read "Segurança". Moving
-     * Ana from Segurança to Tenda 1, at the same hours, changes nothing she
-     * reads, so she does not have to confirm again.
+     * WHATEVER SOMEBODY IS ALLOCATED TO, THEY READ, by its own name, and with
+     * the activity at the top above it when that is another one. "Aparece na
+     * inscrição" only decides what the sign-up form offers. Ana works on:
+     *
+     *     Wednesday   Transmissão ao vivo   not offered, and nothing above it
+     *     Thursday    Tenda 1               not offered, under Segurança, which is
+     *     Friday      Suspensão             offered, under Projeto
+     *     Saturday    Final                 offered, and nothing above it
      */
+    public function testEachActivityByItsOwnName(): void
+    {
+        ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
+        foreach ([self::QUA => 'transmissao', self::QUI => 'seguranca-1', self::SEX => 'projeto-suspensao', self::SAB => 'final'] as $dia => $atividade) {
+            $this->por($ana, $this->linha($atividade, $dia));
+        }
+        $certo = [[['Transmissão ao vivo'], [null]], [['Tenda 1'], ['Segurança']], [['Suspensão'], ['Projeto']], [['Final'], [null]]];
+        $nomes = static fn(array $dias): array => array_map(static fn(array $d): array => [$d['atividades'], $d['topos']], $dias);
+        $this->assertSame($certo, $nomes($this->s->enviosAlocacao->previa($this->rodada, null, $this->rh)->itens[0]['agora']), 'what HR sees in "Avisos" before sending');
+        $this->mandar($ana);
+        $this->assertSame($certo, $nomes($this->minha($ana)['dias']), 'what she reads on her page');
+        $this->assertSame($certo, $nomes($this->s->enviosAlocacao->versoes($ana, $this->rh)[0]['dias']), 'what HR sees of what she was told');
+        $this->assertStringNotContainsString('a combinar', (string) $this->banco->valor('SELECT conteudo FROM voluntario_alocacao_envio'));
+    }
+
+    /**
+     * FROM ONE TENT TO ANOTHER. Ana, Bia and Caio work at Tenda 1, which is
+     * part of Segurança. Ana confirmed, Bia said that she cannot, and Caio did
+     * not answer. HR moves them to Tenda 2, on the same day, at the same hours.
+     *
+     * They read something new, so each of them gets a version and an e-mail.
+     * But they still go to Segurança, on the same day and at the same hours. So
+     * what Ana and Bia answered is still true, and nobody asks them again.
+     */
+    public function testAMoveUnderTheSameActivityKeepsTheAnswer(): void
+    {
+        $gente = $this->comLugar(['Ana' => null, 'Bia' => null, 'Caio' => null]);
+        ['Ana' => $ana, 'Bia' => $bia, 'Caio' => $caio] = $gente;
+        $this->s->rodadas->salvarAtividade($this->rodada, $this->catalogo('seguranca-2'), ['mostrar_ao_voluntario' => false], null);
+        [$uma, $outra] = [$this->linha('seguranca-1', self::QUA, 3), $this->linha('seguranca-2', self::QUA, 3)];
+        array_map(fn(int $quem) => $this->por($quem, $uma), $gente);
+        $this->mandar(...array_values($gente));
+        $this->confirmar($ana);
+        $this->naoPosso($bia, [self::QUA], 'Tenho prova');
+        $emails = fn(): int => $this->quantas('voluntario_email', "chave LIKE 'alocacao:%'");
+        $antes = $emails();
+
+        foreach ($gente as $quem) {
+            $this->s->alocacoes->mover($quem, $uma, Lugar::linha($outra), new Mudanca($this->rh, 'Teste', mesmoAssim: true)); // Bia said no to that day: HR has to say why.
+        }
+        $this->assertSame(['mudou', 'nao_pode', 'mudou'], array_map($this->situacao(...), array_values($gente)));
+        $this->assertSame(3, $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar'], 'all three have something new to read');
+        $this->assertSame(['Tenda 1'], $this->minha($ana)['dias'][0]['atividades'], 'until HR sends it, what she was told');
+
+        $this->assertSame(3, $this->mandar(...array_values($gente)));
+        $this->assertSame(3, $emails() - $antes);
+        $this->assertSame([2, ['Tenda 2'], ['Segurança'], [self::QUA]], [$this->minha($ana)['numero'], $this->minha($ana)['dias'][0]['atividades'], $this->minha($ana)['dias'][0]['topos'], array_column($this->minha($ana)['mudancas'], 'dia')]);
+        $this->assertSame(['confirmada', 'nao_pode', 'sem_resposta'], array_map($this->situacao(...), array_values($gente)));
+        $this->assertSame(['nao_posso', [self::QUA], 'Tenho prova'], [$this->minha($bia)['resposta'], $this->minha($bia)['dias_que_nao_pode'], $this->minha($bia)['comentario']]);
+        $this->assertSame(0, $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar']);
+        // Bia changes her mind: what she answers now counts, as always.
+        $this->confirmar($bia);
+        $this->assertSame('confirmada', $this->situacao($bia));
+    }
+
+    /** Ana confirmed Tenda 1 on Wednesday. Another day, other hours, or another activity at the top is something else, and she is asked again. */
+    public function testAnythingElseIsAskedAgain(): void
+    {
+        $mais = ['outro dia' => ['seguranca', self::QUI, []], 'outras horas' => ['seguranca', self::QUA, ['inicio' => '09:00', 'fim' => '18:00']], 'outra atividade principal' => ['transmissao', self::QUA, []]];
+        $gente = $this->comLugar(array_fill_keys(['Ana', 'Bia', 'Caio'], null));
+        foreach (array_combine($gente, $mais) as $quem => [$atividade, $dia, $horas]) {
+            $this->por($quem, $tenda = $this->linha('seguranca-1', self::QUA));
+            $this->mandar($quem);
+            $this->confirmar($quem);
+            $this->s->alocacoes->mover($quem, $tenda, Lugar::linha($this->linha($atividade, $dia, 1, $horas)), new Mudanca($this->rh));
+            $this->mandar($quem);
+            $this->assertSame([2, null, 'sem_resposta'], [$this->minha($quem)['numero'], $this->minha($quem)['resposta'], $this->situacao($quem)], "$atividade, $dia");
+        }
+    }
+
+    /** What does not change what they read: another name for the same activity, and another place in it. */
     public function testAChangeThatIsNoneForThem(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
-        $this->por($ana, $seguranca = $this->linha('seguranca', self::QUA));
+        $this->por($ana, $uma = $this->linha('seguranca', self::QUA));
         $this->mandar($ana);
         $this->confirmar($ana);
-        $this->s->alocacoes->mover($ana, $seguranca, Lugar::linha($tenda = $this->linha(['seguranca-1', 'seguranca'], self::QUA)), new Mudanca($this->rh));
-        $this->assertSame([[$tenda], 'confirmada'], [$this->lugares($ana), $this->situacao($ana)]);
-        $this->assertSame([['Segurança']], array_column($this->minha($ana)['dias'], 'atividades'));
-        // Another name for the same activity is not a change either.
+        $this->s->alocacoes->mover($ana, $uma, Lugar::linha($outra = $this->linha('seguranca', self::QUA)), new Mudanca($this->rh));
         $this->banco->executar("UPDATE voluntario_atividade SET nome = 'Segurança e motor' WHERE atividade_id = ?", [$this->local('seguranca')]);
-        $this->assertSame('confirmada', $this->situacao($ana));
+        $this->assertSame([[$outra], 'confirmada'], [$this->lugares($ana), $this->situacao($ana)]);
+        $this->assertSame(['Segurança'], $this->minha($ana)['dias'][0]['atividades'], 'the name she was told');
+    }
+
+    /**
+     * WHO WAS TOLD BEFORE v7, when an activity that is not offered
+     * at sign-up had another name for its people. This test writes those
+     * versions as they were:
+     *
+     *     person   works on               was told
+     *     Ana      Tenda 1                "Segurança"
+     *     Bia      Transmissão ao vivo    "Atividade a combinar com o RH"
+     *     Caio     Projeto                "Projeto"
+     *
+     * They go on reading exactly that. Ana and Bia are "por avisar", so that
+     * HR tells them the real name, and Caio is not. Ana knew that it was
+     * Segurança, so her "confirmada" stays. Bia did not know what she was
+     * agreeing to, and is asked.
+     */
+    public function testWhoWasToldBefore(): void
+    {
+        $gente = $this->comLugar(['Ana' => null, 'Bia' => null, 'Caio' => null]);
+        ['Ana' => $ana, 'Bia' => $bia, 'Caio' => $caio] = $gente;
+        $this->por($ana, $this->linha('seguranca-1', self::QUA));
+        $this->por($bia, $this->linha('transmissao', self::QUA));
+        $this->por($caio, $this->linha('projeto', self::QUA));
+        $this->mandar(...array_values($gente));
+        $como = [$ana => [$this->local('seguranca'), 'Segurança', 'seguranca-1'], $bia => [0, 'Atividade a combinar com o RH', 'transmissao'], $caio => [$this->local('projeto'), 'Projeto', 'projeto']];
+        foreach ($como as $quem => [$id, $nome, $onde]) {
+            $dias = [['dia' => self::QUA, 'inicio' => self::QUA . ' 08:00:00', 'fim' => self::QUA . ' 18:00:00', 'atividades' => [['id' => $id, 'nome' => $nome, 'onde' => [$this->local($onde)]]]]];
+            $this->banco->executar('UPDATE voluntario_alocacao_envio SET conteudo = ?, impressao = ? WHERE candidatura_id = ?', [json_encode($dias), Conteudo::impressao($dias), $quem]);
+            $this->confirmar($quem);
+        }
+        $le = fn(): array => array_map(fn(int $quem): string => $this->minha($quem)['dias'][0]['atividades'][0], array_values($gente));
+
+        $this->assertSame(['Segurança', 'Atividade a combinar com o RH', 'Projeto'], $le());
+        $this->assertSame(['mudou', 'mudou', 'confirmada'], array_map($this->situacao(...), array_values($gente)));
+        $this->assertSame(2, $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar']);
+        $this->assertSame(2, $this->mandar(...array_values($gente)));
+        $this->assertSame(['Tenda 1', 'Transmissão ao vivo', 'Projeto'], $le());
+        $this->assertSame(['confirmada', 'sem_resposta', 'confirmada'], array_map($this->situacao(...), array_values($gente)));
+    }
+
+    /** HR changes the line Ana and Bia are on from Tenda 1 to Segurança. Before saving, HR reads how many would have to confirm again: nobody. To Projeto, both. */
+    public function testHowManyWouldConfirmAgain(): void
+    {
+        ['Ana' => $ana, 'Bia' => $bia] = $this->comLugar(['Ana' => null, 'Bia' => null]);
+        $linha = $this->linha('seguranca-1', self::QUA, 2);
+        $this->por($ana, $linha);
+        $this->por($bia, $linha);
+        $this->mandar($ana, $bia);
+        $this->confirmar($ana);
+        $quantas = fn(string $codigo): int => $this->s->demandas->previa($linha, ['atividades' => [$this->local($codigo)], 'dia' => self::QUA, 'quantidade' => 2], $this->rh)['confirmar_de_novo'];
+        $this->assertSame([0, 2], [$quantas('seguranca'), $quantas('projeto')]);
     }
 
     /** HR looked at the list, and meanwhile somebody moved Bia. Nothing goes to anybody, so that HR looks again. */

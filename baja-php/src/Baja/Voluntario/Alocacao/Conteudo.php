@@ -3,18 +3,22 @@ declare(strict_types=1);
 
 namespace Baja\Voluntario\Alocacao;
 
+use Baja\Voluntario\ArvoreAtividades;
 use Baja\Voluntario\Selecao\Entrada;
+use Closure;
 
 /**
  * What a volunteer reads about their activities, day by day (BAJAAPP-119).
  *
  *     the lines they are on              what they read
  *     ------------------------------------------------------------
- *     Thu 08:00-18:00  Tenda 1, Tenda 2  Thu 08:00-18:00  Segurança
- *     Fri 08:00-18:00  Suspensão, Final  Fri 08:00-18:00  Suspensão, Final
+ *     Thu 08:00-18:00  Tenda 1           Thu 08:00-18:00  Tenda 1 (Segurança)
+ *     Fri 08:00-18:00  Suspensão, Final  Fri 08:00-18:00  Suspensão (Projeto), Final
  *
- * "Tenda 1" and "Tenda 2" are for HR only (mostrar_ao_voluntario off), so the
- * person reads the activity above them, and once.
+ * Whatever somebody is allocated to, they read by its own name, with the
+ * activity at the top above it when that is another one. "Aparece na inscrição"
+ * (mostrar_ao_voluntario) is not looked at here: it only decides what the
+ * sign-up form offers.
  *
  * SOMEBODY WHO CHANGED PLACES DURING THE DAY reads both: what they already did
  * ("feito") and what they do from then on. There is still one entry a day:
@@ -23,46 +27,45 @@ use Baja\Voluntario\Selecao\Entrada;
  *
  * After the last place of the day there may be only the part already done.
  *
- * What is stored also has, in "onde", which activities it really was: the
- * people of Tenda 1 may have a WhatsApp group of their own. It is never shown,
- * and does not count as a change.
+ * VERSIONS SENT BEFORE v7 had another name for some activities: the
+ * one above, or "a combinar com o RH". They go on reading as they were sent.
+ * Those also have "onde", with the activities it really was.
  *
  * Nothing here reads the database.
  */
 final class Conteudo
 {
     /**
-     * Which activity the volunteer reads instead of each one.
+     * How the volunteer reads each activity.
      *
-     * @param list<array{atividade_id: int|string, parent_id: int|string|null, nome: string, mostrar_ao_voluntario: int|bool}> $atividades of the round
-     * @return array<int, array{id: int, nome: string}> by atividade_id
+     * @param list<array{atividade_id: int, parent_id: ?int, nome: string}> $atividades of the round
+     * @return array<int, array{id: int, nome: string, topo_id: int, topo: ?string}> by atividade_id. topo: the name of the one at the top above it, topo_id; null, and its own id, when it is at the top itself
      */
-    public static function mostradas(array $atividades): array
+    public static function nomes(array $atividades): array
     {
-        $por = array_column($atividades, null, 'atividade_id');
-        $mostradas = [];
-        foreach ($por as $id => $a) {
-            for ($vistas = []; $a !== null && !$a['mostrar_ao_voluntario'] && !isset($vistas[$a['atividade_id']]); $a = $por[$a['parent_id'] ?? 0] ?? null) {
-                $vistas[$a['atividade_id']] = true;
-            }
-            // Hidden, with everything above it hidden too: they still have to know that there is something on that day.
-            $mostradas[(int) $id] = $a === null || !$a['mostrar_ao_voluntario'] ? ['id' => 0, 'nome' => 'Atividade a combinar com o RH'] : ['id' => (int) $a['atividade_id'], 'nome' => (string) $a['nome']];
+        $nomes = array_column($atividades, 'nome', 'atividade_id');
+        $arvore = new ArvoreAtividades(array_column($atividades, 'parent_id', 'atividade_id'));
+        $lidas = [];
+        foreach ($nomes as $id => $nome) {
+            $acima = $arvore->acimaDe($id);
+            $topo = $acima === [] ? $id : $acima[count($acima) - 1];
+            $lidas[$id] = ['id' => $id, 'nome' => $nome, 'topo_id' => $topo, 'topo' => $topo === $id ? null : $nomes[$topo]];
         }
-        return $mostradas;
+        return $lidas;
     }
 
     /**
      * @param array<array{dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{atividade_id: int}>}> $linhas the ones the person is on
-     * @param array<int, array{id: int, nome: string}> $mostradas see mostradas()
+     * @param array<int, array{id: int, nome: string, topo: ?string}> $nomes see nomes()
      * @param array<array{dia: string, inicio: string, fim: string, atividades: list<array{atividade_id: int}>}> $feitas the parts of a day they worked somewhere else, before they were moved
-     * @return list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{id: int, nome: string, onde: int[]}>, feito?: list<array{inicio: string, fim: string, atividades: list<array{id: int, nome: string, onde: int[]}>}>}>
-     *         in order, one a day; this is what is stored. onde: the atividade_id behind what they read. atividades empty, and no hours: only what is in feito, and nothing more on that day
+     * @return list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: list<array{id: int, nome: string, topo?: string}>, feito?: list<array{inicio: string, fim: string, atividades: list<array{id: int, nome: string, topo?: string}>}>}>
+     *         in order, one a day; this is what is stored. topo: not there when the activity is at the top itself. atividades empty, and no hours: only what is in feito, and nothing more on that day
      */
-    public static function de(array $linhas, array $mostradas, array $feitas = []): array
+    public static function de(array $linhas, array $nomes, array $feitas = []): array
     {
         $dias = [];
         foreach ($linhas as $l) {
-            $dias[] = ['dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => self::lidas($l['atividades'], $mostradas)];
+            $dias[] = ['dia' => $l['dia'], 'inicio' => $l['inicio'], 'fim' => $l['fim'], 'atividades' => self::lidas($l['atividades'], $nomes)];
         }
         usort($feitas, static fn(array $a, array $b) => $a['inicio'] <=> $b['inicio']);
         foreach ($feitas as $f) {
@@ -71,7 +74,7 @@ final class Conteudo
                 $i = count($dias);
                 $dias[] = ['dia' => $f['dia'], 'inicio' => null, 'fim' => null, 'atividades' => []];
             }
-            $dias[$i]['feito'][] = ['inicio' => $f['inicio'], 'fim' => $f['fim'], 'atividades' => self::lidas($f['atividades'], $mostradas)];
+            $dias[$i]['feito'][] = ['inicio' => $f['inicio'], 'fim' => $f['fim'], 'atividades' => self::lidas($f['atividades'], $nomes)];
         }
         usort($dias, static fn(array $a, array $b) => [$a['dia'], $a['inicio']] <=> [$b['dia'], $b['inicio']]);
         return $dias;
@@ -83,24 +86,36 @@ final class Conteudo
         return array_values(array_filter($conteudo, static fn(array $d) => $d['atividades'] !== []));
     }
 
-    /** @return list<array{id: int, nome: string, onde: int[]}> */
-    private static function lidas(array $daLinha, array $mostradas): array
+    /** @return list<array{id: int, nome: string, topo?: string}> */
+    private static function lidas(array $daLinha, array $nomes): array
     {
-        $atividades = [];
-        foreach ($daLinha as $a) {
-            $mostrada = $mostradas[$a['atividade_id']];
-            if ($atividades === [] || $atividades[count($atividades) - 1]['id'] !== $mostrada['id']) {
-                $atividades[] = $mostrada + ['onde' => []];
-            }
-            $atividades[count($atividades) - 1]['onde'][] = $a['atividade_id'];
-        }
-        return $atividades;
+        return array_map(static function (array $a) use ($nomes): array {
+            ['id' => $id, 'nome' => $nome, 'topo' => $topo] = $nomes[$a['atividade_id']];
+            return ['id' => $id, 'nome' => $nome] + ($topo === null ? [] : ['topo' => $topo]);
+        }, $daLinha);
     }
 
     /** Two contents with the same fingerprint say the same. Without the names: correcting a spelling makes nobody confirm again. */
     public static function impressao(array $conteudo): string
     {
-        $horas = static fn(array $d) => [$d['inicio'], $d['fim'], array_column($d['atividades'], 'id')];
+        return self::marca($conteudo, static fn(array $atividades): array => array_column($atividades, 'id'));
+    }
+
+    /**
+     * What an answer is about: the days, the hours, and the activities at the top. Somebody who goes from Tenda 1
+     * to Tenda 2, both of Segurança, reads something new, and what they answered is still true.
+     *
+     * @param array<int, array{topo_id: int}> $nomes see nomes()
+     */
+    public static function compromisso(array $conteudo, array $nomes): string
+    {
+        return self::marca($conteudo, static fn(array $atividades): array => array_values(array_unique(array_map(static fn(array $a): int => $nomes[$a['id']]['topo_id'] ?? $a['id'], $atividades))));
+    }
+
+    /** @param Closure(list<array{id: int, nome: string}>): int[] $quais what to compare of the activities of a day */
+    private static function marca(array $conteudo, Closure $quais): string
+    {
+        $horas = static fn(array $d) => [$d['inicio'], $d['fim'], $quais($d['atividades'])];
         // Without the last part when there is nothing done: the versions sent before it existed keep their fingerprint.
         return Entrada::sha(array_map(static fn(array $d) => [$d['dia'], ...$horas($d), ...(isset($d['feito']) ? [array_map($horas, $d['feito'])] : [])], $conteudo));
     }
@@ -123,10 +138,15 @@ final class Conteudo
         return array_values($mudancas);
     }
 
-    /** @return list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[], feito: list<array{inicio: string, fim: string, atividades: string[]}>}> for a page */
+    /**
+     * For a page.
+     *
+     * @return list<array{dia: ?string, inicio: ?string, fim: ?string, atividades: string[], topos: list<?string>, feito: list<array{inicio: string, fim: string, atividades: string[], topos: list<?string>}>}>
+     *         topos: in the order of atividades, the name of the one at the top above each; null: it is at the top itself
+     */
     public static function paraLer(array $conteudo): array
     {
-        $nomes = static fn(array $d) => ['atividades' => array_column($d['atividades'], 'nome')] + $d;
+        $nomes = static fn(array $d) => ['atividades' => array_column($d['atividades'], 'nome'), 'topos' => array_map(static fn(array $a): ?string => $a['topo'] ?? null, $d['atividades'])] + $d;
         return array_map(static fn(array $d) => ['feito' => array_map($nomes, $d['feito'] ?? [])] + $nomes($d), $conteudo);
     }
 }

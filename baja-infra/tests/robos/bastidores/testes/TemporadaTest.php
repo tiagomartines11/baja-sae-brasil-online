@@ -156,6 +156,7 @@ final class TemporadaTest extends ComBanco
             'an address was corrected, and the old one was not told' => ["DELETE FROM voluntario_email WHERE chave LIKE 'email_corrigido:%'", 'Cada e-mail que o RH corrigiu'],
             'told, and no e-mail' => ["DELETE FROM voluntario_email WHERE chave = CONCAT('alocacao:', $aviso)", 'teve um e-mail'],
             'told again what they had already read' => ["UPDATE voluntario_alocacao_envio SET encerrado_em = NULL WHERE candidatura_id = {c}; UPDATE voluntario_alocacao_envio SET impressao = REPEAT('0', 64) WHERE candidatura_id = {c}", 'sem nada de novo'],
+            'told to ask HR, and not what they do' => ["UPDATE voluntario_alocacao_envio SET conteudo = JSON_SET(conteudo, '$[0].atividades[0].nome', 'Atividade a combinar com o RH') WHERE envio_id = $aviso", 'pelo nome de cada uma'],
             "HR's reason in what they were told" => ["UPDATE voluntario_alocacao_envio SET mensagem = 'NOTA-INTERNA-DO-RH: x' WHERE envio_id = $aviso", 'escreveu para si'],
             'no place any more, and the page still shows work' => ["UPDATE voluntario_alocacao SET encerrada_em = NOW() WHERE candidatura_id = {c}; UPDATE voluntario_demanda SET estado = 'cancelada' WHERE demanda_id = {l}; UPDATE voluntario_candidatura SET estado = 'desistiu' WHERE candidatura_id = {c}; INSERT INTO voluntario_candidatura_mudanca (candidatura_id, de, para, origem, criado_em) VALUES ({c}, 'selecionado', 'desistiu', 'pessoa', NOW())", 'nenhum aviso valendo'],
         ];

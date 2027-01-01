@@ -136,9 +136,10 @@ final class MensagemAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame([[], null], [$this->lugares($ana), $this->minha($ana)]);
         $colocar(new Mudanca($this->rh, mensagens: [$ana => '  '])); // An empty field is no message.
 
-        // From Segurança to Tenda 1, which she reads as "Segurança" too: there is nothing to tell her.
+        // To another place in Segurança, at the same hours: what she reads is the same, so there is nothing to tell her.
         $this->mandar($ana);
-        $mover = fn(Mudanca $como): array => $this->s->alocacoes->mover($ana, $seguranca, Lugar::atividade($this->local('seguranca-1'), self::QUA), $como);
+        $outra = $this->linha('seguranca', self::QUA);
+        $mover = fn(Mudanca $como): array => $this->s->alocacoes->mover($ana, $seguranca, Lugar::linha($outra), $como);
         $this->assertFalse($mover(new Mudanca($this->rh, 'Teste', ensaio: true))['pessoas'][0]['a_avisar']);
         $this->recusa(Recusado::VALOR_INVALIDO, fn() => $mover(new Mudanca($this->rh, 'Teste', avisar: true, mensagens: $oi)));
 
