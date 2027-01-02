@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Atividades, compromisso, mesmosDias, type Dia, type Pagina } from '../atividades.ts'
+import { Atividades, avisoCerto, compromisso, mesmosDias, type Dia, type Pagina } from '../atividades.ts'
 import type { Cena } from '../cena.ts'
 import { Diario, type Regra } from '../diario.ts'
 import type { Pessoa } from '../pessoas.ts'
@@ -55,6 +55,25 @@ test('complains when "não posso" is taken without saying which day', async () =
   const { atividades, queixas } = site({}, { aceitaSemDia: true })
   await atividades.responder('cannot')
   assert.equal(queixas('resposta_certa'), 1)
+})
+
+/**
+ * Who leads moves Ana from Projeto to Segurança, and reads one of three things
+ * about her: she was told, "fale com ela", or there is nothing new for her to
+ * read. Each is right only with one page of hers.
+ */
+test('what who leads read about telling somebody is what the page of that person says', () => {
+  const le = (number: number, atividade: string): Pagina => ({ ...pagina, number, days: [{ ...dia('2027-01-02', atividade), guidance: [] }] })
+  const agora = [dia('2027-01-02', 'Segurança')]
+  const [avisada, fale, nada] = [{ told: true, cannot_tell: null }, { told: false, cannot_tell: 'Fale com ela.' }, { told: false, cannot_tell: null }]
+  const quais = (antes: Pagina | null, depois: Pagina | null): boolean[] => [avisada, fale, nada].map((p) => avisoCerto(p, antes, depois, agora))
+
+  assert.deepEqual(quais(le(1, 'Projeto'), le(2, 'Segurança')), [true, false, false], 'a new version, with the right activity: she was told')
+  assert.deepEqual(quais(le(1, 'Projeto'), le(1, 'Projeto')), [false, true, false], 'her page still says Projeto: silence would be a fault of the site')
+  assert.deepEqual(quais(null, null), [false, true, false], 'HR never told her anything: the same')
+  // HR had moved her from Segurança to Projeto without telling her, and who leads put her back.
+  assert.deepEqual(quais(le(1, 'Segurança'), le(1, 'Segurança')), [false, false, true], 'her page never stopped being right: nothing to send')
+  assert.deepEqual(quais(le(1, 'Projeto'), le(2, 'Projeto')), [false, false, false], 'a new version with the old activity is never right')
 })
 
 test('complains when somebody confirms what an old page said', async () => {

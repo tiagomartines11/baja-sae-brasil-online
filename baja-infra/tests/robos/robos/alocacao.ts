@@ -357,13 +357,19 @@ export class Alocacao {
   /** Nothing is left untold, and everybody reads it. */
   async ultimoEnvio(): Promise<void> {
     const r = this.#r
-    const faltam = (await this.#avisos()).filter((a) => (a.situation === 'never_told' || a.situation === 'changed') && a.cannot_tell === null)
-    if (faltam.length > 0) await this.#avisar(faltam, '')
+    const avisados = await this.avisarQuemFalta()
     const ainda = (await this.#avisos()).filter((a) => a.situation === 'never_told' || a.situation === 'changed')
     r.conferir('so_tocados_avisados', 'avisar quem falta', ainda.length === 0, `${ainda.length} pessoa(s) continuam sem saber`)
-    r.feito('avisados no último envio', faltam.length)
+    r.feito('avisados no último envio', avisados)
     await this.#leram('abrir "Minhas atividades" no fim', ainda.length > 0 ? [] : (await this.#avisos()).filter((a) => a.told_at !== null).map((a) => a.id))
     await this.#nadaParaLer()
+  }
+
+  /** Everybody who does not know yet what they do now. @returns how many */
+  async avisarQuemFalta(): Promise<number> {
+    const faltam = (await this.#avisos()).filter((a) => (a.situation === 'never_told' || a.situation === 'changed') && a.cannot_tell === null)
+    if (faltam.length > 0) await this.#avisar(faltam, '')
+    return faltam.length
   }
 
   // ---- One change, and what must be true of every one --------------------------------

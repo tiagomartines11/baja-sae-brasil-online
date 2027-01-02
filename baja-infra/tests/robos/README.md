@@ -111,8 +111,10 @@ the system's own code, so this part runs on staging too.
    person twice at the same instant.
 7. **Who leads an activity changes it too.** The volunteer of step 1 leads a second
    one now. Before the first sending they may move nobody. After it they move
-   somebody and swap two people between their activities, try what is somebody
-   else's, and press at the same instant as HR. What they did must be on HR's list of
+   somebody and swap two people between their activities, while some of what HR
+   changed was not sent yet. Then HR tells everybody, somebody confirms, and is moved:
+   the answer must stay only when the day, the hours and the main activity are the
+   same. They try what is somebody else's, and press at the same instant as HR. What they did must be on HR's list of
    changes and on theirs, and they get an e-mail about what HR changed there
    ([robos/lideranca.ts](robos/lideranca.ts)).
 8. **Somebody who never signed up.** `robo-950` is in no list until HR looks for

@@ -91,6 +91,7 @@ test('who leads moves somebody to the other activity they lead', () => {
   assert.deepEqual(alguemDoLider(pagina, q, new Set()), { kind: 'move', person: 3, line: 12, to: { kind: 'same_hours', activity: 1 } })
   assert.equal(alguemDoLider(pagina, q, new Set([3]))?.person, 1, 'never one of those who must stay')
   assert.equal(alguemDoLider(doLider(['2027-01-02', 1, 1, 10, 'Quem muda é o RH.']), q, new Set()), null, 'nor one the page says they may not move')
+  assert.equal(alguemDoLider(pagina, q, new Set(), (de, para) => String(de) === '1' && para === 2)?.person, 1, 'only from one of these activities to that one')
 })
 
 test('who leads swaps two people on the same day, at the same hours, in two activities', () => {

@@ -124,10 +124,14 @@ function moveis(seu: DoLider, q: Quadro, fora: ReadonlySet<number>): Movel[] {
     .map(({ person, line }) => ({ dia: day, person, line, nela: nela.get(line) ?? [] })))
 }
 
-/** A move a leader may make: of somebody in their activities, to another of them. */
-export function alguemDoLider(seu: DoLider, q: Quadro, fora: ReadonlySet<number>): { kind: 'move'; person: number; line: number; to: { kind: 'same_hours'; activity: number } } | null {
+/**
+ * A move a leader may make: of somebody in their activities, to another of them.
+ *
+ * @param serve only from these activities to that one
+ */
+export function alguemDoLider(seu: DoLider, q: Quadro, fora: ReadonlySet<number>, serve: (de: number[], para: number) => boolean = () => true): { kind: 'move'; person: number; line: number; to: { kind: 'same_hours'; activity: number } } | null {
   for (const { person, line, nela } of moveis(seu, q, fora)) {
-    const para = seu.activities.find((a) => !nela.includes(a.id))
+    const para = seu.activities.find((a) => !nela.includes(a.id) && serve(nela, a.id))
     if (para !== undefined) return { kind: 'move', person, line, to: { kind: 'same_hours', activity: para.id } }
   }
   return null

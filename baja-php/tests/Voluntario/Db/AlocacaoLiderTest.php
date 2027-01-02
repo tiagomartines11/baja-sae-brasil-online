@@ -143,6 +143,52 @@ final class AlocacaoLiderTest extends LiderDbTestCase
     }
 
     /**
+     * What Ana answered was about a day, its hours and a main activity. When one
+     * of them is another now, she is asked again. Leo leads Projeto too: from
+     * Tenda 1 to Projeto it is another main activity. And at noon, with her
+     * morning done in Tenda 1, Tenda 2 is only for the afternoon: other hours.
+     */
+    #[DataProvider('perguntadasDeNovo')]
+    public function testSomebodyWhoIsAskedAgain(string $hora, string $dia, string $para, array $trabalhouAte): void
+    {
+        $this->s->lideres->nomear($this->local('projeto'), (int) $this->banco->valor('SELECT pessoa_id FROM voluntario_atividade_lider'), $this->rh);
+        $this->confirmar($this->gente['Ana']);
+        $this->as($hora, $dia);
+        $this->assertTrue($this->mover('Ana', $para, trabalhouAte: $trabalhouAte === [] ? [] : [$this->gente['Ana'] => $trabalhouAte[0]])['pessoas'][0]['avisada']);
+        $minha = $this->minha($this->gente['Ana']);
+        $this->assertSame([2, null, 'sem_resposta'], [$minha['numero'], $minha['resposta'], $this->situacao($this->gente['Ana'])]);
+    }
+
+    public static function perguntadasDeNovo(): array
+    {
+        return [
+            'another main activity' => ['10:00', '2099-03-17', 'projeto', []],
+            'the same one, in the middle of the day' => ['12:00', self::QUA, 'seguranca-2', ['12:00']],
+        ];
+    }
+
+    /**
+     * HR swapped Bia and Caio and did not tell them yet. Leo swaps them back. Both
+     * are again where their page always said, so there is nothing to send. Nor does
+     * Leo read "fale com ela", because nobody has anything new to hear. And HR, which
+     * had two people to tell, has nobody now.
+     */
+    public function testASwapBackToWhatTheyHadRead(): void
+    {
+        $porAvisar = fn(): int => $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar'];
+        $leem = fn(): array => array_map(fn(string $nome): array => [$this->minha($this->gente[$nome])['numero'], $this->minha($this->gente[$nome])['dias'][0]['atividades']], ['Bia', 'Caio']);
+        $this->s->alocacoes->trocar($this->gente['Bia'], $this->tenda1, $this->gente['Caio'], $this->tenda2, new Mudanca($this->gerente));
+        $this->assertSame([2, [[1, ['Tenda 1']], [1, ['Tenda 2']]]], [$porAvisar(), $leem()], 'they are somewhere else now, and do not know it');
+
+        foreach ([true, false] as $ensaio) {
+            $feito = $this->s->alocacaoLider->trocar($this->gente['Bia'], $this->tenda2, $this->gente['Caio'], $this->tenda1, Mudanca::doLider($this->leo, ensaio: $ensaio));
+            $this->assertSame([[false, false, null], [false, false, null]], array_map(static fn(array $p) => [$p['a_avisar'], $p['avisada'], $p['nao_avisa']], $feito['pessoas']));
+        }
+        $this->assertSame([['Tenda 1'], ['Tenda 2']], [$this->onde('Bia'), $this->onde('Caio')]);
+        $this->assertSame([0, [[1, ['Tenda 1']], [1, ['Tenda 2']]]], [$porAvisar(), $leem()], 'what they read was right all the time');
+    }
+
+    /**
      * HR moved Ana on Thursday and did not send it yet. A message now would
      * tell her about Thursday too, and when to do that is for HR to say. So Leo's
      * change is saved, she is not told, he reads that, and HR has her on the list

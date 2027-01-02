@@ -2,14 +2,15 @@
  * A volunteer who leads activities changes who works where in them, on their
  * own account, as the page "Atividades que lidero" does.
  *
- * It leads two activities and what is below them. It moves somebody, swaps two
- * people, tries what is not its own, and changes the same person as HR at the
- * same moment. The board it compares is HR's, which has everybody on it.
+ * It leads two activities and what is below them. It moves somebody and swaps
+ * two people, before and after HR tells everybody what HR itself had changed. It
+ * tries what is not its own, and changes the same person as HR at the same
+ * moment. The board it compares is HR's, which has everybody on it.
  *
  * A leader is meant to read names, so Sessao does not look for them here. HR's
  * internal notes are looked for in every answer.
  */
-import { compromisso, mesmosDias } from './atividades.ts'
+import { avisoCerto, compromisso, mesmosDias, type Pagina } from './atividades.ts'
 import type { Fora } from './alocacao.ts'
 import { NOTA_INTERNA } from './cena.ts'
 import type { Opcoes } from './necessidade.ts'
@@ -66,10 +67,16 @@ export class Lideranca {
     this.#ninguem('mover alguém antes do primeiro envio', q, await this.#quadro())
   }
 
-  /** From the first sending on. */
+  /** From the first sending on. HR changed some people and did not tell them yet, and who leads moves them too. */
   async mudancas(): Promise<void> {
     await this.#soVeAsSuas()
     await this.#mover()
+    await this.#trocar()
+  }
+
+  /** HR told everybody. Now whoever they move is told at once. */
+  async comTodosAvisados(): Promise<void> {
+    await this.#moverQuemConfirmou()
     await this.#trocar()
     await this.#oQueNaoESeu()
     await this.#longeDaEquipe()
@@ -102,6 +109,25 @@ export class Lideranca {
     if (quem === null) return
     await this.#mudar('mover alguém', quem, [quem.person])
     this.#r.feito('movidos por quem lidera a atividade')
+  }
+
+  /**
+   * Somebody confirms what they do, and then is moved. Once to an activity below the same main one, which keeps the
+   * answer, and once to another main one, which asks again. In a small season there may be nobody for one of the two.
+   */
+  async #moverQuemConfirmou(): Promise<void> {
+    const { activities } = await this.#r.ler<Opcoes>('abrir a demanda', 'round/demand')
+    const acima = new Map(activities.map((a) => [a.id, a.parent]))
+    const principal = (id: number): number => (acima.get(id) == null ? id : principal(acima.get(id)!))
+    for (const mesma of [true, false]) {
+      const naoSabem = (await this.#avisos()).filter((a) => a.situation === 'never_told' || a.situation === 'changed').map((a) => a.id)
+      const q = await this.#quadro()
+      const quem = alguemDoLider(await this.#doLider(), q, new Set([...(await this.#presas()), ...naoSabem]), (de, para) => de.every((a) => principal(a) === principal(para)) === mesma)
+      if (quem === null) continue
+      await this.#fora.atividades(this.#robo(q, quem.person), (a) => a.responder('confirm'))
+      await this.#mudar('mover quem já confirmou', quem, [quem.person])
+      this.#r.feito('movidos por quem lidera a atividade')
+    }
   }
 
   async #trocar(): Promise<void> {
@@ -180,13 +206,18 @@ export class Lideranca {
 
   async #mudar(passo: string, change: Mudanca, tocados: number[]): Promise<void> {
     const [antes, liam] = [await this.#quadro(), await this.#avisos()]
+    const paginas = await this.#paginas(antes, tocados)
     const ensaio = (await this.#pedir(change, { rehearsal: true, worked_until: {} })).dados
     this.#conferir('ensaio_nao_salva', `ver o que muda: ${passo}`, !ensaio.saved && mudaram(antes, await this.#quadro()).length === 0, 'alguém mudou de lugar')
     const feito = (await this.#pedir(change, salvar(ensaio))).dados
     this.#movidos.push(...tocados)
     this.#soEstes(passo, antes, await this.#quadro(), tocados)
-    // Another activity is always something new to read, also from one tent to the other.
-    for (const p of feito.people) this.#conferir('lider_avisa', passo, p.told || p.cannot_tell !== null, 'alguém não foi avisado, e ninguém disse isso a quem lidera')
+    const [leem, agora] = [await this.#paginas(antes, tocados), await this.#avisos()]
+    for (const p of feito.people) {
+      const certo = avisoCerto(p, paginas.get(p.person)!, leem.get(p.person)!, agora.find((a) => a.id === p.person)!.days)
+      const dito = p.told ? 'foi avisada' : p.cannot_tell === null ? 'não tem nada de novo para ler' : 'não foi avisada'
+      this.#conferir('lider_avisa', passo, certo, `quem lidera leu que a pessoa ${dito}, e a página dela diz outra coisa`, this.#robo(antes, p.person).conta)
+    }
     await this.#leram(passo, feito.people.filter((p) => p.told).map((p) => p.person), liam)
   }
 
@@ -207,7 +238,7 @@ export class Lideranca {
       const lia = antes.find((a) => a.id === id)!
       const fica = lia.answer !== null && compromisso(lia.days) === compromisso(days)
       this.#conferir('resposta_fica', passo, (answer !== null) === fica, fica ? 'perdeu a resposta que já tinha dado' : 'ficou com uma resposta que era sobre outra coisa', conta)
-      if (fica) this.#r.feito('mudados por quem lidera, sem confirmar de novo')
+      if (lia.answer !== null) this.#r.feito(`mudados por quem lidera, depois de responder: ${fica ? 'a resposta ficou' : 'respondem de novo'}`)
     }
   }
 
@@ -257,6 +288,17 @@ export class Lideranca {
 
   async #avisos(): Promise<Aviso[]> {
     return (await this.#r.ler<{ people: Aviso[] }>('abrir os avisos', 'round/allocation/messages')).people
+  }
+
+  /** What each of them reads on their own page; null: nothing yet. */
+  async #paginas(q: Quadro, ids: number[]): Promise<Map<number, Pagina | null>> {
+    const paginas = new Map<number, Pagina | null>()
+    for (const id of ids) paginas.set(id, await this.#fora.atividades(this.#robo(q, id), (a) => a.ler()))
+    return paginas
+  }
+
+  #robo(q: Quadro, id: number): Pessoa {
+    return this.#r.robo(q.people.find((p) => p.id === id)!.name)!
   }
 
   #quadro(): Promise<Quadro> {

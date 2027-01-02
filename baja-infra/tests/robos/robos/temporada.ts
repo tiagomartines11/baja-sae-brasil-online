@@ -99,6 +99,8 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
   await alocacao.mudancas()
   contar('Quem lidera mudando as pessoas das suas atividades...')
   await lideranca?.mudancas()
+  await alocacao.avisarQuemFalta()
+  await lideranca?.comTodosAvisados()
   contar('O RH incluindo quem não se inscreveu...')
   await new Inclusao(rodada, fora).incluir()
   contar('A cozinha lendo quantas pessoas não podem comer o quê, em cada dia...')
