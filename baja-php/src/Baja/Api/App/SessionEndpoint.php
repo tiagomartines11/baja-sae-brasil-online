@@ -24,6 +24,8 @@ use Baja\Url;
  * a "Lembrar-me" session back. Only a page that is just opening sends it: one
  * with a half-filled form must not leave, and offering the trip uses up the
  * loop guard (ForumResume), so it is only offered to who will take it.
+ * The one with the form has login.background_resume_url instead, always there
+ * when "Lembrar-me" can work.
  */
 final class SessionEndpoint
 {
@@ -100,6 +102,7 @@ final class SessionEndpoint
             'forgot_password_url' => Url::forum('/ucp.php?mode=sendpassword'),
             'forum_login_url' => Url::forum('/ucp.php?mode=login'),
             'resume_url' => $resumeUrl,
+            'background_resume_url' => ForumResume::backgroundResumeUrl(),
         ];
     }
 }

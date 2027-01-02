@@ -7,10 +7,11 @@
  * page stays, a message opens over it, and the login happens in a second
  * window.
  *
- * The app has no form that saves yet. Each test therefore puts a text field
- * into the page and types in it: what matters is that the page behind is
- * never redrawn. That send() refuses to save meanwhile is tested in
- * session.spec.ts.
+ * Each test puts a text field into the page and types in it: what matters is
+ * that the page behind is never redrawn. That send() refuses to save meanwhile
+ * is tested in session.spec.ts.
+ *
+ * With "Lembrar-me" none of this is needed: sessao-volta.spec.ts.
  */
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, expectLoggedInAs, fillLogin, logIn, PASSWORD, test } from './fixtures';

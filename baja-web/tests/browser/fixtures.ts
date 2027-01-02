@@ -192,6 +192,17 @@ export async function expectLoggedInAs(page: Page, username: string) {
 	await expect(page.locator('.account .name')).toHaveText(username);
 }
 
+/**
+ * Ends the session the way time does: the browser still has its cookie, but
+ * the forum has thrown the session away. A made-up session number does the
+ * same. (Deleting the cookie would not: phpBB then ignores "Lembrar-me" too.)
+ */
+export async function endSession(context: BrowserContext) {
+	const cookies = (await context.cookies()).filter((cookie) => cookie.name.endsWith('_sid'));
+	expect(cookies.length, 'the forum has a session cookie').toBeGreaterThan(0);
+	await context.addCookies(cookies.map((cookie) => ({ ...cookie, value: '0'.repeat(32) })));
+}
+
 // ---- The bar at the top ---------------------------------------------------
 
 /**

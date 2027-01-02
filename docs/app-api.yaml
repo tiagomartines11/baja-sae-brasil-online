@@ -6832,7 +6832,7 @@ components:
       type: object
       description: Also given to who is logged in, to log in as somebody else
       additionalProperties: false
-      required: [action, csrf_token, register_url, forgot_password_url, forum_login_url, resume_url]
+      required: [action, csrf_token, register_url, forgot_password_url, forum_login_url, resume_url, background_resume_url]
       properties:
         action:
           type: string
@@ -6852,6 +6852,13 @@ components:
             Only with ?resume=1 and nobody logged in. When not null, send the
             page there with ?redirect=<this page's address>; the forum brings
             it back logged in.
+        background_resume_url:
+          type: [string, 'null']
+          description: >-
+            When not null, nobody is logged in, and "Lembrar-me" can bring the
+            session back without leaving the page: request it in the background
+            (no-cors, with cookies), one tab at a time, and ask for the session
+            again.
     # ---- Volunteers. The words of the forms (types, conditions, answers) are
     # those of docs/voluntarios.md, "Writing a form".
     VolunteerOverview:

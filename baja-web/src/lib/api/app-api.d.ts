@@ -4221,6 +4221,8 @@ export interface components {
             forum_login_url: string;
             /** @description Only with ?resume=1 and nobody logged in. When not null, send the page there with ?redirect=<this page's address>; the forum brings it back logged in. */
             resume_url: string | null;
+            /** @description When not null, nobody is logged in, and "Lembrar-me" can bring the session back without leaving the page: request it in the background (no-cors, with cookies), one tab at a time, and ask for the session again. */
+            background_resume_url: string | null;
         };
         VolunteerOverview: {
             /** @description False while HR prepares the program: nobody may register yet, and the page says so */

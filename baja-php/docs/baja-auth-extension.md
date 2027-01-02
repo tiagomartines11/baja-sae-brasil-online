@@ -135,6 +135,20 @@ redirect to another origin without CORS; both get the login redirect they
 always got. Pages that work without a login (`getCurrentUserOrNull()`, e.g.
 the results pages for staff, `timer.php`) are not bounced.
 
+**Without leaving the page.** A page of the app that is already open may have
+something typed in it, so it does not make the trip. `GET /api/app/session`
+gives it `login.background_resume_url` (`ForumResume::backgroundResumeUrl()`, the
+same rule as the bounce), which is the keep-alive's address: `session_begin()`
+runs there too. The page requests it in the background and asks for the session
+again, and only then says that the session ended (BAJAAPP-180). It does not use
+the loop guard: the app tries once for each ending.
+
+phpBB replaces the key when it uses it (`set_login_key()`). Of two requests with
+the same key the second finds none, and phpBB answers it with an anonymous
+session and an empty `_k`. So the app lets one tab at a time ask
+(`baja-web/src/lib/session/oneTabAtATime.ts`), and never cancels a request: the
+answer has the new key.
+
 **The loop guard.** A bounce that comes back without a session normally
 cannot loop anyway: for a key it does not know, phpBB answers with `_u=1`,
 which is never bounced. The guard is for the cases where phpBB cannot
