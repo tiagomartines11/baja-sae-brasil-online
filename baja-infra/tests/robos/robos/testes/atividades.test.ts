@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Atividades, mesmosDias, type Dia, type Pagina } from '../atividades.ts'
+import { Atividades, avisoCerto, compromisso, mesmosDias, type Dia, type Pagina } from '../atividades.ts'
 import type { Cena } from '../cena.ts'
 import { Diario, type Regra } from '../diario.ts'
 import type { Pessoa } from '../pessoas.ts'
@@ -57,6 +57,25 @@ test('complains when "não posso" is taken without saying which day', async () =
   assert.equal(queixas('resposta_certa'), 1)
 })
 
+/**
+ * Who leads moves Ana from Projeto to Segurança, and reads one of three things
+ * about her: she was told, "fale com ela", or there is nothing new for her to
+ * read. Each is right only with one page of hers.
+ */
+test('what who leads read about telling somebody is what the page of that person says', () => {
+  const le = (number: number, atividade: string): Pagina => ({ ...pagina, number, days: [{ ...dia('2027-01-02', atividade), guidance: [] }] })
+  const agora = [dia('2027-01-02', 'Segurança')]
+  const [avisada, fale, nada] = [{ told: true, cannot_tell: null }, { told: false, cannot_tell: 'Fale com ela.' }, { told: false, cannot_tell: null }]
+  const quais = (antes: Pagina | null, depois: Pagina | null): boolean[] => [avisada, fale, nada].map((p) => avisoCerto(p, antes, depois, agora))
+
+  assert.deepEqual(quais(le(1, 'Projeto'), le(2, 'Segurança')), [true, false, false], 'a new version, with the right activity: she was told')
+  assert.deepEqual(quais(le(1, 'Projeto'), le(1, 'Projeto')), [false, true, false], 'her page still says Projeto: silence would be a fault of the site')
+  assert.deepEqual(quais(null, null), [false, true, false], 'HR never told her anything: the same')
+  // HR had moved her from Segurança to Projeto without telling her, and who leads put her back.
+  assert.deepEqual(quais(le(1, 'Segurança'), le(1, 'Segurança')), [false, false, true], 'her page never stopped being right: nothing to send')
+  assert.deepEqual(quais(le(1, 'Projeto'), le(2, 'Projeto')), [false, false, false], 'a new version with the old activity is never right')
+})
+
 test('complains when somebody confirms what an old page said', async () => {
   const { atividades, queixas } = site({}, { aceitaVelha: true })
   await atividades.responderComPaginaVelha({ ...pagina, number: 0 })
@@ -80,5 +99,13 @@ test('the same days are the same, and any difference is seen: the activity, the 
   assert.ok(!mesmosDias(um, [dia('2027-01-02', 'Final'), um[1]!]))
   assert.ok(!mesmosDias(um, [{ ...um[0]!, from: '09:00' }, um[1]!]))
   assert.ok(!mesmosDias(um, [{ ...um[0]!, tops: ['Segurança'] }, um[1]!]), 'the name of the one at the top')
-  assert.ok(!mesmosDias(um, [{ ...um[0]!, done: [{ from: '08:00', to: '09:00', activities: ['Final'] }] }, um[1]!]))
+  assert.ok(!mesmosDias(um, [{ ...um[0]!, done: [{ from: '08:00', to: '09:00', activities: ['Final'], tops: [null] }] }, um[1]!]))
+})
+
+/** Tenda 1 and Tenda 2 are both part of Segurança. */
+test('an answer is about the day, the hours and the main activity, and not about the tent', () => {
+  const tenda = (qual: string, mais: Partial<Dia> = {}): Dia => ({ ...dia('2027-01-02', qual), tops: ['Segurança'], ...mais })
+  assert.equal(compromisso([tenda('Tenda 1')]), compromisso([tenda('Tenda 2')]))
+  assert.equal(compromisso([tenda('Tenda 1')]), compromisso([dia('2027-01-02', 'Segurança')]))
+  for (const outra of [tenda('Tenda 1', { day: '2027-01-03' }), tenda('Tenda 1', { from: '12:00' }), dia('2027-01-02', 'Projeto')]) assert.notEqual(compromisso([tenda('Tenda 1')]), compromisso([outra]))
 })

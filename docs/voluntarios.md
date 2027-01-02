@@ -445,7 +445,9 @@ docker compose exec baja-app php scripts/voluntarios-cadastro-base.php \
 ```
 
 This only simulates. Add `--gravar` to write. Loading a file again changes
-nothing. Changing a name in it and loading again changes the name. The `codigo` of
+nothing. Changing a name in it and loading again changes the name. People who were
+already told their activities go on reading the old name of an activity, so the
+command says how many HR has to tell, and where. The `codigo` of
 each item never changes, and nothing is ever deleted: use `"ativo": false`.
 
 To link a round to its event once it exists, HR [chooses it on
@@ -1012,6 +1014,27 @@ The board (`quadro`) goes on showing what is not right about each person, also
 when it became so later. `sugerir` proposes people for the empty places, only
 who fits with nothing to confirm. It moves nobody.
 
+### How many people are there
+
+Every page that says how many people an activity has reads it from
+`Alocacao\Contagem`, so that HR and who leads the activity read the same:
+
+| It reads | When |
+|---|---|
+| "4 de 5" | 5 were asked for, and 4 are there |
+| "4 de 4" | 4 were asked for, 3 are there, and one more on [an extra place](#an-extra-place). An extra person fills an empty place |
+| "5 de 4" | everybody the demand asked for, and one more |
+| "4 de 4, falta 1 juiz" | enough people, and nobody there has the rank that was asked for. The same for Comitê and for a credential |
+| "4 de 4, falta 1 das 13:00 às 18:00" | enough people, but too many of them in the morning. Only where not all have the same hours |
+| "1 pessoa, nenhuma pedida" | the demand asked for nobody there |
+
+It goes by who is there, not by the line each one is on: a judge on a place that
+did not ask for one is still the judge. Who is on
+[the default activity](#the-default-activity-of-a-day) is another number
+(`no_padrao`), because nobody asked for a number of them. `Contagem::de()` takes
+a `Retrato` and answers for each activity and day, with the numbers and the
+sentence (`texto`).
+
 ### The changes HR can make
 
 | | |
@@ -1033,10 +1056,92 @@ nothing is saved, and HR reads who and why: they can save it without telling tha
 person. The answer has each person's telephone, because during the event an e-mail
 is too slow. Without `avisar`, `por_avisar` lists who still has to be told.
 
+### Who leads an activity moves their people
+
+Leo leads Segurança, and so also Tenda 1 and Tenda 2 below it. During the event
+he moves Ana from Tenda 1 to Tenda 2, or swaps Bia and Caio, on his own page
+("Atividades que lidero", "Quem vai trabalhar"). It counts at once, and HR can
+undo it. `AlocacaoLider` is the service for that page, `Alocacao\AlcadaLider` has
+the limits, and the change itself is the one of HR (`Alocacoes::mover` and
+`trocar`), with the same checks.
+
+| | |
+|---|---|
+| **When** | from HR's first sending in the round until its last day |
+| **Who** | whoever already works in an activity Leo leads |
+| **Where to** | another activity he leads, on the same day and at the same hours. If nobody is missing there, [an extra place](#an-extra-place) opens. The demand informs, and never stops him |
+| **Not his** | a line shared with an activity of somebody else, other days, other hours, people of other areas, the waitlist, and taking somebody off the event. These are HR's |
+| **Always refused** | HR keeps the person away from that activity because of a team, or the person already works somewhere else at that time. He reads that HR has to do it, and not why |
+| **He reads it and says yes** | the rank, the credential or Comitê that was asked for, and hours the person did not offer |
+| **Only HR reads it** | a registration not approved, and an answer about teams that nobody evaluated. The change is saved, and HR's board shows it |
+
+He gives no reason. What he confirmed, and what he was not told, is written in
+the reason of the place, for HR.
+
+**The person is told at once.** Another activity is always something new to read,
+also from Tenda 1 to Tenda 2: they get a new version and the e-mail. It is the
+same day, the same hours and still Segurança, so what they had answered stays. If
+the place had started, or it is under another activity at the top, they are asked
+again.
+
+Somebody is not told when HR never sent them anything, or changed something else
+for them and did not send it yet: a new version says all of their days, and it is
+for HR to say when. The change is saved all the same, Leo reads that the person was
+not told, and HR finds them in `por_avisar`. A new name of an activity that HR did
+not send yet stops nobody: it goes with the same version.
+
+### The list of changes
+
+"Mudanças" says who changed the allocation, whom, when, from where and to where.
+HR has it as a page of the allocation, and who leads an activity as a tab of
+"Atividades que lidero". Newest first, and every column sorts it.
+
+Nothing is stored for it. Each place of a person already says when and by whom it
+was given and ended, and `MudancasAlocacao` reads that: a place that ended and one
+that began in the same second, by the same author, are one change. The places the
+selection gave are not in it, because they are where it starts.
+
+| | HR | Who leads an activity |
+|---|---|---|
+| **Which** | all, since the result was published | the ones that touch their activities, after HR's first sending |
+| **The other place** | its name | its name, also when it is of another area, and nothing else |
+| **Why** | the reason, what a leader confirmed, and what the leader was not told | never |
+
+Somebody who gives up their place is there too, and so is a call from the
+waitlist.
+
+**An e-mail says that there is something new in the list** (`AvisosMudanca`). It
+has how many changes, in which activities, and the link. Never the name of a
+volunteer.
+
+| Who changed it | HR | Who leads that activity, or one above it |
+|---|---|---|
+| somebody who leads | yes | yes |
+| HR, also from the waitlist | no | yes |
+| the person, who gave up | no | yes |
+
+- **Nobody is told of their own change.** Somebody who is HR and also leads gets
+  one message, with both.
+- **HR is who has the role `volunteer_hr`** in the program or above it. An admin
+  without that role gets nothing.
+- **Many changes, one message.** The first change waits 5 minutes, and takes with
+  it all that came meanwhile. The next message goes 30 minutes after that one at
+  the earliest. What happened in between is in it.
+- **No change is lost.** If the mail server refuses a message for good, the next
+  one counts from where that one did.
+- **Only from HR's first sending to the last day of the round**, as the list.
+- **The address is of the volunteer record** connected to the login. Somebody of
+  HR who has no record gets nothing, and "Mudanças" says so, with the link to
+  create one.
+- **Each person may turn it off** on that page, for one campaign.
+- Without the text `mudancas_alocacao` no message goes, and everything else
+  works.
+
 ### An extra place
 
 HR can put somebody in any activity of the round, also when the demand asked for
-nobody there, or for fewer, and with other hours. It needs a reason. **It is not
+nobody there, or for fewer, and with other hours. HR may say why, and does not
+have to. What is not right about the person still needs a reason. **It is not
 demand**, so the plan can still be read: "10 pedidas, mais 1 à mão" (`totais` in
 `quadro`). It is for that person, and is gone when they leave it. If the demand
 has a free place there that fits them, they get that one instead.
@@ -1145,6 +1250,11 @@ exactly as they read it.
   "Tenda 2" is one: they get a new version and the e-mail. The day, the hours and
   the activity at the top (Segurança) are the same, so **what they had answered
   stays**, and they do not confirm again. If one of the three is different, they do.
+- **Another name for an activity is a change too**, also of the one at the top above
+  it. Whoever reads the old name has to be told, and what they answered stays.
+- **How many people HR still has to tell** is on every page of the allocation, and
+  in the window after each change, with the link to "Avisos". Names change with
+  [the command](#setting-up-a-program), which says it at the end.
 - The page shows what was last sent, and not the plan of now. Versions from before
   v7 may say "Segurança" for Tenda 1, or "Atividade a combinar com o RH". They go
   on reading so, and those people are in `mudou` until HR sends again.
@@ -1460,7 +1570,7 @@ one and when, and never which.
 
 ## E-mails
 
-There are twelve, and their texts are in the JSON file:
+There are thirteen, and their texts are in the JSON file:
 
 | Text | When it goes |
 |---|---|
@@ -1476,9 +1586,10 @@ There are twelve, and their texts are in the JSON file:
 | `resultado_publicado` | the result is out, for everybody else in the round |
 | `alocacao` | HR sent them their activities, or sent them again |
 | `inclusao` | HR included them without a sign-up, and they have to finish their registration. The link works for 30 days, and a new one cancels it. Without this text nobody can be included, and everything else works |
+| `mudancas_alocacao` | to HR and to who leads an activity: somebody else [changed the allocation](#the-list-of-changes). Without this text only this e-mail is missing |
 
-A campaign can open without the last four, but **no result can be published
-without the two of the result**, and no allocation can be sent without its own. A text with a field that does not exist is refused when it is loaded. To see one
+A campaign can open without the last five, but **no result can be published
+without the two of the result**, and no allocation can be sent without `alocacao`. A text with a field that does not exist is refused when it is loaded. To see one
 as it arrives (add `--campanha=<code>` for the texts of one campaign):
 
 ```
@@ -2701,7 +2812,8 @@ they are skipped, unless you copy it:
 `PropelMigration_1798650000` only adds. `PropelMigration_1798650100` removes
 what is [no longer used](#what-went-away). `PropelMigration_1798650200` adds one
 column, for the rank an import suggests, `PropelMigration_1799710000` the
-other areas, and `PropelMigration_1799720000` the photo that HR chose.
+other areas, `PropelMigration_1799720000` the photo that HR
+chose, and `PropelMigration_1799900000` who turned off an e-mail.
 
 | Table | Change |
 |---|---|
@@ -2714,6 +2826,7 @@ other areas, and `PropelMigration_1799720000` the photo that HR chose.
 | `voluntario_cadastro` | + `motivacao`, `nunca_participou_em`; + `cargo_sugerido_id`, the rank an import suggests to HR |
 | `voluntario_campanha` | + `publico` |
 | `voluntario_campanha_excecao` | new: campaign, person, who, why |
+| `voluntario_aviso_desligado` | new: who does not want the e-mail about [changes](#the-list-of-changes), in which campaign, since when |
 | `voluntario_email_modelo` | + `campanha_id`, empty for the program's |
 | `voluntario_email` | + `pendente_id`, for the link that proves an address |
 | `voluntario_inscricao` | + `equipes_confirmada_em` |
@@ -3102,7 +3215,7 @@ $feito = $s->alocacoes->mover($ana, $deDemandaId, $para, new Mudanca($user, $mot
    | In the answer | Ask |
    |---|---|
    | `confirmar` is not empty (of each person, also in `pessoas`) | if HR does it all the same: `mesmoAssim`, and a reason |
-   | `a_mao` is true | a reason. The page may offer a few ready ones, and free text |
+   | `a_mao` is true | nothing. The page may offer a few ready reasons, and free text |
    | `ate_sugerido` of a person is not null | until when they worked there, with this hour filled in: `trabalhouAte: [$id => 'HH:MM']`, or `false` when they did not |
 
 4. **Send it again**, with `impressao`. `Recusado::DESATUALIZADO`: something

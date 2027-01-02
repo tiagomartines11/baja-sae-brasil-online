@@ -154,10 +154,10 @@ final class AllocationTest extends AllocationApiTestCase
 
     /**
      * Projeto wants one person and has Ana. HR wants Bia there too: an extra
-     * place. It needs a reason. The demand still reads "1", so that nobody
-     * thinks that more was asked for.
+     * place. HR may say why, and does not have to. The demand still reads "1", so
+     * that nobody thinks that more was asked for.
      */
-    public function testAnExtraPlaceNeedsAReason(): void
+    public function testAnExtraPlace(): void
     {
         $this->withPlace(['Ana' => null, 'Bia' => null]);
         $line = $this->line('projeto', self::WED);
@@ -166,8 +166,7 @@ final class AllocationTest extends AllocationApiTestCase
 
         $this->assertSame('not_possible_now', $this->rehearse($this->placing('Bia', $line))->body['code'] ?? null, 'the place itself is full');
         $this->assertTrue($this->rehearse($extra)->body['is_extra']);
-        $this->assertSame(422, $this->save($extra)->status);
-        $lines = $this->saved($extra, ['reason' => 'Mais trabalho que o previsto'])['board']['lines'];
+        $lines = $this->saved($extra)['board']['lines'];
         $this->assertEqualsCanonicalizing(['asked', 'extra'], array_column($lines, 'kind'));
         $this->assertSame([1, 0], [$lines[0]['places'], $lines[0]['missing']]);
     }

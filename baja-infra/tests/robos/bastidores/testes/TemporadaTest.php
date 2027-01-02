@@ -7,6 +7,7 @@ use Baja\Model\User;
 use Baja\Model\UserQuery;
 use Baja\Voluntario\Alocacao\Lugar;
 use Baja\Voluntario\Alocacao\Mudanca;
+use DateTimeImmutable;
 use Robos\Limpeza;
 use Robos\Regras;
 use Robos\Robo;
@@ -84,11 +85,27 @@ final class TemporadaTest extends ComBanco
         $this->avisarTodos();
         [$quem, $linha] = $this->alguem();
         $this->s->alocacoes->mover($quem, $linha, Lugar::atividade($this->atividades[2], $this->dia), new Mudanca($this->rh, 'NOTA-INTERNA-DO-RH: teste', mesmoAssim: true, avisar: true, trabalhouAte: [$quem => false]));
+        $this->liderar($quem);
         $sai = $this->banco->linha('SELECT candidatura_id, pessoa_id FROM voluntario_alocacao JOIN voluntario_candidatura USING (candidatura_id) JOIN voluntario_inscricao USING (inscricao_id) WHERE encerrada_em IS NULL AND candidatura_id <> ? ORDER BY candidatura_id DESC LIMIT 1', [$quem]);
         $this->s->inscricoes->desistir((int) $sai['candidatura_id'], (int) $sai['pessoa_id']);
         $nova = ['nome' => 'Robô Sete', 'telefone' => '11 90000-0950', 'email' => 'robo-950@robos.invalid', 'sem_cpf' => true];
         $this->s->inclusoes->incluir($this->rodada, $nova, Lugar::atividade($this->atividades[2], $this->dia), new Mudanca($this->rh, 'NOTA-INTERNA-DO-RH: teste', mesmoAssim: true, avisar: true), ['tem_vinculo' => false]);
         $this->s->correcaoEmail->corrigir((int) $this->banco->valor("SELECT pessoa_id FROM pessoa_email WHERE email = 'robo-950@robos.invalid'"), 'robo-950-antigo@robos.invalid', 'NOTA-INTERNA-DO-RH: teste', $this->rh, Robo::PROGRAMA);
+    }
+
+    /** On the second day, because in the evening the places of the first one are over. HR gives somebody a place there, and who leads moves them, and then HR moves them back: the leader is told of that by e-mail. */
+    private function liderar(int $quem): void
+    {
+        $lider = (int) $this->banco->valor("SELECT pessoa_id FROM pessoa_email WHERE email = 'robo-006@robos.invalid'");
+        foreach ([0, 1] as $i) {
+            $this->s->lideres->nomear($this->atividades[$i], $lider, $this->quemRoda);
+        }
+        $amanha = (new DateTimeImmutable($this->dia))->modify('+1 day')->format('Y-m-d');
+        $doRh = fn(): Mudanca => new Mudanca($this->rh, 'NOTA-INTERNA-DO-RH: teste', mesmoAssim: true, avisar: true);
+        $linha = fn(): int => (int) $this->banco->valor('SELECT demanda_id FROM voluntario_alocacao JOIN voluntario_demanda USING (demanda_id) WHERE candidatura_id = ? AND encerrada_em IS NULL AND dia = ?', [$quem, $amanha]);
+        $this->s->alocacoes->colocar($quem, Lugar::atividade($this->atividades[0], $amanha), $doRh());
+        $this->s->alocacaoLider->mover($quem, $linha(), $this->atividades[1], Mudanca::doLider(UserQuery::create()->findOneByUsername('robo-006'), true));
+        $this->s->alocacoes->mover($quem, $linha(), Lugar::atividade($this->atividades[0], $amanha), $doRh());
     }
 
     private function avisarTodos(): void
@@ -111,7 +128,7 @@ final class TemporadaTest extends ComBanco
     {
         self::assertSame([], $this->quebradas());
         $semNada = array_keys(array_filter(array_column((new Regras($this->banco, $this->armazens))->conferir(), 'vezes', 'frase'), static fn(int $vezes): bool => $vezes === 0));
-        self::assertSame([], array_values(preg_grep('/aviso|lugar a mais|RH corrigiu|incluiu sem inscrição|dois lugares|linha tem|limite|aprovações pedidas/', $semNada)));
+        self::assertSame([], array_values(preg_grep('/aviso|lidera|lugar a mais|RH corrigiu|incluiu sem inscrição|dois lugares|linha tem|limite|aprovações pedidas/', $semNada)));
     }
 
     public function testCleaningTakesAwayEverythingASeasonLeaves(): void
@@ -151,14 +168,17 @@ final class TemporadaTest extends ComBanco
             'the result twice' => ["INSERT INTO voluntario_email (chave, modelo_id, pessoa_id, campanha_id, estado, enviar_apos, criado_em) SELECT CONCAT(e.chave, ':2'), e.modelo_id, e.pessoa_id, e.campanha_id, e.estado, e.enviar_apos, e.criado_em FROM voluntario_email e JOIN voluntario_email_modelo m USING (modelo_id) WHERE m.codigo = 'resultado_selecionado' LIMIT 1", 'na fila uma vez só'],
             // About who works where.
             'worked there until an hour at which they were already somewhere else' => ["INSERT INTO voluntario_alocacao (candidatura_id, demanda_id, origem, autor_id, criado_em, encerrada_em, trabalhou_de, trabalhou_ate) SELECT {c}, demanda_id, 'rh', {rh}, NOW(), NOW(), CONCAT(dia, ' 08:00:00'), CONCAT(dia, ' 12:00:00') FROM voluntario_demanda WHERE demanda_id = {l}; INSERT INTO voluntario_alocacao (candidatura_id, demanda_id, origem, autor_id, criado_em, encerrada_em, trabalhou_de, trabalhou_ate) SELECT {c}, demanda_id, 'rh', {rh}, NOW(), NOW(), CONCAT(dia, ' 10:00:00'), CONCAT(dia, ' 11:00:00') FROM voluntario_demanda WHERE demanda_id = {l}", 'dois lugares ao mesmo tempo'],
-            'an extra place without a reason' => ['UPDATE voluntario_alocacao SET motivo = NULL WHERE alocacao_id = {a}', 'lugar a mais'],
+            'an extra place, and nobody knows who made it' => ['UPDATE voluntario_demanda SET autor_id = NULL WHERE demanda_id = {l}', 'lugar a mais'],
+            'a leader moved somebody to an activity of somebody else' => ["DELETE FROM user_role WHERE scope_type = 'atividade' ORDER BY grant_id LIMIT 1", 'Quem lidera só mudou alguém'],
+            'a leader moved somebody to other hours' => ["UPDATE voluntario_demanda SET inicio = TIMESTAMP(dia, '09:00:00'), fim = TIMESTAMP(dia, '10:00:00') WHERE demanda_id IN (SELECT demanda_id FROM voluntario_alocacao WHERE origem = 'lider')", 'Quem lidera só mudou alguém'],
+            'the e-mail of who leads went to somebody else' => ["UPDATE voluntario_email SET pessoa_id = {p} WHERE chave LIKE 'mudancas:%'", 'só foi a quem lidera'],
             'included, and nobody knows why' => ["UPDATE voluntario_inclusao SET motivo = ' '", 'incluiu sem inscrição tem o motivo'],
             'an address was corrected, and the old one was not told' => ["DELETE FROM voluntario_email WHERE chave LIKE 'email_corrigido:%'", 'Cada e-mail que o RH corrigiu'],
             'told, and no e-mail' => ["DELETE FROM voluntario_email WHERE chave = CONCAT('alocacao:', $aviso)", 'teve um e-mail'],
-            'told again what they had already read' => ["UPDATE voluntario_alocacao_envio SET encerrado_em = NULL WHERE candidatura_id = {c}; UPDATE voluntario_alocacao_envio SET impressao = REPEAT('0', 64) WHERE candidatura_id = {c}", 'sem nada de novo'],
+            'told again what they had already read' => ["UPDATE voluntario_alocacao_envio SET encerrado_em = NULL WHERE candidatura_id = {c}; UPDATE voluntario_alocacao_envio SET impressao = REPEAT('0', 64), conteudo = '[]' WHERE candidatura_id = {c}", 'sem nada de novo'],
             'told to ask HR, and not what they do' => ["UPDATE voluntario_alocacao_envio SET conteudo = JSON_SET(conteudo, '$[0].atividades[0].nome', 'Atividade a combinar com o RH') WHERE envio_id = $aviso", 'pelo nome de cada uma'],
             "HR's reason in what they were told" => ["UPDATE voluntario_alocacao_envio SET mensagem = 'NOTA-INTERNA-DO-RH: x' WHERE envio_id = $aviso", 'escreveu para si'],
-            'no place any more, and the page still shows work' => ["UPDATE voluntario_alocacao SET encerrada_em = NOW() WHERE candidatura_id = {c}; UPDATE voluntario_demanda SET estado = 'cancelada' WHERE demanda_id = {l}; UPDATE voluntario_candidatura SET estado = 'desistiu' WHERE candidatura_id = {c}; INSERT INTO voluntario_candidatura_mudanca (candidatura_id, de, para, origem, criado_em) VALUES ({c}, 'selecionado', 'desistiu', 'pessoa', NOW())", 'nenhum aviso valendo'],
+            'no place any more, and the page still shows work' => ["UPDATE voluntario_alocacao SET encerrada_em = NOW() WHERE candidatura_id = {c} AND encerrada_em IS NULL; UPDATE voluntario_demanda SET estado = 'cancelada' WHERE demanda_id = {l}; UPDATE voluntario_candidatura SET estado = 'desistiu' WHERE candidatura_id = {c}; INSERT INTO voluntario_candidatura_mudanca (candidatura_id, de, para, origem, criado_em) VALUES ({c}, 'selecionado', 'desistiu', 'pessoa', NOW())", 'nenhum aviso valendo'],
         ];
     }
 

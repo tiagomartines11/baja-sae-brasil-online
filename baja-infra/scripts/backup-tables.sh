@@ -75,7 +75,8 @@ backup_daily_only_tables() {
         pessoa_relacao_restricao pessoa_situacao pessoa_vinculo \
         voluntario_aceite voluntario_alocacao voluntario_alocacao_envio \
         voluntario_alocacao_resposta voluntario_atividade \
-        voluntario_atividade_lider voluntario_cadastro \
+        voluntario_atividade_lider voluntario_aviso_desligado \
+        voluntario_cadastro \
         voluntario_cadastro_mudanca voluntario_campanha \
         voluntario_campanha_excecao voluntario_candidatura \
         voluntario_candidatura_mudanca voluntario_demanda \

@@ -128,22 +128,28 @@ final class AllocationEndpoints
                 throw ApiError::invalidFields([$field => $message]);
             }
         }
-        $worked = $body['worked_until'] ?? [];
-        if (!is_array($worked) || array_filter($worked, static fn(mixed $until): bool => !is_string($until) && $until !== false) !== []) {
-            throw ApiError::invalidFields(['worked_until' => 'Escreva a hora assim: 12:30.']);
-        }
         $messages = $body['messages'] ?? [];
         if (!is_array($messages) || array_filter($messages, static fn(mixed $text): bool => !is_string($text)) !== []) {
             throw ApiError::invalidFields(['messages' => 'Confira a mensagem.']);
         }
-        $mark = $body['mark'] ?? null;
-        if (!$rehearsal && !is_string($mark)) {
-            throw ApiError::invalidFields(['mark' => 'Falta dizer o que estava na tela.']);
-        }
         return new Mudanca(
             HrArea::user($request), HrArea::text($request, 'reason'), $body['confirmed'] ?? false, $body['tell'] ?? false,
-            self::numbers($body['without_telling'] ?? [], 'without_telling'), $worked, $rehearsal, $rehearsal ? null : $mark, $messages
+            self::numbers($body['without_telling'] ?? [], 'without_telling'), self::worked($request), $rehearsal, $rehearsal ? null : self::mark($request), $messages
         );
+    }
+
+    /** Until when each person worked in a place that has started. @return array<int, string|false> */
+    public static function worked(Request $request): array
+    {
+        $worked = $request->body['worked_until'] ?? [];
+        return is_array($worked) && array_filter($worked, static fn(mixed $until): bool => !is_string($until) && $until !== false) === [] ? $worked : throw ApiError::invalidFields(['worked_until' => 'Escreva a hora assim: 12:30.']);
+    }
+
+    /** What the rehearsal on the screen answered. Required to save. */
+    public static function mark(Request $request): string
+    {
+        $mark = $request->body['mark'] ?? null;
+        return is_string($mark) ? $mark : throw ApiError::invalidFields(['mark' => 'Falta dizer o que estava na tela.']);
     }
 
     /** @param mixed $change see AllocationChange in docs/app-api.yaml @return array<string, mixed> Alocacoes' "Feito" */
@@ -273,7 +279,7 @@ final class AllocationEndpoints
         return is_string($value) ? $value : throw ApiError::invalidFields([$field => 'Não entendemos este pedido. Recarregue a página.']);
     }
 
-    private static function notUnderstood(): ApiError
+    public static function notUnderstood(): ApiError
     {
         return ApiError::invalidFields(['change' => 'Não entendemos este pedido. Recarregue a página.']);
     }

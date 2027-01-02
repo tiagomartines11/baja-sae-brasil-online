@@ -11,6 +11,7 @@
 	let {
 		list,
 		nobody,
+		counts = ['pessoa', 'pessoas'],
 		button,
 		more,
 		children
@@ -19,6 +20,8 @@
 		list: PagedList<Item, any>;
 		/** What to say when the list is empty. */
 		nobody: string;
+		/** What is counted: one, and several. */
+		counts?: [string, string];
 		button?: Snippet;
 		/** After what the last button did, in the same line. */
 		more?: Snippet;
@@ -30,7 +33,7 @@
 
 <div class="toolbar">
 	<div class="count">
-		<strong role="status">{list.current === null ? '' : total === 1 ? '1 pessoa' : `${total} pessoas`}</strong>
+		<strong role="status">{list.current === null ? '' : `${total} ${counts[total === 1 ? 0 : 1]}`}</strong>
 		{#if list.current !== null && list.current.pages > 1}
 			<button type="button" class="button" disabled={list.isLoading || list.current.page === 1} onclick={() => list.load((list.current?.page ?? 2) - 1)}>Anterior</button>
 			<span>Página {list.current.page} de {list.current.pages}</span>

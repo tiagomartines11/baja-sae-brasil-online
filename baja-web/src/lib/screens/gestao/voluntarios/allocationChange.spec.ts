@@ -70,6 +70,16 @@ describe('the reason', () => {
 		// The most important line of this file: it is never in what the person reads.
 		expect(JSON.stringify(sent[1].body.messages)).not.toContain('MOTIVO');
 	});
+	it('may be said for an extra place, and does not have to be', async () => {
+		for (const [reason, goes] of [['', ''], ['Faltou alguém', 'Faltou alguém']]) {
+			const { change, sent } = withAnswers(answer({ is_extra: true }), saved());
+			await change.rehearse(WANTED);
+			expect([change.asksReason, change.mustSayWhy]).toEqual([true, false]);
+			change.reason = reason;
+			await change.save(true);
+			expect([change.step, sent[1].body.reason]).toEqual(['done', goes]);
+		}
+	});
 	it('does not stay for the next change', async () => {
 		const { change } = withAnswers(answer({ is_extra: true }), answer());
 		await change.rehearse(WANTED);

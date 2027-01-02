@@ -95,10 +95,31 @@ final class Conteudo
         }, $daLinha);
     }
 
-    /** Two contents with the same fingerprint say the same. Without the names: correcting a spelling makes nobody confirm again. */
+    /** The days, the hours and the activities. Without the names: see igual(). */
     public static function impressao(array $conteudo): string
     {
         return self::marca($conteudo, static fn(array $atividades): array => array_column($atividades, 'id'));
+    }
+
+    /**
+     * Would they read the same as last time? The same fingerprint, and the same names: an activity that has another
+     * name now is something to tell, and nobody confirms again because of it (see compromisso()).
+     *
+     * An activity with nothing above it in $lida is not different because there is something now: the versions sent before v7 never said it.
+     */
+    public static function igual(array $lida, array $agora): bool
+    {
+        if (self::impressao($lida) !== self::impressao($agora)) {
+            return false;
+        }
+        $todas = static fn(array $conteudo): array => array_merge([], ...array_map(static fn(array $d) => array_merge($d['atividades'], ...array_column($d['feito'] ?? [], 'atividades')), $conteudo));
+        $novas = $todas($agora);
+        foreach ($todas($lida) as $i => $a) {
+            if ($a['nome'] !== $novas[$i]['nome'] || (isset($a['topo']) && $a['topo'] !== ($novas[$i]['topo'] ?? null))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -130,7 +151,7 @@ final class Conteudo
         $mudancas = [];
         foreach (array_keys($antes + $agora) as $dia) {
             [$a, $d] = [isset($antes[$dia]) ? [$antes[$dia]] : [], isset($agora[$dia]) ? [$agora[$dia]] : []];
-            if (self::impressao($a) !== self::impressao($d)) {
+            if (!self::igual($a, $d)) {
                 $mudancas[$dia] = ['dia' => $dia === '' ? null : $dia, 'antes' => self::paraLer($a)[0] ?? null, 'agora' => self::paraLer($d)[0] ?? null];
             }
         }

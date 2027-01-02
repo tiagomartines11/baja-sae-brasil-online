@@ -20,7 +20,7 @@
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { session } from '#lib/session/session.svelte.ts';
 	import { clockLabel, momentLabel } from '#lib/screens/voluntarios/dates.ts';
-	import { allocationAddress, dayLine, doneLines, emailLine, fewNames, FILTERS, firstName, isCalled, isIn, SITUATION, whichDay, WHO_TELLS, type AllocationMessage, type Filter } from './allocation.ts';
+	import { allocationAddress, dayLine, doneLines, emailLine, fewNames, FILTERS, FIRST_SENDING, firstName, isCalled, isIn, SITUATION, whichDay, WHO_TELLS, type AllocationMessage, type Filter } from './allocation.ts';
 	import AllocationFrame from './components/AllocationFrame.svelte';
 	import AnswerDialog from './components/AnswerDialog.svelte';
 	import EmailServiceNotice from './components/EmailServiceNotice.svelte';
@@ -108,6 +108,7 @@
 						<label class="choice"><input type="checkbox" disabled={free.length === 0} checked={free.length > 0 && free.every(({ id }) => marked.includes(id))} onchange={(event) => (marked = event.currentTarget.checked ? free.map(({ id }) => id) : [])} />Marcar todas ({free.length})</label>
 						<button type="button" class="button primary" disabled={chosen.length === 0} onclick={() => (telling = chosen)}>Avisar {chosen.length === 1 ? '1 pessoa' : `${chosen.length} pessoas`}</button>
 					</div>
+					{#if data.told === 0}<p>{FIRST_SENDING}</p>{/if}
 				{:else}<p class="bar">{WHO_TELLS}</p>{/if}
 				<p class="bar read"><span role="status">{screen.error === null ? `Lista das ${readAt}` : 'Não foi possível atualizar. Tente de novo.'}</span><button type="button" class="button" onclick={refresh}>Atualizar</button></p>
 				<ul>
@@ -161,6 +162,7 @@
 	{@const people = telling}
 	<ConfirmDialog title="Avisar {fewNames(people)}?" confirmLabel="Enviar aviso" busyLabel="Enviando…" confirm={() => tell(people)} receipt={receipt || 'Aviso enviado.'} onclose={closed}>
 		<p>{people.length === 1 ? `${firstName(people[0].name)} recebe um e-mail e passa a ver os seus dias na página de voluntário.` : 'Cada pessoa recebe um e-mail e passa a ver os seus dias na página de voluntário.'}</p>
+		{#if screen.data?.told === 0}<p>{FIRST_SENDING}</p>{/if}
 		<label class="field"><span>{people.length === 1 ? `Mensagem que ${firstName(people[0].name)} vai ler (opcional)` : `Mensagem que todas as ${people.length} pessoas vão ler (opcional)`}</span><textarea class="input" rows="4" maxlength="500" bind:value={message}></textarea></label>
 	</ConfirmDialog>
 {/if}

@@ -3177,6 +3177,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/manage/volunteers/round/led": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who works in the activities somebody leads, on each day, with "4 de 5" */
+        get: operations["getLedAllocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/led/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who leads an activity moves somebody among the activities they lead, or swaps two people. Who has to be told is told */
+        post: operations["changeLedAllocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/led/was-saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The answer to a change of who leads an activity was lost on the way: did it work? */
+        post: operations["wasLedAllocationSaved"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/led/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What changed in the activities somebody leads: who, when, from where and to where */
+        post: operations["listLedAllocationChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/allocation/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every change of the allocation of a round: who, when, from where and to where, and why */
+        post: operations["listAllocationChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/manage/volunteers/round/changes/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Does whoever asks get the e-mail about changes of the allocation? For HR, and for who leads an activity */
+        get: operations["getChangesEmail"];
+        put?: never;
+        /** Turns their own e-mail about changes on or off, for this event */
+        post: operations["turnChangesEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/manage/volunteers/round/allocation/messages": {
         parameters: {
             query?: never;
@@ -5792,7 +5895,7 @@ export interface components {
             time: string;
             /** @description What HR has to read and confirm */
             confirm: string[];
-            /** @description It makes an extra place: a reason is required */
+            /** @description It makes an extra place. A reason is welcome, and not required */
             is_extra: boolean;
             people: {
                 person: number;
@@ -5814,6 +5917,171 @@ export interface components {
             }[];
             board: components["schemas"]["Allocation"] | null;
         };
+        /** @description "4 de 5", or "4 de 4, falta 1 juiz": who is there, against who was asked for. Null: nobody is there, and nobody was asked for */
+        PeopleCount: string | null;
+        LedAllocation: {
+            id: number;
+            name: string;
+            event_name: string;
+            from: string;
+            to: string;
+            /** @description On our clock */
+            today: string;
+            /** @description Why this user can move nobody now. Null: they can */
+            why_not: string | null;
+            /** @description A tree, in order */
+            activities: {
+                id: number;
+                name: string;
+                level: number;
+                /** @description False: they only read it */
+                is_led: boolean;
+            }[];
+            /** @description Only days and activities with something to show. Empty before the result is published */
+            days: {
+                /** @description Null for reports */
+                day: string | null;
+                activities: components["schemas"]["LedAllocationActivity"][];
+            }[];
+        };
+        LedAllocationActivity: {
+            id: number;
+            count: components["schemas"]["PeopleCount"];
+            /** @description How many are there because it is the default activity of the day. Not in "count" */
+            by_default: number;
+            people: {
+                /** @description Their candidacy in this round */
+                person: number;
+                line: number;
+                name: string;
+                nickname: string | null;
+                role: string | null;
+                state: string;
+                /** @description Null until they confirm that they are coming, unless this user has voluntario.read */
+                phone: string | null;
+                /** @description When the place begins. Two people can swap when this and "to" are the same */
+                place_from: string | null;
+                /** @description Later than the place begins when they came from another one during the day */
+                from: string | null;
+                to: string | null;
+                /** @description Why this person cannot be moved by who leads */
+                why_not: string | null;
+            }[];
+        };
+        /** @description Each names the place the person was on, so that an old page is refused */
+        LedAllocationChange: {
+            /** @constant */
+            kind: "move";
+            person: number;
+            line: number;
+            to: components["schemas"]["SameHoursTarget"];
+        } | {
+            /** @constant */
+            kind: "swap";
+            person: number;
+            line: number;
+            other: number;
+            other_line: number;
+        };
+        /** @description Another activity, on the day and at the hours of the place they leave */
+        SameHoursTarget: {
+            /** @constant */
+            kind: "same_hours";
+            activity: number;
+        };
+        /** @description As AllocationChanged. "photo" and "earlier_changes" are always empty, and the phone is there only for who confirmed that they are coming */
+        LedAllocationChanged: {
+            /** @description False in a rehearsal */
+            saved: boolean;
+            mark: string;
+            at: string;
+            /** @description The hour on our clock */
+            time: string;
+            /** @description What they have to read and confirm */
+            confirm: string[];
+            /** @description It makes an extra place */
+            is_extra: boolean;
+            people: {
+                person: number;
+                name: string;
+                nickname: string | null;
+                photo: string | null;
+                phone: string | null;
+                changes: components["schemas"]["AllocationDayChange"][];
+                /** @description They were never told these: a new sending tells them too */
+                earlier_changes: components["schemas"]["AllocationDayChange"][];
+                confirm: string[];
+                /** @description Ask until when they worked, with this hour filled in. Null: do not ask */
+                worked_until: string | null;
+                /** @description Telling them sends something new. Only then a message can go */
+                would_be_told: boolean;
+                told: boolean;
+                /** @description Why */
+                cannot_tell: string | null;
+            }[];
+            /** @description Of each activity it touches, on that day */
+            counts: {
+                activity: number;
+                name: string;
+                before: components["schemas"]["PeopleCount"];
+                now: components["schemas"]["PeopleCount"];
+            }[];
+            /** @description The page as it is now. Null: nothing was saved */
+            board: components["schemas"]["LedAllocation"] | null;
+        };
+        AllocationChanges: {
+            items: components["schemas"]["AllocationChangeMade"][];
+            total: number;
+            page: number;
+            pages: number;
+        };
+        ChangesEmail: {
+            /** @description They did not turn it off */
+            is_on: boolean;
+            /** @description Their own, where it goes */
+            address: string | null;
+            /**
+             * @description Why they get none although it is on. no_role: neither HR of this program nor leads anything here. no_record: no volunteer record is connected to this login. no_address: the record has no e-mail. no_text: the program does not have the text of this e-mail
+             * @enum {string|null}
+             */
+            why_not: "no_role" | "no_record" | "no_address" | "no_text" | null;
+            event: string;
+        };
+        AllocationChangeMade: {
+            id: string;
+            at: string;
+            /** @description Username. Null: the person, or an account that is gone */
+            by: string | null;
+            /**
+             * @description waitlist: HR called them from it. person: they gave up
+             * @enum {unknown}
+             */
+            made_by: "hr" | "leader" | "waitlist" | "person";
+            /** @description Their candidacy in this round */
+            person: number;
+            name: string;
+            /** @description Null for reports */
+            day: string | null;
+            /** @description Null: they had no place that day */
+            from: components["schemas"]["PlaceOfChange"] | null;
+            /** @description Null: they have no place that day any more */
+            to: components["schemas"]["PlaceOfChange"] | null;
+            /** @description They have no place in the round any more */
+            left_event: boolean;
+            /** @description Only HR gets them */
+            reasons: string[];
+        };
+        PlaceOfChange: {
+            name: string;
+            from: string | null;
+            to: string | null;
+        };
+        LedAllocationWasSaved: {
+            saved: boolean;
+            told_people: number[];
+            /** @description The page as it is now. Null: nothing was saved */
+            board: components["schemas"]["LedAllocation"] | null;
+        };
         AllocationIncluded: {
             /** @description False in a rehearsal, and when somebody cannot be told: then nothing was saved, for anybody */
             saved: boolean;
@@ -5823,7 +6091,7 @@ export interface components {
             time: string;
             /** @description What HR has to read and confirm */
             confirm: string[];
-            /** @description It makes an extra place: a reason is required */
+            /** @description It makes an extra place. A reason is welcome, and not required */
             is_extra: boolean;
             people: {
                 person: number;
@@ -14593,7 +14861,7 @@ export interface operations {
                     change: components["schemas"]["AllocationChange"];
                     /** @description Only says what would happen */
                     rehearsal: boolean;
-                    /** @description Only HR reads it. Required for an extra place, and with "confirmed" */
+                    /** @description Only HR reads it. Required with "confirmed" */
                     reason?: string;
                     /** @description HR read what is in "confirm", and goes on */
                     confirmed?: boolean;
@@ -14746,6 +15014,266 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AllocationAccepted"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getLedAllocation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For who leads an activity: only theirs and the ones below. Whoever writes the demand of the whole program reads all of them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedAllocation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    changeLedAllocation: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    change: components["schemas"]["LedAllocationChange"];
+                    /** @description Only says what would happen */
+                    rehearsal: boolean;
+                    /** @description They read what is in "confirm", and go on */
+                    confirmed?: boolean;
+                    /** @description By person: "10:42", or false for who did not work */
+                    worked_until?: {
+                        [key: string]: string | boolean;
+                    };
+                    /** @description Of the rehearsal. Required to save */
+                    mark?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description With "rehearsal", nothing was saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedAllocationChanged"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    wasLedAllocationSaved: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description "at" of the rehearsal */
+                    since: string;
+                    people: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedAllocationWasSaved"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listLedAllocationChanges: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    /** @description It has none */
+                    filters?: Record<string, never>;
+                    /**
+                     * @description Blank: newest first
+                     * @enum {string}
+                     */
+                    sort?: "" | "when" | "-when" | "who" | "-who" | "person" | "-person" | "day" | "-day" | "from" | "-from" | "to" | "-to";
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description From the first sending of HR on. "reasons" is always empty */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationChanges"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAllocationChanges: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    filters?: {
+                        /** @enum {unknown} */
+                        made_by?: "" | "hr" | "leader" | "waitlist" | "person";
+                    };
+                    /**
+                     * @description Blank: newest first
+                     * @enum {string}
+                     */
+                    sort?: "" | "when" | "-when" | "who" | "-who" | "person" | "-person" | "day" | "-day" | "from" | "-from" | "to" | "-to";
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description It changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllocationChanges"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getChangesEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+                round: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Only about themselves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesEmail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    turnChangesEmail: {
+        parameters: {
+            query: {
+                /** @description programa.programa_id */
+                prog: components["parameters"]["Programa"];
+                /** @description For who leads an activity, and has no permission in the whole program: that activity */
+                activity?: components["parameters"]["LedActivity"];
+            };
+            header: {
+                /** @description csrf_token of the last GET /api/app/session */
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    round: number;
+                    is_on: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description How it is now. 409 "not_possible_now": they have no record, so there is nothing to turn off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesEmail"];
                 };
             };
             default: components["responses"]["Error"];

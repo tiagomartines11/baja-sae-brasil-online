@@ -20,7 +20,7 @@ use PHPUnit\Framework\Attributes\Group;
  *     substituir   somebody takes the place of somebody else
  *
  * An activity always has room. When the demand has no free place there, HR
- * makes an extra one, for one person, and says why. It is counted apart, so
+ * makes an extra one, for one person, and may say why. It is counted apart, so
  * what was planned can still be read: "10 pedidas, mais 1 à mão".
  *
  * What happens to a day that has already begun is in MeioDoDiaTest.
@@ -48,8 +48,8 @@ final class MudarAlocacaoTest extends AlocacaoDbTestCase
 
     /**
      * Projeto asks for one person on Wednesday, and Ana is that one. HR also
-     * wants Bia there, so she gets an extra place, with a reason. The demand
-     * still reads "1". When Bia leaves, the extra place is gone.
+     * wants Bia there, so she gets an extra place. HR may say why, and does not
+     * have to. The demand still reads "1". When Bia leaves, the extra place is gone.
      */
     public function testAnExtraPlace(): void
     {
@@ -60,7 +60,6 @@ final class MudarAlocacaoTest extends AlocacaoDbTestCase
         $this->assertSame([false, [$linha], [1, 1, 0, 0]], [$feito['a_mao'], $this->lugares($ana), $this->total('projeto')], 'the free place of the demand');
 
         $this->recusa(Recusado::EM_USO, fn() => $this->s->alocacoes->colocar($bia, Lugar::linha($linha), new Mudanca($this->gerente, 'x', mesmoAssim: true)));
-        $this->recusa(Recusado::VALOR_INVALIDO, fn() => $this->s->alocacoes->colocar($bia, $this->aqui('projeto'), new Mudanca($this->gerente)), 'no reason');
         $feito = $this->s->alocacoes->colocar($bia, $this->aqui('projeto'), new Mudanca($this->gerente, 'Muita fila na prova'));
         $this->assertSame([true, true, []], [$feito['salvou'], $feito['a_mao'], $feito['confirmar']]);
         $this->assertSame([1, 1, 1, 0], $this->total('projeto'));
@@ -75,7 +74,8 @@ final class MudarAlocacaoTest extends AlocacaoDbTestCase
         $this->recusa(Recusado::EM_USO, fn() => $this->s->alocacoes->colocar($caio, Lugar::linha($extra), new Mudanca($this->gerente, 'x')));
 
         // Also when it is the person who leaves the event.
-        $this->s->alocacoes->colocar($caio, $this->aqui('projeto'), new Mudanca($this->gerente, 'Muita fila na prova'));
+        $this->assertTrue($this->s->alocacoes->colocar($caio, $this->aqui('projeto'), new Mudanca($this->gerente))['a_mao']);
+        $this->assertNull($this->s->alocacoes->mudancas($caio, $this->rh)[0]['motivo'], 'nobody asked why');
         $this->s->inscricoes->desistir($caio, $this->pessoaDe($caio));
         $this->assertSame([1, 1, 0, 0], $this->total('projeto'));
     }

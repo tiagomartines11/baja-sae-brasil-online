@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	allocationPages, asksFor, dayLine, dayOf, dayState, emailLine, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, openingDay, untoldLine, willRead,
+	allocationPages, asksFor, dayLine, dayOf, dayState, emailLine, FILTERS, fullness, hasProblem, isCalled, isIn, linesOf, mayBeSaved, messagesToSend, namesOf, needsReason, offersReason, openingDay, untoldLine, willRead,
 	type AllocatedPerson, type AllocationDay, type AllocationLine
 } from './allocation.ts';
 
@@ -83,8 +83,9 @@ describe('the board', () => {
 });
 
 describe('a change', () => {
-	it('asks for a reason only for an extra place, or when something is not right', () => {
-		expect([needsReason({ is_extra: false, confirm: [] }), needsReason({ is_extra: true, confirm: [] }), needsReason({ is_extra: false, confirm: ['Fora do horário'] })]).toEqual([false, true, true]);
+	it('needs a reason when something is not right, and only offers one for an extra place', () => {
+		const changes = [{ is_extra: false, confirm: [] }, { is_extra: true, confirm: [] }, { is_extra: false, confirm: ['Fora do horário'] }];
+		expect([changes.map(needsReason), changes.map(offersReason)]).toEqual([[false, false, true], [false, true, true]]);
 	});
 	it('writes a day as the person reads it', () => {
 		expect(dayLine({ day: FRI, from: '10:42', to: '12:00', activities: ['Motor'], tops: [null], done: [] })).toBe('Motor, das 10:42 às 12:00');

@@ -18,7 +18,7 @@ export interface Dia {
   activities: string[]
   /** In the order of activities: the name of the one at the top above each; null when it is at the top itself. */
   tops: (string | null)[]
-  done: { from: string; to: string; activities: string[] }[]
+  done: { from: string; to: string; activities: string[]; tops: (string | null)[] }[]
 }
 export interface Pagina {
   /** Which version is on the screen. An answer sends it back. */
@@ -108,4 +108,25 @@ export class Atividades {
 export function mesmosDias(a: readonly Dia[], b: readonly Dia[]): boolean {
   const so = (dias: readonly Dia[]): string => JSON.stringify(dias.map(({ day, from, to, activities, tops, done }) => [day, from, to, activities, tops, done.map((d) => [d.from, d.to, d.activities])]))
   return so(a) === so(b)
+}
+
+/**
+ * Is what somebody who leads read about telling this person what happened? It is the person's own page that says so.
+ *
+ * Told: there is a new version on it. Not told, with the warning "fale com ela": it still says something else. Not
+ * told, and no warning: it already said the right thing. That is so when HR moves somebody and does not tell them,
+ * and who leads then puts them back: what they last read is true again, and there is nothing to send.
+ *
+ * @param agora what HR's list says that they do, after the change
+ */
+export function avisoCerto({ told, cannot_tell }: { told: boolean; cannot_tell: string | null }, antes: Pagina | null, depois: Pagina | null, agora: readonly Dia[]): boolean {
+  const nova = (depois?.number ?? 0) > (antes?.number ?? 0)
+  const leCerto = depois !== null && mesmosDias(depois.days, agora)
+  return nova === told && leCerto === (cannot_tell === null)
+}
+
+/** What an answer is about: the days, the hours, and the activities at the top. From Tenda 1 to Tenda 2, both of Segurança, it is the same. */
+export function compromisso(dias: readonly Dia[]): string {
+  const principais = (d: { activities: string[]; tops: (string | null)[] }): string[] => [...new Set(d.activities.map((a, i) => d.tops[i] ?? a))]
+  return JSON.stringify(dias.map((d) => [d.day, d.from, d.to, principais(d), d.done.map((f) => [f.from, f.to, principais(f)])]))
 }

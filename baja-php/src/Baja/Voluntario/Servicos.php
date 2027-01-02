@@ -109,6 +109,9 @@ final class Servicos
     public readonly Selecoes $selecoes;
     public readonly Candidatos $candidatos;
     public readonly Alocacoes $alocacoes;
+    public readonly AlocacaoLider $alocacaoLider;
+    public readonly MudancasAlocacao $mudancasAlocacao;
+    public readonly AvisosMudanca $avisosMudanca;
     public readonly EnviosAlocacao $enviosAlocacao;
     public readonly Inclusoes $inclusoes;
     public readonly MinhaAlocacao $minhaAlocacao;
@@ -151,7 +154,9 @@ final class Servicos
         $this->rodadas = new Rodadas($banco, $relogio, $this->cadastros, $this->registro);
         $porLugar = new SigilosasPorLugar($banco, $relogio);
         $nomesCozinha = new NomesCozinha($banco);
-        $this->candidaturas = new Candidaturas($banco, $relogio, $porLugar);
+        $this->mudancasAlocacao = new MudancasAlocacao($banco);
+        $this->avisosMudanca = new AvisosMudanca($banco, $relogio, $this->pessoas, $this->cadastros, $this->modelos, $this->fila, $this->mudancasAlocacao);
+        $this->candidaturas = new Candidaturas($banco, $relogio, $porLugar, $this->avisosMudanca);
         $this->fotos = new Fotos($banco, $relogio, $this->pessoas, $this->acesso, new Armazens(), $this->registro, new Vagas($banco, 'foto', quantas: 2, esperar: 8), new AvisoFoto($banco, $this->pessoas, $this->modelos, $this->fila));
         $this->exclusao = new ExclusaoPessoa($banco, $relogio, $this->fotos);
 
@@ -173,7 +178,7 @@ final class Servicos
         $this->itensRh = new ItensRh($banco, $relogio, $this->itens, $this->cozinha);
         $marcas = new MarcasInclusao($banco, $this->programas);
         $confirmacao = new ConfirmacaoUniao($banco, $relogio, $this->pessoas, $this->links, $this->fila, $this->programas);
-        $this->despacho = new Despacho($banco, $relogio, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas, $confirmacao, $this->cpfInformado), new CotaDiaria($banco, $relogio));
+        $this->despacho = new Despacho($banco, $relogio, new Mensagens($banco, $relogio, $this->pessoas, $this->links, $this->modelos, $this->itens, $publicos, $marcas, $confirmacao, $this->cpfInformado, $this->avisosMudanca), new CotaDiaria($banco, $relogio));
         $this->estadoEmails = new EstadoServico($banco, $relogio);
         $this->registroCadastro = new RegistroCadastro($banco, $relogio, $this->pessoas, $this->cadastros, $this->programas, $this->registro);
         $this->campanhas = new Campanhas($banco, $relogio, $this->cadastros, $this->textos, $this->formularios, $this->modelos, $this->programas, $this->pessoas, $publicos, $this->registro);
@@ -193,9 +198,10 @@ final class Servicos
         $this->pedidosChefe = new PedidosChefe($banco, $relogio, $this->pessoas, $this->regras);
         $this->selecoes = new Selecoes($banco, $relogio, $entrada, $this->regras, $this->rodadas, $this->candidaturas);
         $this->publicacao = new Publicacao($banco, $relogio, $this->selecoes, $this->candidaturas, $this->fila, $porLugar, $this->registro);
-        $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras, $marcas);
+        $this->candidatos = new Candidatos($banco, $relogio, $this->cadastros, $this->candidaturas, $this->itens, $this->fila, $entrada, $this->regras, $marcas, $this->avisosMudanca);
         $this->enviosAlocacao = new EnviosAlocacao($banco, $relogio, $this->candidaturas, $this->itens, $this->fila, $retratos, $versoes);
-        $this->alocacoes = new Alocacoes($banco, $relogio, $retratos, $this->enviosAlocacao);
+        $this->alocacoes = new Alocacoes($banco, $relogio, $retratos, $this->enviosAlocacao, $this->avisosMudanca);
+        $this->alocacaoLider = new AlocacaoLider($banco, $relogio, $retratos, $this->demandas, $this->alocacoes);
         $this->inclusoes = new Inclusoes(
             $banco, $relogio, $this->pessoas, $this->acesso, $this->cpf, $this->cpfInformado, $this->ficha, $this->registroCadastro, $this->relacoes, $this->candidaturas, $this->alocacoes, $this->itens, $publicos, $this->links, $this->fila, $marcas, $this->correcaoEmail, $this->registro
         );

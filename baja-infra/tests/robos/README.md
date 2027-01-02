@@ -109,7 +109,15 @@ the system's own code, so this part runs on staging too.
    with a page that was open since before the change, and must be refused.
    HR also tries what must be refused, saves an old screen, and changes the same
    person twice at the same instant.
-7. **Somebody who never signed up.** `robo-950` is in no list until HR looks for
+7. **Who leads an activity changes it too.** The volunteer of step 1 leads a second
+   one now. Before the first sending they may move nobody. After it they move
+   somebody and swap two people between their activities, while some of what HR
+   changed was not sent yet. Then HR tells everybody, somebody confirms, and is moved:
+   the answer must stay only when the day, the hours and the main activity are the
+   same. They try what is somebody else's, and press at the same instant as HR. What they did must be on HR's list of
+   changes and on theirs, and they get an e-mail about what HR changed there
+   ([robos/lideranca.ts](robos/lideranca.ts)).
+8. **Somebody who never signed up.** `robo-950` is in no list until HR looks for
    their CPF, finds nobody, and gives them a place, with a wrong address. HR
    corrects the address three times, all that a day allows, and the fourth must be
    refused. The wrong address is only told that it changed, and the link it got no
@@ -117,12 +125,12 @@ the system's own code, so this part runs on staging too.
    a link and complete the registration themselves. HR also tries to include who is already
    there, who waits and whom it refused. Only one of the two HR robots has the
    role for this; the other must not even be able to search.
-8. **The caterer.** `robo-904` has only the role "Lista da cozinha", and only on
+9. **The caterer.** `robo-904` has only the role "Lista da cozinha", and only on
    the robots' competition. HR's robots and a volunteer try to open the list,
    and the caterer tries what has people's names in it: all of them must be refused.
    In "Ver totais", HR's robots must read how many people answered about food, and
    not what; and the sizes of the shirts all the same.
-9. **During the event.** The robots' event begins on the day of the run, so two
+10. **During the event.** The robots' event begins on the day of the run, so two
    people change places in the middle of the work.
 
 Every change is tried first without saving, as the page does, and after each
@@ -294,7 +302,8 @@ database; the others are at the top of [robos/diario.ts](robos/diario.ts)).
 What comes after the sign-ups begins in [robos/temporada.ts](robos/temporada.ts),
 which only says the order. The selection is in
 [robos/selecao.ts](robos/selecao.ts), and who works where in
-[robos/alocacao.ts](robos/alocacao.ts).
+[robos/alocacao.ts](robos/alocacao.ts) (HR) and
+[robos/lideranca.ts](robos/lideranca.ts) (who leads an activity).
 
 ## The robots' own tests
 

@@ -21,9 +21,9 @@ use Baja\Voluntario\Email\Modelos;
  * the newest one, and answer it.
  *
  * WHAT COUNTS AS A CHANGE is what the person reads: day, hours, activities. So
- * moving somebody from "Tenda 1" to "Tenda 2" is one, and they are told. With
- * the same day, hours and activity at the top (Segurança), what they had
- * answered stays, and they do not confirm again.
+ * moving somebody from "Tenda 1" to "Tenda 2" is one, and so is another name for
+ * Tenda 1: they are told. With the same day, hours and activity at the top
+ * (Segurança), what they had answered stays, and they do not confirm again.
  *
  * Seeing needs voluntario.manage. Sending, and writing down an answer that
  * came by telephone, needs voluntario.approve.
@@ -34,6 +34,8 @@ final class EnviosAlocacao
     public const SITUACOES = ['sem_atividade', 'nunca_enviada', 'mudou', 'nao_pode', 'sem_resposta', 'confirmada'];
     /** Also a filter, beside the situation: what they last read, if anything, is not what they have now. */
     public const POR_AVISAR = 'por_avisar';
+    /** HR's page, in the app: who has to be told. */
+    public const PAGINA = '/gestao/voluntarios/selecao/alocacao/avisos';
 
     public function __construct(
         private Banco $banco,
@@ -119,7 +121,7 @@ final class EnviosAlocacao
                 if ($impede !== null) {
                     throw new Recusado(Recusado::ESTADO, "Uma das pessoas não pode receber. $impede");
                 }
-                if (($p['versao']['impressao'] ?? null) !== $impressao) {
+                if ($p['por_avisar']) {
                     $mandar[$id] = $p['pessoa_id'];
                 }
             }
@@ -216,7 +218,7 @@ final class EnviosAlocacao
                 $aFazer === [] && Conteudo::aFazer($versao['conteudo'] ?? []) === [] => 'sem_atividade',
                 $versao === null => 'nunca_enviada',
                 $naoPode => 'nao_pode',
-                $versao['impressao'] !== Conteudo::impressao($conteudo) => 'mudou',
+                !Conteudo::igual($versao['conteudo'], $conteudo) => 'mudou',
                 Versoes::confirmou($versao) => 'confirmada',
                 default => 'sem_resposta',
             }];
@@ -226,7 +228,7 @@ final class EnviosAlocacao
     /** Is there something they have to be told? Whoever has nothing to do, and never was told anything, does not. */
     private static function porAvisar(array $conteudo, ?array $versao): bool
     {
-        return $versao === null ? Conteudo::aFazer($conteudo) !== [] : $versao['impressao'] !== Conteudo::impressao($conteudo);
+        return $versao === null ? Conteudo::aFazer($conteudo) !== [] : !Conteudo::igual($versao['conteudo'], $conteudo);
     }
 
     /** @param array{candidatura_id: int, conteudo: array, versao: ?array} $p */

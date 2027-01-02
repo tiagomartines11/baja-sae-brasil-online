@@ -30,6 +30,7 @@ export const ALLOCATION_PAGES = [
 	{ page: '', name: 'Quem faz o quê', isToRead: true },
 	{ page: 'pessoas', name: 'Pessoas', isToRead: true },
 	{ page: 'avisos', name: 'Avisos', isToRead: false },
+	{ page: 'mudancas', name: 'Mudanças', isToRead: false },
 	{ page: 'preencher', name: 'Preencher lugares', isToRead: false },
 	{ page: 'grupos', name: 'Grupos de WhatsApp', isToRead: false },
 	{ page: 'papeis', name: 'Acesso à área dos juízes', isToRead: false },
@@ -52,6 +53,9 @@ export function untoldLine({ untold, told }: Counts): { text: string; link: stri
 
 /** Who may tell people. Said to whoever may not. */
 export const WHO_TELLS = 'Quem avisa as pessoas é quem tem o papel “RH de voluntários”.';
+
+/** HR's first sending also lets the leaders move their people (BAJAAPP-174). Said before it, and never again. */
+export const FIRST_SENDING = 'Depois deste envio, os líderes podem mudar as pessoas dentro das suas atividades.';
 
 // ---- The board --------------------------------------------------------------
 
@@ -134,8 +138,10 @@ export function placeTarget(place: AllocationLine, normal: Allocation['hours']):
 /** "Ana e Bia", or "40 pessoas": a sentence with more than four names is not read by anybody. */
 export const fewNames = (people: readonly { name: string }[]) => (people.length > 4 ? `${people.length} pessoas` : namesOf(people.map(({ name }) => firstName(name))));
 
-/** An extra place, and going on despite a warning, always have a reason. */
-export const needsReason = ({ is_extra, confirm }: Pick<AllocationChanged, 'is_extra' | 'confirm'>) => is_extra || confirm.length > 0;
+/** Going on despite a warning always has a reason. */
+export const needsReason = ({ confirm }: Pick<AllocationChanged, 'confirm'>) => confirm.length > 0;
+/** For an extra place HR may say why, and does not have to. */
+export const offersReason = (change: Pick<AllocationChanged, 'is_extra' | 'confirm'>) => change.is_extra || needsReason(change);
 
 /** One day as the person reads it: "Motor (Segurança), das 10:42 às 12:00". Null: nothing to do. */
 export function dayLine(day: AllocationDay | null): string {

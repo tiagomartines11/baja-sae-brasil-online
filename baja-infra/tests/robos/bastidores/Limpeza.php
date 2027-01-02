@@ -24,6 +24,9 @@ final class Limpeza
     /** The record of every change (PR #201). Until it is merged, there is no such table, and nothing to clean in it. */
     private const REGISTRO = 'voluntario_registro';
 
+    /** Preparo turned the e-mail about our event off for the real HR. That is theirs and ours, on purpose, and goes with the event. */
+    private const DESLIGADO = 'voluntario_aviso_desligado.pessoa_id';
+
     private FotosEmDisco $fotos;
 
     public function __construct(private Banco $banco, Armazens $armazens)
@@ -215,7 +218,7 @@ final class Limpeza
         foreach ($mapa->deForaApontandoParaNos() as $onde => $quantas) {
             $misturas[] = "$quantas linha(s) que não são de robô apontam para algo dos robôs, em $onde";
         }
-        foreach ($mapa->nossasComOutraPessoa() as $onde => $quantas) {
+        foreach (array_diff_key($mapa->nossasComOutraPessoa(), [self::DESLIGADO => 0]) as $onde => $quantas) {
             $misturas[] = "$quantas linha(s) dos robôs são também de outra pessoa, em $onde";
         }
         return $misturas;

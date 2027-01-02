@@ -57,7 +57,7 @@ trait PessoaCompleta
         return $id;
     }
 
-    /** The person's part in the tables of the profile (BAJAAPP-135): an address not proved yet, a changed name, "this is wrong", and a campaign HR opened for them. */
+    /** The person's part in the tables of the profile (BAJAAPP-135): an address not proved yet, a changed name, "this is wrong", and a campaign HR opened for them. And an e-mail they turned off. */
     private function perfilDe(int $id, int $fato, int $campanha): void
     {
         $quando = ['criado_em' => '2099-03-01 10:00:00'];
@@ -66,6 +66,7 @@ trait PessoaCompleta
         $this->banco->inserir('pessoa_nome_mudanca', ['pessoa_id' => $id, 'nome_antes' => 'Nome Antigo', 'nome_depois' => 'Nome Novo'] + $quando);
         $this->banco->inserir('voluntario_historico_apontamento', ['historico_id' => $fato, 'texto' => 'Não fui eu'] + $quando);
         $this->banco->inserir('voluntario_campanha_excecao', ['campanha_id' => $campanha, 'pessoa_id' => $id, 'motivo' => 'teste'] + $quando);
+        $this->banco->inserir('voluntario_aviso_desligado', ['campanha_id' => $campanha, 'pessoa_id' => $id] + $quando);
     }
 
     /** The person's part in the tables of sign-up: account, link, e-mail, consent, one normal and one sensitive answer, an item and its reminder. */

@@ -45,6 +45,7 @@ final class Candidatos
         private Entrada $entrada,
         private Regras $regras,
         private MarcasInclusao $marcas,
+        private AvisosMudanca $avisos,
     ) {
         $this->linhas = new LinhasDemanda($banco);
     }
@@ -203,6 +204,7 @@ final class Candidatos
                 throw new Recusado(Recusado::ESTADO, "A rodada já tem $quantas pessoas, que é o limite. Mude o limite nos ajustes, se for o caso.");
             }
             $abertas = $this->abertas($r);
+            $quando = $this->agora();
             $dias = [];
             foreach (array_unique($demandaIds) as $id) {
                 $l = $abertas[$id] ?? throw new Recusado(Recusado::EM_USO, 'Este lugar já foi preenchido, foi fechado ou já passou. Veja de novo os lugares abertos.');
@@ -215,6 +217,8 @@ final class Candidatos
             foreach ($dias as $demandaId) {
                 $this->banco->inserir('voluntario_alocacao', ['candidatura_id' => $candidaturaId, 'demanda_id' => $demandaId, 'origem' => 'chamada', 'autor_id' => $autor->getUserId(), 'criado_em' => $this->agora()]);
             }
+            $onde = array_merge(...array_map(static fn(int $id) => array_column($abertas[$id]['atividades'], 'atividade_id'), array_values($dias)));
+            $this->avisos->avisar((int) $r['rodada_id'], $autor->getUserId(), deLider: false, atividades: $onde, quando: $quando);
             $this->itens->darPrazo((int) $r['rodada_id'], $candidaturaId, $autor->getUserId());
             $mudanca = $this->banco->valor('SELECT MAX(mudanca_id) FROM voluntario_candidatura_mudanca WHERE candidatura_id = ?', [$candidaturaId]);
             $this->fila->colocarVarios(Modelos::RESULTADO_SELECIONADO, (string) $r['programa_id'], (int) $r['campanha_id'], ["chamada:$mudanca" => ['pessoa_id' => (int) $r['pessoa_id'], 'candidatura_id' => $candidaturaId]], Fila::URGENTE);

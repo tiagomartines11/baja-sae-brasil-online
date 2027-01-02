@@ -69,6 +69,8 @@ test('two people swap places and are told, and later one is moved without being 
 	await button(dialog, '+ Escrever uma mensagem para Alda').click();
 	await dialog.getByLabel(/^Mensagem para Alda/).fill('Leve sapato fechado.');
 	await expect(dialog.getByText('A mensagem só vai com “Salvar e avisar”.')).toBeVisible();
+	// Nobody was told before these two: from now on, who leads an activity may move its people.
+	await expect(dialog.getByText('Depois deste envio, os líderes podem mudar as pessoas dentro das suas atividades.')).toBeVisible();
 	await button(dialog, 'Salvar e avisar').click();
 	await expect(dialog.getByRole('heading', { name: 'Mudança salva' })).toBeVisible();
 	await expect(dialog.getByRole('listitem').filter({ hasText: 'Alda' })).toContainText('Aviso enviado');
@@ -79,7 +81,7 @@ test('two people swap places and are told, and later one is moved without being 
 	await expect(place(page, 'Final')).toContainText('Alda Alocada');
 	await expect(place(page, 'Projeto')).toContainText('Bruno Bancada');
 
-	// Moved to an extra place, which needs a reason. She is not told.
+	// Moved to an extra place. HR may say why, and does not have to. She is not told.
 	await button(page, /^Alda Alocada/).click();
 	await button(dialog, 'Mudar de lugar').click();
 	await dialog.getByRole('combobox', { name: 'Atividade' }).selectOption({ label: 'Tenda 1' });
@@ -87,14 +89,18 @@ test('two people swap places and are told, and later one is moved without being 
 	const secret = dialog.getByRole('group', { name: 'Só o RH lê' });
 	// The sign-up form does not offer Tenda 1. She reads its name all the same, with the activity it is part of.
 	await expect(reads(dialog, 'O que Alda vai ler')).toContainText('Tenda 1 (Segurança), das');
-	await button(dialog, 'Salvar sem avisar').click();
-	await expect(dialog.getByText(/motivo/i).last()).toBeVisible();
-	await expect(dialog.getByRole('heading', { name: 'Confira antes de salvar' })).toBeVisible();
+	await expect(secret).toContainText('Você não precisa dizer.');
+	await expect(secret.getByRole('radio', { name: 'Sem motivo' })).toBeChecked();
 	await secret.getByRole('radio', { name: 'Outro' }).check();
 	await secret.getByLabel(/^Qual\?/).fill('Segredo do RH');
 	await button(dialog, 'Salvar sem avisar').click();
 	await expect(dialog.getByRole('listitem').filter({ hasText: 'Alda' })).toContainText('Ainda sem aviso');
-	await button(dialog, 'Pronto').click();
+	// The window says how many people still do not know, and leads to where HR tells them.
+	await expect(dialog.getByText(/ainda não (foi avisada|foram avisadas)\./)).toBeVisible();
+	await dialog.getByRole('link', { name: 'Ver quem' }).click();
+	await expect(page).toHaveURL(/\/alocacao\/avisos\?/);
+	await expect(page.getByRole('main')).toContainText('Alda Alocada');
+	await page.goBack();
 	await expect(place(page, 'Tenda 1')).toContainText('Alda Alocada');
 	await expect(place(page, 'Final')).toContainText('0 de 1');
 

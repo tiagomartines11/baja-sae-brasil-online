@@ -4,9 +4,11 @@ declare(strict_types=1);
 namespace Baja\Tests\Voluntario\Db;
 
 use Baja\Pessoa\Recusado;
+use Baja\Rbac\Scope\ScopeNode;
 use Baja\Voluntario\Alocacao\Conteudo;
 use Baja\Voluntario\Alocacao\Lugar;
 use Baja\Voluntario\Alocacao\Mudanca;
+use Baja\Voluntario\Cli\CadastroBaseComando;
 use Baja\Voluntario\EstadoCandidatura;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -200,7 +202,7 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         }
     }
 
-    /** What does not change what they read: another name for the same activity, and another place in it. */
+    /** What does not change what they read: another place in the same activity, on the same day and at the same hours. */
     public function testAChangeThatIsNoneForThem(): void
     {
         ['Ana' => $ana] = $this->comLugar(['Ana' => null]);
@@ -208,9 +210,77 @@ final class EnviosAlocacaoTest extends AlocacaoDbTestCase
         $this->mandar($ana);
         $this->confirmar($ana);
         $this->s->alocacoes->mover($ana, $uma, Lugar::linha($outra = $this->linha('seguranca', self::QUA)), new Mudanca($this->rh));
-        $this->banco->executar("UPDATE voluntario_atividade SET nome = 'Segurança e motor' WHERE atividade_id = ?", [$this->local('seguranca')]);
         $this->assertSame([[$outra], 'confirmada'], [$this->lugares($ana), $this->situacao($ana)]);
-        $this->assertSame(['Segurança'], $this->minha($ana)['dias'][0]['atividades'], 'the name she was told');
+        $this->assertSame(0, $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar']);
+    }
+
+    /**
+     * An activity gets another name, after everybody was told and confirmed:
+     *
+     *     Ana   works in Segurança               reads "Segurança"
+     *     Bia   works in Tenda 1, part of it     reads "Tenda 1", and "Segurança" above it
+     *     Caio  works in Projeto                 reads "Projeto"
+     *
+     * Segurança is now "Segurança e motor". Ana and Bia go on reading the old name
+     * until HR sends again, so HR counts two people to tell, and sees what is
+     * different. It is the same work: nobody confirms again.
+     */
+    public function testAnotherNameIsSomethingToTell(): void
+    {
+        $gente = $this->comLugar(['Ana' => null, 'Bia' => null, 'Caio' => null]);
+        foreach (array_combine($gente, ['seguranca', 'seguranca-1', 'projeto']) as $quem => $codigo) {
+            $this->por($quem, $this->linha($codigo, self::QUA));
+        }
+        $this->mandar(...array_values($gente));
+        array_map(fn(int $quem) => $this->confirmar($quem), $gente);
+        $this->banco->executar("UPDATE voluntario_atividade SET nome = 'Segurança e motor' WHERE atividade_id = ?", [$this->local('seguranca')]);
+
+        $this->assertSame(['Segurança'], $this->minha($gente['Ana'])['dias'][0]['atividades'], 'the name she was told');
+        $this->assertSame(['mudou', 'mudou', 'confirmada'], array_map($this->situacao(...), array_values($gente)));
+        $this->assertSame(2, $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar']);
+        $ver = array_column($this->s->enviosAlocacao->previa($this->rodada, 'por_avisar', $this->rh)->itens, null, 'candidatura_id');
+        $this->assertSame([['Segurança'], ['Segurança e motor']], [$ver[$gente['Ana']]['mudancas'][0]['antes']['atividades'], $ver[$gente['Ana']]['mudancas'][0]['agora']['atividades']]);
+
+        $this->assertSame(2, $this->mandar(...array_values($gente)), 'Caio has nothing new to read');
+        $this->assertSame([['Tenda 1'], ['Segurança e motor']], [$this->minha($gente['Bia'])['dias'][0]['atividades'], $this->minha($gente['Bia'])['dias'][0]['topos']]);
+        $this->assertSame(['confirmada', 'confirmada', 'confirmada'], array_map($this->situacao(...), array_values($gente)));
+        $this->assertSame(0, $this->s->enviosAlocacao->resumo($this->rodada, $this->rh)['por_avisar']);
+    }
+
+    /**
+     * Names change with the command that loads João's file, and no page is open to
+     * say that people have to be told. So the command says it, with the address of
+     * HR's page, also when it only simulates. Before HR's first sending there is
+     * nothing to say: nobody read any name.
+     */
+    public function testTheCommandThatChangesANameSaysHowManyHaveToBeTold(): void
+    {
+        $this->usuarioCom('nomes', 'volunteer_hr', ScopeNode::programa('ZZEXEMPLO'));
+        $arquivo = (string) tempnam(sys_get_temp_dir(), 'cadastro');
+        file_put_contents($arquivo, '{"programa": "ZZEXEMPLO", "atividades": [{"codigo": "projeto", "nome": "Projeto e inspeção"}]}');
+        $rodar = function () use ($arquivo): string {
+            $saida = '';
+            $codigo = (new CadastroBaseComando($this->s, static function (string $t) use (&$saida): void {
+                $saida .= $t;
+            }))->rodar(["--arquivo=$arquivo", '--autor=zzrbac_nomes', '--gravar']);
+            $this->assertSame(CadastroBaseComando::OK, $codigo, $saida);
+            return $saida;
+        };
+        try {
+            $gente = $this->comLugar(['Ana' => null, 'Bia' => null]);
+            $linha = $this->linha('projeto', self::QUA, 2);
+            array_map(fn(int $quem) => $this->por($quem, $linha), $gente);
+            $this->assertStringNotContainsString('avisa', $rodar());
+
+            $this->mandar(...array_values($gente));
+            $this->assertStringNotContainsString('avisa', $rodar(), 'the same name as before');
+            file_put_contents($arquivo, str_replace('inspeção', 'vistoria', (string) file_get_contents($arquivo)));
+            $saida = $rodar();
+        } finally {
+            unlink($arquivo);
+        }
+        $this->assertStringContainsString('2 pessoas têm mudanças e ainda não foram avisadas', $saida);
+        $this->assertStringContainsString("/gestao/voluntarios/selecao/alocacao/avisos?prog=ZZEXEMPLO&rodada={$this->rodada}", $saida);
     }
 
     /**

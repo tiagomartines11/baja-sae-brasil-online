@@ -2619,7 +2619,7 @@
     <column name="atividade_catalogo_id" phpName="AtividadeCatalogoId" type="INTEGER" required="true"/>
     <column name="nome" phpName="Nome" type="VARCHAR" size="120" description="empty: the name in the catalogue"/>
     <column name="ordem" phpName="Ordem" type="INTEGER" required="true" defaultValue="0"/>
-    <column name="mostrar_ao_voluntario" phpName="MostrarAoVoluntario" type="BOOLEAN" required="true" defaultValue="true" description="0: the volunteer is shown the activity above"/>
+    <column name="mostrar_ao_voluntario" phpName="MostrarAoVoluntario" type="BOOLEAN" required="true" defaultValue="true" description="0: the sign-up form does not offer it. Whoever works there reads its name all the same"/>
     <column name="avalia_equipes" phpName="AvaliaEquipes" type="BOOLEAN" required="true" defaultValue="false" description="a declared tie to a team matters here"/>
     <column name="prova_id" phpName="ProvaId" type="CHAR" size="3"/>
     <column name="fila_id" phpName="FilaId" type="INTEGER"/>
@@ -4547,6 +4547,25 @@
     </index>
     <index name="voluntario_campanha_excecao_autor_id_idx">
       <index-column name="autor_id"/>
+    </index>
+    <vendor type="mysql">
+      <parameter name="Engine" value="InnoDB"/>
+      <parameter name="Charset" value="utf8mb4"/>
+      <parameter name="Collate" value="utf8mb4_unicode_ci"/>
+    </vendor>
+  </table>
+  <table name="voluntario_aviso_desligado" idMethod="native" phpName="VoluntarioAvisoDesligado" description="Who turned off the e-mail about changes of the allocation, in this campaign. No row: it is on.">
+    <column name="campanha_id" phpName="CampanhaId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="pessoa_id" phpName="PessoaId" type="INTEGER" primaryKey="true" required="true"/>
+    <column name="criado_em" phpName="CriadoEm" type="TIMESTAMP" sqlType="DATETIME" required="true"/>
+    <foreign-key foreignTable="voluntario_campanha" name="voluntario_aviso_desligado_campanha_id" phpName="CampanhaIdRef" refPhpName="VoluntarioAvisoDesligadoCampanhaId" onDelete="CASCADE">
+      <reference local="campanha_id" foreign="campanha_id"/>
+    </foreign-key>
+    <foreign-key foreignTable="pessoa" name="voluntario_aviso_desligado_pessoa_id" phpName="PessoaIdRef" refPhpName="VoluntarioAvisoDesligadoPessoaId" onDelete="CASCADE">
+      <reference local="pessoa_id" foreign="pessoa_id"/>
+    </foreign-key>
+    <index name="voluntario_aviso_desligado_pessoa_id_idx">
+      <index-column name="pessoa_id"/>
     </index>
     <vendor type="mysql">
       <parameter name="Engine" value="InnoDB"/>

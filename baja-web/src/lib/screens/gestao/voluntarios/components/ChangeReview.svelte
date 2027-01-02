@@ -36,7 +36,8 @@
 	{/if}
 	<fieldset class="only-hr">
 		<legend>Só o RH lê</legend>
-		<p>Por que você faz esta mudança?{#if change.rehearsal?.is_extra}&nbsp;Ela abre um lugar extra.{/if}</p>
+		<p>Por que você faz esta mudança?{#if change.rehearsal?.is_extra}&nbsp;Ela abre um lugar extra.{/if}{#if !change.mustSayWhy}&nbsp;Você não precisa dizer.{/if}</p>
+		{#if !change.mustSayWhy}<label class="choice"><input type="radio" name="reason" value="" bind:group={change.reason} />Sem motivo</label>{/if}
 		{#each [...REASONS, OTHER_REASON] as reason (reason)}<label class="choice"><input type="radio" name="reason" value={reason} bind:group={change.reason} />{reason}</label>{/each}
 		{#if change.reason === OTHER_REASON}
 			<label class="other"><span>Qual? Não escreva nada sobre a saúde de ninguém.</span><input class="input" maxlength="500" bind:value={change.otherReason} /></label>

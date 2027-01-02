@@ -4,33 +4,38 @@
 	only the last one is left.
 	Their role is only on that activity, so HR's pages are not theirs. They are
 	volunteers too, and read "parte do evento", never "rodada".
+
+	The e-mail about changes opens it at ?rodada=12&ver=mudancas.
 -->
 <script lang="ts">
+	import { browser } from '$app/env';
+	import { page } from '$app/state';
 	import LoadedPage from '#lib/session/LoadedPage.svelte';
 	import { loadScreen } from '#lib/session/loadScreen.svelte.ts';
 	import { dayRange } from '#lib/screens/voluntarios/dates.ts';
-	import ActivityPeople from './components/ActivityPeople.svelte';
 	import { ledRounds, type AttendanceRounds, type Led } from './attendance.ts';
 	import DemandScreen from './DemandScreen.svelte';
 	import EventDemandScreen from './EventDemandScreen.svelte';
 	import GuidanceScreen from './GuidanceScreen.svelte';
 	import LedAttendance from './LedAttendance.svelte';
+	import LedChanges from './LedChanges.svelte';
+	import LedPeople from './LedPeople.svelte';
 	import { type MyDemand } from './demand.ts';
 	import { API } from './words.ts';
 
-	type Shown = 'attendance' | 'people' | 'demand' | 'groups' | 'event';
-	const NAMES: Record<Shown, string> = { attendance: 'Presença', people: 'Quem vai trabalhar', demand: 'Demanda', groups: 'Grupo e recado', event: 'O evento inteiro' };
+	type Shown = 'attendance' | 'people' | 'changes' | 'demand' | 'groups' | 'event';
+	const NAMES: Record<Shown, string> = { attendance: 'Presença', people: 'Quem vai trabalhar', changes: 'Mudanças', demand: 'Demanda', groups: 'Grupo e recado', event: 'O evento inteiro' };
 	const shownIn = ({ mine, canMark }: Led): Shown[] => [
 		...(canMark ? ['attendance' as const] : []),
-		...(mine === null ? [] : [...(mine.is_published ? ['people' as const] : []), 'demand' as const, 'groups' as const, ...(mine.has_event ? ['event' as const] : [])])
+		...(mine === null ? [] : [...(mine.is_published ? ['people' as const, 'changes' as const] : []), 'demand' as const, 'groups' as const, ...(mine.has_event ? ['event' as const] : [])])
 	];
 
 	const screen = loadScreen<MyDemand>(() => `${API}/demand/mine`);
 	const marking = loadScreen<AttendanceRounds>(() => `${API}/attendance`);
-	let chosen = $state<number | null>(null);
+	const inAddress = (name: string) => (browser ? page.url.searchParams.get(name) : null);
+	let chosen = $state<number | null>(inAddress('rodada') === null ? null : Number(inAddress('rodada')));
 	/** Until they choose, the first one: during the event who came, and before it who comes. */
-	let asked = $state<Shown | null>(null);
-	let activity = $state<number | null>(null);
+	let asked = $state<Shown | null>(inAddress('ver') === 'mudancas' ? 'changes' : null);
 </script>
 
 <LoadedPage {screen} visitorText="Entre com a sua conta do fórum para ver as atividades que você lidera.">
@@ -73,17 +78,10 @@
 			{#key mine.id}<EventDemandScreen program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else if shows === 'groups'}
 			{#key mine.id}<GuidanceScreen program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
+		{:else if shows === 'changes'}
+			{#key mine.id}<LedChanges program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else if shows === 'people'}
-			{@const led = mine.activities.find(({ id }) => id === activity) ?? mine.activities[0]}
-			{#if mine.activities.length > 1}
-				<label>
-					<span>Atividade</span>
-					<select class="input" value={led.id} onchange={(event) => (activity = Number(event.currentTarget.value))}>
-						{#each mine.activities as { id, name } (id)}<option value={id}>{name}</option>{/each}
-					</select>
-				</label>
-			{/if}
-			{#key led.id}<ActivityPeople program={mine.program} activity={led.id} />{/key}
+			{#key mine.id}<LedPeople program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{:else}
 			{#key mine.id}<DemandScreen program={mine.program} round={mine.id} activity={mine.activities[0].id} />{/key}
 		{/if}

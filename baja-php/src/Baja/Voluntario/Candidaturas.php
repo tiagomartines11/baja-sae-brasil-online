@@ -17,7 +17,10 @@ use DateTimeImmutable;
  */
 final class Candidaturas
 {
-    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas)
+    /** Written on a place that ended because the person left the round, or HR took them off it. */
+    public const SEM_LUGAR = 'Deixou de ter lugar nesta rodada.';
+
+    public function __construct(private Banco $banco, private Clock $relogio, private SigilosasPorLugar $sigilosas, private AvisosMudanca $avisos)
     {
     }
 
@@ -196,9 +199,14 @@ final class Candidaturas
         if (!in_array($para, EstadoCandidatura::COM_LUGAR, true) && $para->conclusao() === null) {
             // The places they were counted on are open again, for whoever is on the waitlist.
             $agora = $this->relogio->now()->format('Y-m-d H:i:s');
-            $this->banco->executar("UPDATE voluntario_alocacao SET encerrada_em = ?, encerrada_por = ?, encerrada_motivo = 'Deixou de ter lugar nesta rodada.' WHERE candidatura_id = ? AND encerrada_em IS NULL", [$agora, $autorId, $candidaturaId]);
+            $onde = $this->banco->coluna('SELECT DISTINCT x.atividade_id FROM voluntario_alocacao a JOIN voluntario_demanda_atividade x USING (demanda_id) WHERE a.candidatura_id = ? AND a.encerrada_em IS NULL', [$candidaturaId]);
+            $this->banco->executar("UPDATE voluntario_alocacao SET encerrada_em = ?, encerrada_por = ?, encerrada_motivo = ? WHERE candidatura_id = ? AND encerrada_em IS NULL", [$agora, $autorId, self::SEM_LUGAR, $candidaturaId]);
             // If they get a place again, what they were told and what they answered before says nothing about it.
             $this->banco->executar('UPDATE voluntario_alocacao_envio SET encerrado_em = ? WHERE candidatura_id = ? AND encerrado_em IS NULL', [$agora, $candidaturaId]);
+            if ($onde !== []) { // Whoever leads there has to know, or nobody looks for somebody else.
+                $rodadaId = (int) $this->banco->valor('SELECT rodada_id FROM voluntario_candidatura WHERE candidatura_id = ?', [$candidaturaId]);
+                $this->avisos->avisar($rodadaId, $autorId, deLider: false, atividades: array_map(intval(...), $onde), quando: $agora);
+            }
         }
     }
 

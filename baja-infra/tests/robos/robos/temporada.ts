@@ -12,6 +12,7 @@ import { aVista, type Vista } from './comparar.ts'
 import { Cozinha } from './cozinha.ts'
 import { enderecosErrados } from './endereco.ts'
 import { Inclusao } from './inclusao.ts'
+import { Lideranca } from './lideranca.ts'
 import { aParte, lemOResultado, nadaMudou, type Estados, type Onde } from './leitura.ts'
 import { robosCitados } from './nome.ts'
 import type { Pessoa } from './pessoas.ts'
@@ -91,9 +92,15 @@ export async function temporada(cena: Cena, rh: Rh, { juntos, voluntario, semPar
   const cozinha = new Cozinha(rodada, rh.leitor)
   await cozinha.entrar()
   await cozinha.conferir('antes do primeiro envio')
+  const lideranca = selecao.lider === null ? null : new Lideranca(rodada, fora, selecao.lider)
+  await lideranca?.antesDoPrimeiroEnvio()
   await alocacao.primeiroEnvio()
   await alocacao.respostas()
   await alocacao.mudancas()
+  contar('Quem lidera mudando as pessoas das suas atividades...')
+  await lideranca?.mudancas()
+  await alocacao.avisarQuemFalta()
+  await lideranca?.comTodosAvisados()
   contar('O RH incluindo quem não se inscreveu...')
   await new Inclusao(rodada, fora).incluir()
   contar('A cozinha lendo quantas pessoas não podem comer o quê, em cada dia...')

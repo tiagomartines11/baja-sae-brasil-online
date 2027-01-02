@@ -10,7 +10,7 @@ export type DemandLineData = Schemas['DemandLineData'];
 export type DemandLines = Schemas['DemandLines'];
 export type DemandChanges = Schemas['DemandChanges'];
 export type MyDemand = Schemas['MyDemand'];
-export type ActivityPerson = Schemas['ActivityPeople']['items'][number];
+type PersonPlace = Schemas['ActivityPeople']['items'][number]['places'][number];
 export type Leaders = Schemas['Leaders'];
 export type LeaderCandidates = Schemas['LeaderCandidates'];
 type Then = Schemas['DemandLineThen'];
@@ -129,7 +129,7 @@ export function changeLines({ before, after }: DemandChanges['changes'][number])
 }
 
 /** "sáb., 20/03, 08:00 às 18:00: Projeto → Final" */
-export function placeLine({ day, from, to, activities, is_default = false }: ActivityPerson['places'][number] & { is_default?: boolean }): string {
+export function placeLine({ day, from, to, activities, is_default = false }: PersonPlace & { is_default?: boolean }): string {
 	const when = [day === null ? null : dayLabel(day), from === null ? null : `${from} às ${to}`].filter((part) => part !== null).join(', ');
 	return `${when === '' ? '' : `${when}: `}${activities.join(' → ')}${is_default ? ' (padrão do dia)' : ''}`;
 }

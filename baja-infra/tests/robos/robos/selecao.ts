@@ -6,6 +6,7 @@
  * between the steps, at what each volunteer can read.
  */
 import { NOTA_INTERNA } from './cena.ts'
+import type { Lider } from './lideranca.ts'
 import { HORAS, PEDIDOS, diferentes, limite, linha, regras, umDia, type Linha, type Opcoes } from './necessidade.ts'
 import { PODE_RECUSAR, type Inscrito, type Rodada } from './rodada.ts'
 import { Sessao } from './sessao.ts'
@@ -44,6 +45,8 @@ const CHAMADAS = 10
 export class Selecao {
   readonly #r: Rodada
   #opcoes!: Opcoes
+  /** Who leads the first activity; null: nobody could. */
+  lider: Lider | null = null
 
   constructor(rodada: Rodada) {
     this.#r = rodada
@@ -120,6 +123,7 @@ export class Selecao {
     if (achada === undefined) return // Their registration waits: HR cannot choose them.
     await r.mandar('nomear quem lidera uma atividade', 'round/leaders/appoint', { activity: sua.id, person: achada.person })
     r.feito('líderes de atividade')
+    this.lider = { pessoa: quem, id: achada.person, atividade: sua.id }
 
     const lider = new Sessao(r.cena, quem.conta, true)
     try {

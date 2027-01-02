@@ -15,11 +15,14 @@
  */
 import { ApiError } from '#lib/api/client.ts';
 import type { components } from '#lib/api/app-api.d.ts';
-import { firstName, mayBeSaved, messagesToSend, namesOf, needsReason, OTHER_REASON, type Allocation, type AllocationChange, type AllocationChanged, type AllocationTarget } from './allocation.ts';
+import type { LedAllocationChange } from './ledAllocation.ts';
+import { firstName, mayBeSaved, messagesToSend, namesOf, needsReason, offersReason, OTHER_REASON, type Allocation, type AllocationChange, type AllocationChanged, type AllocationTarget } from './allocation.ts';
 
 /** Somebody who never signed up gets a place: see inclusion.ts. */
 export type Inclusion = { kind: 'include' } & { who: components['schemas']['WhoIsIncluded']; teams: { has_ties: boolean; ties: string | null } | null; to: AllocationTarget };
 
+/** What the server is asked to do: by HR, or by who leads an activity. */
+type Wanted = AllocationChange | Inclusion | LedAllocationChange;
 type WasSaved = components['schemas']['AllocationWasSaved'];
 /** Sends to one of the addresses under round/allocation/. */
 export type Post = <Answer>(path: 'change' | 'was-saved', body: Record<string, unknown>) => Promise<Answer>;
@@ -49,7 +52,7 @@ export class Change {
 	/** What is wrong in each field, when the server says so. */
 	fields = $state.raw<Readonly<Record<string, string>>>({});
 
-	#wanted: AllocationChange | Inclusion | null = null;
+	#wanted: Wanted | null = null;
 	readonly #post: Post;
 	readonly #alwaysReason: boolean;
 
@@ -64,12 +67,16 @@ export class Change {
 	/** Who gets something new to read when they are told. */
 	readonly tellable = $derived(this.people.filter(({ would_be_told }) => would_be_told));
 	readonly untellable = $derived(this.people.filter(({ cannot_tell }) => cannot_tell !== null));
+	/** Is there a box for the reason? */
 	get asksReason() {
+		return this.rehearsal !== null && (this.#alwaysReason || offersReason(this.rehearsal));
+	}
+	get mustSayWhy() {
 		return this.rehearsal !== null && (this.#alwaysReason || needsReason(this.rehearsal));
 	}
 	readonly hasMessage = $derived(Object.keys(messagesToSend(this.messages, this.people.map(({ person }) => person))).length > 0);
 
-	async rehearse(change: AllocationChange | Inclusion) {
+	async rehearse(change: Wanted) {
 		this.#wanted = change;
 		[this.until, this.absent, this.messages, this.reason, this.otherReason] = [{}, {}, {}, '', ''];
 		await this.#work('rehearsing', async () => {
@@ -96,7 +103,7 @@ export class Change {
 		const rehearsal = this.rehearsal;
 		if (rehearsal === null || this.busy !== '') return;
 		const reason = this.reason === OTHER_REASON ? this.otherReason.trim() : this.reason;
-		if (this.asksReason && reason === '') {
+		if (this.mustSayWhy && reason === '') {
 			this.error = this.reason === OTHER_REASON ? 'Escreva o motivo.' : 'Escolha o motivo.';
 			return;
 		}
